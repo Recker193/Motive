@@ -1,0 +1,9 @@
+# Local, machine-specific files. Nothing here belongs in git.
+.venv/
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.db
+*.db-journal
