@@ -5,6 +5,7 @@ import { Copilot } from "../../suite/Copilot";
 import type { AppProps, SuiteAsset } from "../../suite/types";
 import { Badge, Button, CHROME } from "../../components/suite-ui";
 import {
+  type TitleCard,
   CLIP_MOTIONS,
   NEUTRAL_GRADE,
   TIMELINE_SCHEMA,
@@ -207,10 +208,59 @@ export default function VideoStudio({ assets, publish }: AppProps) {
     playheadRef.current = playhead;
   }, [playhead]);
 
+  // Undo/redo for every timeline edit. Changes within 200 ms (a drag) count as one step.
+  const history = useRef<VideoTimeline[]>([]);
+  const future = useRef<VideoTimeline[]>([]);
+  const lastSeen = useRef(timeline);
+  const lastChange = useRef(0);
+  const restoring = useRef(false);
+  const [undoDepth, setUndoDepth] = useState({ undo: 0, redo: 0 });
+  useEffect(() => {
+    if (restoring.current) {
+      restoring.current = false;
+      lastSeen.current = timeline;
+      return;
+    }
+    if (lastSeen.current === timeline) return;
+    const now = Date.now();
+    if (now - lastChange.current > 200) {
+      history.current.push(lastSeen.current);
+      if (history.current.length > 100) history.current.shift();
+      future.current = [];
+    }
+    lastChange.current = now;
+    lastSeen.current = timeline;
+    setUndoDepth({ undo: history.current.length, redo: 0 });
+  }, [timeline]);
+
+  function undo() {
+    const prev = history.current.pop();
+    if (!prev) return;
+    future.current.push(timeline);
+    restoring.current = true;
+    setTimeline(prev);
+    setUndoDepth({ undo: history.current.length, redo: future.current.length });
+    setNote("Undid the last edit.");
+  }
+
+  function redo() {
+    const next = future.current.pop();
+    if (!next) return;
+    history.current.push(timeline);
+    restoring.current = true;
+    setTimeline(next);
+    setUndoDepth({ undo: history.current.length, redo: future.current.length });
+    setNote("Redid the edit.");
+  }
+
   const shortcutsRef = useRef({
     togglePlay: () => undefined as void,
     splitSelected: () => undefined as void,
     deleteSelected: () => undefined as void,
+    undo: () => undefined as void,
+    redo: () => undefined as void,
+    step: undefined as unknown as (seconds: number) => void,
+    jump: undefined as unknown as (to: "start" | "end") => void,
   });
   useEffect(() => {
     shortcutsRef.current = {
@@ -218,6 +268,16 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       splitSelected,
       deleteSelected: () => {
         if (selectedClip) removeClip(selectedClip.id);
+      },
+      undo,
+      redo,
+      step: (seconds: number) => {
+        setPlaying(false);
+        setPlayhead((p) => clamp(p + seconds, 0, total));
+      },
+      jump: (to: "start" | "end") => {
+        setPlaying(false);
+        setPlayhead(to === "start" ? 0 : total);
       },
     };
   });
@@ -228,8 +288,25 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) {
         return;
       }
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        if (event.shiftKey) shortcutsRef.current.redo();
+        else shortcutsRef.current.undo();
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "y") {
+        event.preventDefault();
+        shortcutsRef.current.redo();
+        return;
+      }
       if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.code === "Space") {
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        shortcutsRef.current.step((event.key === "ArrowLeft" ? -1 : 1) * (event.shiftKey ? 1 : 1 / 30));
+      } else if (event.key === "Home" || event.key === "End") {
+        event.preventDefault();
+        shortcutsRef.current.jump(event.key === "Home" ? "start" : "end");
+      } else if (event.code === "Space") {
         event.preventDefault();
         shortcutsRef.current.togglePlay();
       } else if (event.key.toLowerCase() === "s") {
@@ -419,6 +496,122 @@ export default function VideoStudio({ assets, publish }: AppProps) {
     setAiEditApplied(false);
     logEntry("artist", "Undid the AI edit");
     setNote("AI edit undone. The timeline is back to the artist's cut.");
+  }
+
+  /* -------- direct editing on the timeline: trim, reorder, move titles, scrub, import */
+  const clipRow = useRef<HTMLDivElement>(null);
+  const dragMoved = useRef(false);
+
+  function watchPointer(onMove: (event: PointerEvent) => void, onDone?: () => void) {
+    const up = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", up);
+      onDone?.();
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", up);
+  }
+
+  function beginTrim(event: React.PointerEvent, clip: VideoClip, edge: "in" | "out") {
+    event.stopPropagation();
+    event.preventDefault();
+    const row = clipRow.current;
+    if (!row || total <= 0) return;
+    const secPerPx = total / row.getBoundingClientRect().width;
+    const startX = event.clientX;
+    const startDuration = clip.duration;
+    const startTrim = clip.trim;
+    setSelectedClipId(clip.id);
+    watchPointer(
+      (e) => {
+        const ds = (e.clientX - startX) * secPerPx;
+        if (edge === "out") {
+          updateClip(clip.id, { duration: clamp(Math.round((startDuration + ds) * 10) / 10, 0.2, 60) });
+        } else {
+          const d = clamp(ds, -startTrim, startDuration - 0.2);
+          updateClip(clip.id, {
+            trim: Math.round((startTrim + d) * 10) / 10,
+            duration: Math.round((startDuration - d) * 10) / 10,
+          });
+        }
+      },
+      () => setNote(edge === "out" ? "Clip length trimmed." : "Clip start trimmed."),
+    );
+  }
+
+  function beginReorder(event: React.PointerEvent, clip: VideoClip) {
+    if (event.button !== 0) return;
+    const row = clipRow.current;
+    if (!row) return;
+    const startX = event.clientX;
+    let active = false;
+    watchPointer(
+      (e) => {
+        if (!active && Math.abs(e.clientX - startX) < 6) return;
+        active = true;
+        dragMoved.current = true;
+        const kids = [...row.querySelectorAll<HTMLElement>("[data-clip-id]")];
+        const i = kids.findIndex((k) => k.dataset.clipId === clip.id);
+        const next = kids[i + 1]?.getBoundingClientRect();
+        const prev = kids[i - 1]?.getBoundingClientRect();
+        if (next && e.clientX > next.left + next.width / 2) moveClip(clip.id, 1);
+        else if (prev && e.clientX < prev.left + prev.width / 2) moveClip(clip.id, -1);
+      },
+      () => window.setTimeout(() => (dragMoved.current = false), 0),
+    );
+  }
+
+  function beginTitleDrag(event: React.PointerEvent, title: TitleCard, mode: "move" | "resize") {
+    event.stopPropagation();
+    event.preventDefault();
+    const lane = (event.currentTarget as HTMLElement).closest("[data-title-lane]");
+    if (!lane || total <= 0) return;
+    const secPerPx = total / lane.getBoundingClientRect().width;
+    const startX = event.clientX;
+    const { start, duration } = title;
+    setInspector("titles");
+    watchPointer((e) => {
+      const ds = (e.clientX - startX) * secPerPx;
+      if (mode === "move") {
+        updateTitle(title.id, { start: clamp(Math.round((start + ds) * 100) / 100, 0, Math.max(0, total - 0.2)) });
+      } else {
+        updateTitle(title.id, { duration: clamp(Math.round((duration + ds) * 100) / 100, 0.2, 60) });
+      }
+    });
+  }
+
+  function scrubFrom(event: React.PointerEvent<HTMLDivElement>) {
+    const el = event.currentTarget;
+    const seek = (clientX: number) => {
+      const r = el.getBoundingClientRect();
+      setPlaying(false);
+      setPlayhead(clamp(((clientX - r.left) / r.width) * total, 0, total));
+    };
+    seek(event.clientX);
+    watchPointer((e) => seek(e.clientX));
+  }
+
+  /** Bring the artist's own files in. Images and GIFs become clips; audio goes on the shelf for the Audio tab. */
+  function importFiles(files: FileList | null) {
+    if (!files) return;
+    let added = 0;
+    for (const file of Array.from(files)) {
+      const isImage = file.type.startsWith("image/");
+      const isSound = file.type.startsWith("audio/");
+      if (!isImage && !isSound) {
+        setNote(`“${file.name}” isn't an image or audio file, so it was skipped.`);
+        continue;
+      }
+      if (file.size > 40 * 1024 * 1024) {
+        setNote(`“${file.name}” is over 40 MB, so it was skipped.`);
+        continue;
+      }
+      const kind = isSound ? "audio" : file.type === "image/gif" ? "gif" : file.type === "image/svg+xml" ? "svg" : "image";
+      const asset = publish({ name: file.name, kind, url: URL.createObjectURL(file), origin: "artist", app: "video" });
+      if (kind !== "audio") addClip(asset);
+      added += 1;
+    }
+    if (added) setNote(`Imported ${added} file${added === 1 ? "" : "s"}. Audio appears under the Audio tab.`);
   }
 
   function addClip(asset: SuiteAsset) {
@@ -1146,13 +1339,9 @@ export default function VideoStudio({ assets, publish }: AppProps) {
             {timeline.clips.length > 0 ? (
             <div
               role="presentation"
-              onClick={(event) => {
-                const r = event.currentTarget.getBoundingClientRect();
-                setPlaying(false);
-                setPlayhead(clamp(((event.clientX - r.left) / r.width) * total, 0, total));
-              }}
-              className="relative mb-1 h-5 cursor-pointer border-b border-motive-line font-mono text-[9px] text-motive-muted"
-              title="Click the ruler to move the playhead"
+              onPointerDown={scrubFrom}
+              className="relative mb-1 h-5 cursor-pointer touch-none select-none border-b border-motive-line font-mono text-[9px] text-motive-muted"
+              title="Click or drag the ruler to move the playhead"
             >
               {Array.from({ length: Math.floor(total) + 1 }, (_, s) => (
                 <span
@@ -1171,19 +1360,23 @@ export default function VideoStudio({ assets, publish }: AppProps) {
           </p>
         ) : (
           <div className="relative">
-            <div className="flex h-24 gap-1 overflow-x-auto rounded-lg border border-motive-wood bg-motive-bg p-1">
+            <div ref={clipRow} className="flex h-24 gap-1 overflow-x-auto rounded-lg border border-motive-wood bg-motive-bg p-1">
               {timeline.clips.map((clip, index) => {
                 const asset = assetById.get(clip.assetId);
                 return (
                   <button
                     key={clip.id}
                     type="button"
-                    onClick={() => setSelectedClipId(clip.id)}
+                    data-clip-id={clip.id}
+                    onPointerDown={(e) => beginReorder(e, clip)}
+                    onClick={() => {
+                      if (!dragMoved.current) setSelectedClipId(clip.id);
+                    }}
                     aria-pressed={clip.id === selectedClipId}
                     style={{
                       width: `${Math.max(8, (clip.duration / total) * 100)}%`,
                     }}
-                    className={`relative min-w-14 overflow-hidden rounded border text-left ${CHROME.focus} ${
+                    className={`relative min-w-14 cursor-grab touch-none select-none overflow-hidden rounded border text-left active:cursor-grabbing ${CHROME.focus} ${
                       clip.id === selectedClipId
                         ? "border-motive-tangerine ring-2 ring-motive-tangerine/40"
                         : "border-motive-wood"
@@ -1204,6 +1397,20 @@ export default function VideoStudio({ assets, publish }: AppProps) {
                     <span className="absolute inset-x-0 bottom-0 bg-motive-bg/80 px-1 py-0.5 text-[10px]">
                       {index + 1}. {clip.name} · {clip.duration.toFixed(1)}s
                     </span>
+                    <span
+                      aria-hidden="true"
+                      data-trim-handle="in"
+                      title="Drag to trim the start"
+                      onPointerDown={(e) => beginTrim(e, clip, "in")}
+                      className="absolute inset-y-0 left-0 z-10 w-2 cursor-ew-resize bg-motive-tangerine/0 hover:bg-motive-tangerine/70"
+                    />
+                    <span
+                      aria-hidden="true"
+                      data-trim-handle="out"
+                      title="Drag to change the length"
+                      onPointerDown={(e) => beginTrim(e, clip, "out")}
+                      className="absolute inset-y-0 right-0 z-10 w-2 cursor-ew-resize bg-motive-tangerine/0 hover:bg-motive-tangerine/70"
+                    />
                   </button>
                 );
               })}
@@ -1249,20 +1456,32 @@ export default function VideoStudio({ assets, publish }: AppProps) {
               </div>
             ) : null}
 
-            <div className="relative mt-1 h-8 overflow-hidden rounded-lg border border-motive-wood bg-motive-bg">
-              <span className={`absolute left-2 top-0.5 text-[10px] ${CHROME.muted}`}>Titles</span>
+            <div data-title-lane className="relative mt-1 h-8 overflow-hidden rounded-lg border border-motive-wood bg-motive-bg">
+              <span className={`pointer-events-none absolute left-2 top-0.5 text-[10px] ${CHROME.muted}`}>Titles</span>
               {timeline.titles.map((title) => (
-                <span
+                <div
                   key={title.id}
-                  title={title.text}
+                  role="button"
+                  tabIndex={0}
+                  data-title-id={title.id}
+                  title={`${title.text}: drag to move, drag the right edge to resize`}
+                  onPointerDown={(e) => beginTitleDrag(e, title, "move")}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") setInspector("titles");
+                  }}
                   style={{
                     left: `${total > 0 ? (title.start / total) * 100 : 0}%`,
                     width: `${total > 0 ? Math.max(4, (title.duration / total) * 100) : 100}%`,
                   }}
-                  className="absolute bottom-0.5 top-0.5 truncate rounded bg-motive-velvet px-1 text-[10px] leading-6 text-motive-cream"
+                  className={`absolute bottom-0.5 top-0.5 cursor-grab touch-none select-none truncate rounded bg-motive-velvet px-1 text-[10px] leading-6 text-motive-cream ${CHROME.focus}`}
                 >
                   {title.text}
-                </span>
+                  <span
+                    aria-hidden="true"
+                    onPointerDown={(e) => beginTitleDrag(e, title, "resize")}
+                    className="absolute inset-y-0 right-0 w-2 cursor-ew-resize bg-motive-tangerine/0 hover:bg-motive-tangerine/70"
+                  />
+                </div>
               ))}
             </div>
 
@@ -1587,12 +1806,48 @@ export default function VideoStudio({ assets, publish }: AppProps) {
   return (
     <div className="resolve-dark overflow-hidden rounded-xl border border-motive-line bg-motive-line text-motive-cream">
       <div className="flex items-center justify-between gap-3 bg-motive-sunken px-3 py-1.5 text-[11px] uppercase tracking-wider text-motive-muted">
-        <span className="font-semibold text-motive-cream">Motive Cut</span>
+        <span className="flex items-center gap-2">
+          <span className="font-semibold text-motive-cream">Motive Cut</span>
+          <button
+            type="button"
+            onClick={undo}
+            disabled={undoDepth.undo === 0}
+            title="Undo (Ctrl+Z)"
+            className={`rounded border border-motive-line px-2 py-0.5 normal-case enabled:hover:text-motive-cream disabled:opacity-40 ${CHROME.focus}`}
+          >
+            ↶ Undo
+          </button>
+          <button
+            type="button"
+            onClick={redo}
+            disabled={undoDepth.redo === 0}
+            title="Redo (Ctrl+Shift+Z)"
+            className={`rounded border border-motive-line px-2 py-0.5 normal-case enabled:hover:text-motive-cream disabled:opacity-40 ${CHROME.focus}`}
+          >
+            ↷ Redo
+          </button>
+        </span>
         <span className="font-mono normal-case">{timeline.width}×{timeline.height} · {timeline.fps} fps · {timeline.clips.length} clips · {formatTime(total)}</span>
       </div>
       <div className="grid gap-px lg:grid-cols-[260px_minmax(0,1fr)_340px]">
         <div className="bg-motive-bg p-2 lg:max-h-[600px] lg:overflow-y-auto">
-          <h2 className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-motive-muted">Media pool</h2>
+          <div className="mb-2 flex items-center justify-between px-1">
+            <h2 className="text-[11px] font-semibold uppercase tracking-wider text-motive-muted">Media pool</h2>
+            <label className={`cursor-pointer rounded border border-motive-wood px-2 py-0.5 text-[11px] font-semibold text-motive-tangerine hover:bg-motive-card ${CHROME.focus}`}>
+              Import…
+              <input
+                type="file"
+                accept="image/*,audio/*"
+                multiple
+                aria-label="Import media files"
+                className="sr-only"
+                onChange={(event) => {
+                  importFiles(event.target.files);
+                  event.target.value = "";
+                }}
+              />
+            </label>
+          </div>
           {poolPane}
         </div>
         <div className="bg-motive-bg p-2">{monitorPane}</div>
