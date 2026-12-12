@@ -171,8 +171,33 @@ class GenerationService:
                 502, "The generation provider failed.", "generation_failed"
             ) from exc
 
+        return self.store_generated(
+            db,
+            user,
+            project,
+            kind=kind,
+            prompt=prompt,
+            generated=generated,
+        )
+
+    def store_generated(
+        self,
+        db: Session,
+        user: User,
+        project: Project,
+        *,
+        kind: str,
+        prompt: str,
+        generated: GeneratedFile,
+        filename_prefix: str | None = None,
+    ) -> Asset:
+        """Store provider output as an AI asset with lineage.
+
+        Shared by the mock provider, the Claude sketch path and any future
+        provider, so storage, origin and cleanup stay in one place.
+        """
         asset_kind = ASSET_KIND_BY_GENERATION_KIND[kind]
-        filename = f"{kind}-{uuid4().hex[:12]}{generated.extension}"
+        filename = f"{filename_prefix or kind}-{uuid4().hex[:12]}{generated.extension}"
         stored = self.storage.save(
             data=generated.data,
             filename=filename,

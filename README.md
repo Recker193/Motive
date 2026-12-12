@@ -251,6 +251,15 @@ Three terminals, one per service. Commands work on Arch Linux and Windows (Power
 - Bun, or Node.js + npm as the fallback
 - Go 1.27+ (only for the post-event Go backend, per `arhitect design/go.mod`)
 
+### One command (all three services)
+
+```bash
+./scripts/dev.sh                                            # Linux/macOS
+.\scripts\dev.ps1                                           # Windows PowerShell
+```
+
+The script starts the engine, backend and Vite server, seeds the demo user if it is missing, waits for both health checks, prints one line per service and stops everything on Ctrl+C. It generates `JWT_SECRET_KEY` for that run in the process environment only (never in a file). On the first run it creates the backend virtualenv and installs the requirements. The three-terminal steps below are the manual equivalent.
+
 ### 1. Rust engine (terminal 1)
 
 ```bash
@@ -382,11 +391,13 @@ All routes use the `/api/v1` prefix. List routes take `?limit=20&offset=0` (max 
 | `POST` | `/ai/assist` | `{studio, instruction, document}` → Claude's edited document + summary | Built (needs a key) |
 | `POST` | `/generate/concept` | Brief → concept card (Claude) | Built (needs a key) |
 | `GET` | `/settings/ai` | Whether a server key is set, and the model | Built |
-| `POST` | `/generate/image` (`/music`, `/video`) | Mock generation into a project | Built (mock) |
+| `POST` | `/generate/image` | Claude draws an SVG concept sketch with the caller's key; without a key it returns the labelled mock | Built |
+| `POST` | `/generate/music`, `/generate/video` | Mock generation into a project | Built (mock) |
+| `GET` | `/health` (no `/api/v1` prefix) | Liveness for the dev script | Built |
 | `POST` | `/projects/{id}/render`, `/palette` | Layer stack → engine → asset with lineage | Built |
 | — | `/posts`, `/feed`, likes | Social feed | Built, **not part of the demo** |
 
-AI routes take the key from the `X-Motive-AI-Key` header (the Settings app) or `ANTHROPIC_API_KEY` on the server. Without either they answer `503 ai_not_configured` and the UI says so.
+AI routes take the key from the `X-Motive-AI-Key` header (the Settings app) or `ANTHROPIC_API_KEY` on the server. Without either, `/ai/assist` and `/generate/concept` answer `503 ai_not_configured` and the UI says so; `/generate/image` falls back to the labelled local mock so the offline demo still runs.
 
 ## Quality, testing, and demo guardrails
 

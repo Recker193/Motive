@@ -102,6 +102,9 @@ Use "AI-generated" when the output was used mostly as produced; "AI-assisted" wh
 | AI key status chip and AI caption writing in Promo (`web/src/suite/AiKeyStatus.tsx`, `Variants.tsx`) | AI-assisted | Claude Code | Team reviewed; tested against a mocked AI route, no real key used | AI-written captions are labelled in the UI and by Publish | feat/video-resolve | 2026-12-12 |
 | `docs/PITCH.md`, `docs/BRANCHES.md` | AI-assisted | Claude Code | Team to review before the pitch | Not labelled (internal docs) | feat/video-resolve | 2026-12-12 |
 | 2D shapes: hexagon, star, polygon paths, node editing and boolean operations (`engine/src/poly.rs`, `engine/src/boolean.rs`, `web/src/studios/shapes.ts`, `Studios.tsx`) | AI-assisted | Claude Code | Team reviewed with real-browser tests | Not labelled (editor feature) | feat/video-resolve | 2026-12-12 |
+| One-command dev start: `scripts/dev.sh`, `scripts/dev.ps1` and the backend `GET /health` route | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | N/A (dev tooling) | pending PR | 2026-12-12 |
+| Real image concept sketch: `app/services/sketch.py`, the Claude path in `app/routers/generate.py`, `tests/test_sketch.py`, and the AI-generated label in `web/src/SuiteApp.tsx` | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | Yes — the UI labels provider output "AI-generated" and the mock "AI mock" | pending PR | 2026-12-12 |
+| Interface language switcher: `web/src/lib/i18n.ts` (six languages, stored choice) and the Appearance control in `web/src/features/settings/SettingsPage.tsx`, ported from `feat/rust-local-app` commit `11100d1` | AI-assisted | Claude Sonnet 5.5 (original commit); Codebuff (DeepSeek V4.1 Flash) ported it to the current shell | Pending human review | N/A (interface feature) | pending PR | 2026-12-12 |
 
 ## F. Pre-event material (ideas, sketches, research, process documents)
 

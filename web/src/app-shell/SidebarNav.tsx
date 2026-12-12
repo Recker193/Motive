@@ -9,6 +9,7 @@ import {
   Settings,
 } from 'lucide-react'
 import { NavItem } from '@/components/ui'
+import { useI18n } from '@/lib/i18n'
 
 interface SidebarNavProps {
   layoutId?: string
@@ -18,24 +19,26 @@ interface SidebarNavProps {
 
 export function SidebarNav({
   layoutId = 'sidebar-nav-pill',
-  ariaLabel = 'Main navigation',
+  ariaLabel,
   onNavigate,
 }: SidebarNavProps) {
+  const { t } = useI18n()
+
   return (
-    <nav aria-label={ariaLabel} className="flex flex-col gap-5">
+    <nav aria-label={ariaLabel ?? t('mainNavigation')} className="flex flex-col gap-5">
       <div className="space-y-1">
-        <p className="eyebrow px-3 pb-1">Studio</p>
+        <p className="eyebrow px-3 pb-1">{t('navStudio')}</p>
         <NavItem
           to="/app"
           end
-          label="Dashboard"
+          label={t('navDashboard')}
           icon={<LayoutDashboard className="w-4 h-4" />}
           layoutId={layoutId}
           onNavigate={onNavigate}
         />
         <NavItem
           to="/app/projects"
-          label="Projects"
+          label={t('navProjects')}
           icon={<FolderKanban className="w-4 h-4" />}
           layoutId={layoutId}
           onNavigate={onNavigate}
@@ -43,10 +46,10 @@ export function SidebarNav({
       </div>
 
       <div className="space-y-1">
-        <p className="eyebrow px-3 pb-1">Create</p>
+        <p className="eyebrow px-3 pb-1">{t('navCreate')}</p>
         <NavItem
           to="/app/suite"
-          label="Creative suite"
+          label={t('navCreativeSuite')}
           icon={<Sparkles className="w-4 h-4" />}
           layoutId={layoutId}
           onNavigate={onNavigate}
@@ -54,31 +57,31 @@ export function SidebarNav({
       </div>
 
       <div className="space-y-1">
-        <p className="eyebrow px-3 pb-1">Production</p>
+        <p className="eyebrow px-3 pb-1">{t('navProduction')}</p>
         <NavItem
           to="/app/production"
-          label="Production"
+          label={t('navProduction')}
           icon={<Kanban className="w-4 h-4" />}
           layoutId={layoutId}
           onNavigate={onNavigate}
         />
         <NavItem
           to="/app/media"
-          label="Media Library"
+          label={t('navMedia')}
           icon={<FolderOpen className="w-4 h-4" />}
           layoutId={layoutId}
           onNavigate={onNavigate}
         />
         <NavItem
           to="/app/scripts"
-          label="Scripts"
+          label={t('navScripts')}
           icon={<FileText className="w-4 h-4" />}
           layoutId={layoutId}
           onNavigate={onNavigate}
         />
         <NavItem
           to="/app/timeline"
-          label="Timeline"
+          label={t('navTimeline')}
           icon={<SlidersHorizontal className="w-4 h-4" />}
           layoutId={layoutId}
           onNavigate={onNavigate}
@@ -88,7 +91,7 @@ export function SidebarNav({
       <div className="space-y-1 pt-2 border-t border-line">
         <NavItem
           to="/app/settings"
-          label="Settings"
+          label={t('navSettings')}
           icon={<Settings className="w-4 h-4" />}
           layoutId={layoutId}
           onNavigate={onNavigate}
