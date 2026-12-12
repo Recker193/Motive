@@ -174,7 +174,19 @@ fn mcp_server_lists_tools_and_renders_to_a_file() {
             "animate_poster",
             "batch_render",
             "poster_variants",
+            "check_poster",
+            "resize_poster",
+            "kit_list",
+            "kit_save",
+            "kit_preview",
+            "kit_delete",
+            "palette_combine",
+            "plugin_list",
+            "plugin_send",
             "blender_status",
+            "blender_spatial",
+            "blender_place",
+            "blender_frame",
             "blender_scene",
             "blender_ops",
             "blender_render",
@@ -447,7 +459,11 @@ fn fake_bridge(connections: usize) -> (u16, Seen, std::thread::JoinHandle<()>) {
                     200,
                     json!({"blender": "4.2.0", "scene": "Scene", "auth_required": true}),
                 ),
-                "/v1/scene" => (200, json!({"objects": [{"name": "Cube", "motive": true}]})),
+                "/v1/scene" => (
+                    200,
+                    json!({"objects": [{"name": "Cube", "type": "MESH", "kind": "cube", "motive": true,
+                        "location": [0.0, 0.0, 1.0], "rotation_deg": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0]}]}),
+                ),
                 "/v1/ops" if body.contains("Foreign") => {
                     (403, json!({"error": "not owned by Motive"}))
                 }
@@ -633,4 +649,173 @@ fn blender_tools_explain_missing_token_and_missing_bridge() {
     let mut mcp = Mcp::start(&[("MOTIVE_BLENDER_TOKEN", "a\r\nX-Evil: 1".into())]);
     let r = mcp.call("blender_status", json!({}));
     assert_eq!(r["result"]["isError"], true);
+}
+
+#[test]
+fn plugin_tools_list_without_urls_and_deliver_to_the_registered_webhook() {
+    use std::io::Read;
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    let hook = std::thread::spawn(move || {
+        let (mut s, _) = l.accept().unwrap();
+        let mut buf = vec![0u8; 1 << 20];
+        let n = s.read(&mut buf).unwrap();
+        s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+            .unwrap();
+        String::from_utf8_lossy(&buf[..n]).to_string()
+    });
+    let reg = std::env::temp_dir().join(format!("motive-plugins-{}.json", std::process::id()));
+    std::fs::write(
+        &reg,
+        format!(r#"[{{"id":"n8n","name":"n8n","webhook":"http://127.0.0.1:{port}/hook"}}]"#),
+    )
+    .unwrap();
+    let mut mcp = Mcp::start(&[("MOTIVE_PLUGINS", reg.display().to_string())]);
+
+    let list = mcp.call("plugin_list", json!({}));
+    let text = list["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.contains("n8n") && !text.contains("127.0.0.1"),
+        "{text}"
+    );
+
+    let sent = mcp.call("plugin_send", json!({"plugin": "n8n", "render": fixture()}));
+    assert_eq!(sent["result"]["isError"], false, "{sent}");
+    assert!(hook.join().unwrap().starts_with("POST /hook HTTP/1.1"));
+
+    let unknown = mcp.call(
+        "plugin_send",
+        json!({"plugin": "nope", "render": fixture()}),
+    );
+    assert_eq!(unknown["result"]["isError"], true);
+    let _ = std::fs::remove_file(reg);
+}
+
+#[tokio::test]
+async fn check_and_resize_routes_work_end_to_end() {
+    let req = blank(json!([
+        {"type": "shape", "shape": "rect", "x": 0, "y": 0, "w": 200, "h": 200, "color": "#f5f5f5"},
+        {"type": "text", "text": "PALE", "x": 20, "y": 40, "size": 60, "color": "#fafafa"}]));
+    let (status, body) = post("/v1/check", req.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["ok"], false);
+    assert_eq!(body["issues"][0]["kind"], "low_contrast");
+
+    let (status, body) = post(
+        "/v1/resize",
+        json!({"render": req, "targets": [{"name": "wide", "width": 400, "height": 200}]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["sizes"][0]["document"]["layers"][0]["w"], 400);
+    assert!(body["sizes"][0]["image"].is_string());
+}
+
+#[test]
+fn kit_tools_save_combine_and_feed_variants_over_mcp() {
+    let kits = std::env::temp_dir().join(format!("motive-kits-mcp-{}.json", std::process::id()));
+    let out = std::env::temp_dir().join(format!("motive-kits-out-{}", std::process::id()));
+    let mut mcp = Mcp::start(&[
+        ("MOTIVE_KITS", kits.display().to_string()),
+        ("MOTIVE_MCP_OUT", out.display().to_string()),
+    ]);
+    let combo = mcp.call(
+        "palette_combine",
+        json!({"base": "#E07A1F", "scheme": "triadic"}),
+    );
+    let palette: Value =
+        serde_json::from_str(combo["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let saved = mcp.call(
+        "kit_save",
+        json!({"name": "Test Kit", "palette": palette["palette"]}),
+    );
+    assert_eq!(saved["result"]["isError"], false, "{saved}");
+    let v = mcp.call(
+        "poster_variants",
+        json!({"title": "Hello", "kit": "test-kit", "count": 1}),
+    );
+    assert_eq!(v["result"]["isError"], false, "{v}");
+    let missing = mcp.call(
+        "poster_variants",
+        json!({"title": "Hello", "kit": "nope", "count": 1}),
+    );
+    assert_eq!(missing["result"]["isError"], true);
+    let del = mcp.call("kit_delete", json!({"id": "test-kit"}));
+    assert_eq!(del["result"]["isError"], false, "{del}");
+    let _ = std::fs::remove_file(kits);
+    let _ = std::fs::remove_dir_all(out);
+}
+
+#[tokio::test]
+async fn template_kit_limits_variant_layouts_and_lists_first() {
+    let (status, body) = post(
+        "/v1/variants",
+        json!({"title": "Hello", "kit": "swiss-minimal", "count": 6, "render": false}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    for v in body["variants"].as_array().unwrap() {
+        let l = v["layout"].as_str().unwrap();
+        assert!(["stack-left", "split", "top-banner"].contains(&l), "{l}");
+    }
+    let kits = engine::call("kits", json!({})).unwrap();
+    assert_eq!(kits["kits"][0]["builtin"], true);
+}
+
+#[test]
+fn spatial_tools_read_the_live_scene_and_return_ready_ops() {
+    let (port, _seen, bridge) = fake_bridge(3);
+    let mut mcp = Mcp::start(&[
+        ("MOTIVE_BLENDER_PORT", port.to_string()),
+        ("MOTIVE_BLENDER_TOKEN", "tok".into()),
+    ]);
+    let text = |v: &Value| {
+        v["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+
+    let spatial = mcp.call("blender_spatial", json!({}));
+    assert_eq!(spatial["result"]["isError"], false, "{spatial}");
+    let t = text(&spatial);
+    assert!(
+        t.contains("\"extent_known\":true") && t.contains("Ground at z=0.00"),
+        "{t}"
+    );
+
+    let place = mcp.call("blender_place", json!({"kind": "sphere", "scale": [0.5, 0.5, 0.5], "relation": "on_top_of", "target": "Cube"}));
+    let p: Value = serde_json::from_str(&text(&place)).unwrap();
+    assert_eq!(p["location"], json!([0.0, 0.0, 2.5]), "{p}");
+    assert_eq!(p["op"]["op"], "add_primitive");
+
+    let frame = mcp.call(
+        "blender_frame",
+        json!({"azimuth_deg": -90.0, "elevation_deg": 0.0}),
+    );
+    let f: Value = serde_json::from_str(&text(&frame)).unwrap();
+    assert_eq!(f["op"]["op"], "set_camera");
+    assert_eq!(
+        f["rotation_deg"][2], 0.0,
+        "camera on -Y looks along +Y: {f}"
+    );
+
+    drop(mcp);
+    bridge.join().unwrap();
+}
+
+#[tokio::test]
+async fn spatial_route_validates_input() {
+    let (status, body) = post(
+        "/v1/spatial",
+        json!({"scene": {"objects": []}, "fov_deg": 500}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    let (status, body) = post(
+        "/v1/spatial/place",
+        json!({"scene": {"objects": []}, "relation": "on_top_of"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
 }

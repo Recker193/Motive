@@ -114,7 +114,7 @@ function authHeaders(): Record<string, string> {
   return authToken ? { Authorization: `Bearer ${authToken}` } : {};
 }
 
-async function apiJson<T>(
+export async function apiJson<T>(
   path: string,
   init: RequestInit & { json?: unknown } = {},
 ): Promise<T> {

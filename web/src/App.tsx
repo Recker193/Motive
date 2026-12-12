@@ -39,6 +39,7 @@ const GlobalTimelinePage = lazy(() =>
   })),
 )
 const SuiteApp = lazy(() => import('@/SuiteApp'))
+const ToolsApp = lazy(() => import('@/ToolsApp')) // kits, files, tasks, plugins, quick chat
 const ProjectWorkspaceLayout = lazy(() =>
   import('@/features/workspace/ProjectWorkspaceLayout').then((m) => ({
     default: m.ProjectWorkspaceLayout,
@@ -112,6 +113,7 @@ function AppRoutes() {
           <Route path="collaborate" element={<CollaborationPage />} />
         </Route>
         <Route path="suite" element={<SuiteApp embedded />} />
+        <Route path="tools" element={<ToolsApp />} />
         <Route path="production" element={<GlobalProductionPage />} />
         <Route path="media" element={<GlobalMediaPage />} />
         <Route path="scripts" element={<GlobalScriptsPage />} />

@@ -1,0 +1,3 @@
+[
+  {"id": "n8n", "name": "n8n workflow", "description": "Sends finished posters to an n8n webhook on this machine", "webhook": "http://127.0.0.1:5678/webhook/motive"}
+]

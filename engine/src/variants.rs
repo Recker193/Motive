@@ -19,7 +19,7 @@ const MAX_COUNT: usize = 12;
 const DEFAULT_PALETTE: [&str; 5] = ["#2B1A12", "#E07A1F", "#7A1F2B", "#F3E6D3", "#6B4226"];
 /// Stands in for the hero image inside returned documents (the client has the image).
 const HERO: &str = "@hero";
-const LAYOUTS: [&str; 6] = [
+pub(crate) const LAYOUTS: [&str; 6] = [
     "stack-left",
     "centered",
     "top-banner",
@@ -57,6 +57,9 @@ pub(crate) struct VariantsRequest {
     /// 2..=6 colours `#rrggbb`; default is the Motive palette.
     #[serde(default)]
     palette: Option<Vec<String>>,
+    /// Id of a saved brand kit (`/v1/kits`); used when `palette` is not given.
+    #[serde(default)]
+    kit: Option<String>,
     /// Optional hero photo (base64 PNG/JPEG/WebP).
     #[serde(default)]
     image: Option<String>,
@@ -152,12 +155,12 @@ fn luminance(c: Rgb) -> f32 {
 }
 
 /// WCAG contrast ratio, 1.0..=21.0.
-fn contrast(a: Rgb, b: Rgb) -> f32 {
+pub(crate) fn contrast(a: Rgb, b: Rgb) -> f32 {
     let (la, lb) = (luminance(a), luminance(b));
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
-fn hex(c: Rgb) -> String {
+pub(crate) fn hex(c: Rgb) -> String {
     format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])
 }
 
@@ -298,6 +301,8 @@ struct Ctx {
     subtitle: Option<String>,
     details: Option<String>,
     hero: bool,
+    /// Kit style: per-parameter `[lo, hi]` ranges that replace the default hero grade ranges.
+    grade: std::collections::BTreeMap<String, [f32; 2]>,
     layers: Vec<Value>,
 }
 
@@ -372,12 +377,16 @@ impl Ctx {
 
     /// Hero photo (cover crop) with a grade that varies per variant.
     fn hero(&mut self, (x, y, w, h): (f32, f32, f32, f32)) {
+        let mut pick = |key: &str, lo: f32, hi: f32| {
+            let [a, b] = self.grade.get(key).copied().unwrap_or([lo, hi]);
+            round2(self.rng.range(a, b))
+        };
         let grade = json!({
-            "exposure": round2(self.rng.range(-0.3, 0.1)),
-            "contrast": round2(self.rng.range(1.0, 1.3)),
-            "saturation": round2(self.rng.range(0.8, 1.3)),
-            "temperature": round2(self.rng.range(-0.25, 0.25)),
-            "vignette": round2(self.rng.range(0.15, 0.5)),
+            "exposure": pick("exposure", -0.3, 0.1),
+            "contrast": pick("contrast", 1.0, 1.3),
+            "saturation": pick("saturation", 0.8, 1.3),
+            "temperature": pick("temperature", -0.25, 0.25),
+            "vignette": pick("vignette", 0.15, 0.5),
         });
         self.layers.push(json!({
             "type": "image", "image": HERO,
@@ -713,9 +722,16 @@ pub(crate) fn run(req: &VariantsRequest) -> Result<VariantsResponse, ApiError> {
             "width and height must be between 200 and 4096",
         ));
     }
-    let palette_src: Vec<String> = match &req.palette {
-        Some(p) => p.clone(),
-        None => DEFAULT_PALETTE.iter().map(|s| s.to_string()).collect(),
+    // An explicit palette wins; a kit also brings its style (layouts, grade ranges).
+    let kit = req.kit.as_deref().map(crate::kits::get).transpose()?;
+    let style = kit
+        .as_ref()
+        .and_then(|k| k.style.clone())
+        .unwrap_or_default();
+    let palette_src: Vec<String> = match (&req.palette, &kit) {
+        (Some(p), _) => p.clone(),
+        (None, Some(k)) => k.palette.clone(),
+        (None, None) => DEFAULT_PALETTE.iter().map(|s| s.to_string()).collect(),
     };
     if !(2..=6).contains(&palette_src.len()) {
         return Err(invalid("palette", "palette needs 2 to 6 colours"));
@@ -736,6 +752,10 @@ pub(crate) fn run(req: &VariantsRequest) -> Result<VariantsResponse, ApiError> {
     for i in (1..order.len()).rev() {
         order.swap(i, shuffle.below(i + 1));
     }
+    // A kit style may limit the layouts; the shuffled order is kept, so seeds stay stable.
+    if !style.layouts.is_empty() {
+        order.retain(|&i| style.layouts.iter().any(|l| l == LAYOUTS[i]));
+    }
 
     let (w, h) = (req.width as f32, req.height as f32);
     let mut variants = Vec::with_capacity(req.count);
@@ -744,7 +764,7 @@ pub(crate) fn run(req: &VariantsRequest) -> Result<VariantsResponse, ApiError> {
         let mut rng = Rng(seed);
         rng.next();
         let roles = pick_roles(&mut rng, &palette);
-        let layout = order[index % LAYOUTS.len()];
+        let layout = order[index % order.len()];
         let mut ctx = Ctx {
             w,
             h,
@@ -755,6 +775,7 @@ pub(crate) fn run(req: &VariantsRequest) -> Result<VariantsResponse, ApiError> {
             subtitle: subtitle.clone(),
             details: details.clone(),
             hero: hero_image.is_some(),
+            grade: style.grade.clone(),
             layers: Vec::new(),
         };
         build(&mut ctx, layout)?;
@@ -895,6 +916,7 @@ mod tests {
                     width: cw,
                     height: ch,
                     palette: None,
+                    kit: None,
                     image: None,
                     seed,
                     count: 6,

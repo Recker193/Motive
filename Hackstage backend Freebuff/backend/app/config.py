@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = None
     motive_ai_model: str = "claude-opus-5-5"
 
+    # Quick chat model (the key and engine_url above are shared). Without a key chat answers 503.
+    chat_model: str = "claude-opus-5-5"
+
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",

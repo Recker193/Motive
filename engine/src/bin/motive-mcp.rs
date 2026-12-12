@@ -28,7 +28,7 @@ fn tools() -> Value {
     json!([
         {"name": "render_poster", "description": "Render a layered poster to PNG.", "inputSchema": render},
         {"name": "export_svg", "description": "Export the same layers as an editable SVG (vector rects and text).", "inputSchema": render},
-        {"name": "animate_poster", "description": "Animate the layers into a looping GIF (max 720x720). Layers may carry animate:{dx, dy, scale, opacity, start, end}.",
+        {"name": "animate_poster", "description": "Animate the layers into a looping GIF (max 720x720). Layers may carry animate:{dx, dy, scale, opacity, start, end}, or set template (slide-up, slide-left, pop, zoom-in) to animate every layer that has none.",
          "inputSchema": {"type": "object", "required": ["render"], "properties": {
             "render": render, "frames": {"type": "integer", "minimum": 2, "maximum": 48}, "fps": {"type": "integer", "minimum": 1, "maximum": 30}}}},
         {"name": "batch_render", "description": "Content automation: fill {{key}} placeholders in a template render request from each row (max 24) and render each to PNG.",
@@ -41,8 +41,39 @@ fn tools() -> Value {
             "image": {"type": "string", "description": "file:/path/to/photo or base64"},
             "seed": {"type": "integer", "minimum": 0}, "count": {"type": "integer", "minimum": 1, "maximum": 12},
             "width": {"type": "integer"}, "height": {"type": "integer"}}}},
+        {"name": "check_poster", "description": "QA a layer stack without a model: finds text cut off by the canvas, inside the safe margin, too small for a phone, low-contrast against what is behind it, or overlapping other text. Every issue names the layer and a concrete fix (new x/y/size/colour) to apply, then re-check until ok is true.", "inputSchema": render},
+        {"name": "resize_poster", "description": "One design, many formats: re-fit a layer stack to square 1080x1080, story 1080x1920, landscape 1200x630 and a4 1240x1754 (or your own targets, max 8). Saves each PNG and returns each editable layer document. Full-canvas layers stretch to fill; everything else scales and centres.",
+         "inputSchema": {"type": "object", "required": ["render"], "properties": {
+            "render": render, "png": {"type": "boolean"},
+            "targets": {"type": "array", "maxItems": 8, "items": {"type": "object", "required": ["name", "width", "height"], "properties": {"name": {"type": "string"}, "width": {"type": "integer"}, "height": {"type": "integer"}}}}}}},
+        {"name": "kit_list", "description": "List saved brand kits (id, name, palette of 2-6 colours). poster_variants accepts kit:<id> instead of a palette.", "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "kit_save", "description": "Create or update a brand kit: a name and 3-6 #rrggbb colours, each with a role: 1-2 main, 2-4 secondary, 0-2 tertiary (roles are derived when omitted). Optional extras: accent, subaccent, background, ink (#rrggbb) and up to 5 mood words. Colours are stored main first. id is made from the name unless given.",
+         "inputSchema": {"type": "object", "required": ["name", "palette"], "properties": {"id": {"type": "string"}, "name": {"type": "string"},
+            "palette": {"type": "array", "items": {"type": "string"}, "minItems": 3, "maxItems": 6},
+            "roles": {"type": "array", "items": {"type": "string", "enum": ["main", "secondary", "tertiary"]}, "description": "one per colour"},
+            "accent": {"type": "string"}, "subaccent": {"type": "string"}, "background": {"type": "string"}, "ink": {"type": "string"},
+            "mood": {"type": "array", "items": {"type": "string"}, "maxItems": 5}}}},
+        {"name": "kit_preview", "description": "Draw a brand board PNG for a kit: colour blocks sized by role with hex labels, a mock poster, accent and sub-accent chips, background, ink, mood and a type sample. Give kit (a saved or template id) or draft (an unsaved kit with name, palette, roles?, accent?, ...).",
+         "inputSchema": {"type": "object", "properties": {"kit": {"type": "string"}, "draft": {"type": "object"}}}},
+        {"name": "kit_delete", "description": "Delete a brand kit by id.", "inputSchema": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}},
+        {"name": "palette_combine", "description": "Build a 5-colour palette from one base colour: scheme monochrome, analogous, complementary, triadic or split. Always ends with a dark and a light neutral so type stays readable. Pass the result to kit_save or poster_variants.",
+         "inputSchema": {"type": "object", "required": ["base", "scheme"], "properties": {"base": {"type": "string"}, "scheme": {"type": "string", "enum": ["monochrome", "analogous", "complementary", "triadic", "split"]}}}},
+        {"name": "plugin_list", "description": "List the plugins the operator registered (id, name, description). Webhook URLs are never shown.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "plugin_send", "description": "Render a poster and deliver it to a registered plugin's webhook (JSON with the PNG in base64). Only registered plugin ids are accepted.",
+         "inputSchema": {"type": "object", "required": ["plugin", "render"], "properties": {
+            "plugin": {"type": "string"}, "render": render}}},
         {"name": "blender_status", "description": "Is the user's Blender running the Motive Bridge add-on? Returns Blender version, file and scene. Needs no token.",
          "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "blender_spatial", "description": "Understand the live Blender scene in space: real sizes and bounds, which objects touch, overlap or sit on top of others, floating and out-of-view objects (each with a fix), what the camera sees and where each object appears on screen (left/right/upper/lower). Call this before editing, and again after, to verify. Needs MOTIVE_BLENDER_TOKEN.",
+         "inputSchema": {"type": "object", "properties": {"fov_deg": {"type": "number", "description": "Camera horizontal field of view; default 39.6 (50 mm lens)"}, "aspect": {"type": "number", "description": "Render width/height; default 16/9"}}}},
+        {"name": "blender_place", "description": "Compute WHERE to put something without guessing coordinates: on top of an object, next to it (+x/-x/+y/-y) with a gap, toward the camera, or on the ground. Give name (existing object) or kind+scale (new primitive). Returns the location and a ready op for blender_ops.",
+         "inputSchema": {"type": "object", "required": ["relation"], "properties": {
+            "name": {"type": "string"}, "kind": {"type": "string", "enum": ["cube", "sphere", "plane", "cylinder", "cone"]}, "scale": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+            "relation": {"type": "string", "enum": ["on_top_of", "next_to", "toward_camera", "on_ground"]}, "target": {"type": "string"},
+            "direction": {"type": "string", "enum": ["+x", "-x", "+y", "-y"]}, "gap": {"type": "number"}}}},
+        {"name": "blender_frame", "description": "Compute a camera position and rotation that frames objects (all solid objects by default) from an azimuth and elevation, with margin. Returns a ready set_camera op for blender_ops.",
+         "inputSchema": {"type": "object", "properties": {"names": {"type": "array", "items": {"type": "string"}}, "azimuth_deg": {"type": "number"}, "elevation_deg": {"type": "number"}, "fov_deg": {"type": "number"}, "aspect": {"type": "number"}, "margin": {"type": "number"}}}},
         {"name": "blender_scene", "description": "List the objects in the user's live Blender scene (name, type, transform, colour, and motive=true for objects Motive created). Needs MOTIVE_BLENDER_TOKEN.",
          "inputSchema": {"type": "object", "properties": {}}},
         {"name": "blender_ops", "description": "Edit the live Blender scene as ONE undo step. Ops: add_primitive{kind: cube|sphere|plane|cylinder|cone, name?, location?, rotation_deg?, scale?, color?}, set_transform{name, location?, rotation_deg?, scale?}, set_color{name, color:'#rrggbb'}, add_light{kind: point|sun|area, location, energy, color?}, delete{name}, select{names}, set_world_color{color}, set_camera{location, rotation_deg}. Only objects Motive created (motive=1) can be changed or deleted; the user's own objects are refused (403). Max 200 ops per call.",
@@ -110,6 +141,23 @@ fn b64(v: &Value) -> Result<Vec<u8>, String> {
 fn blender_tool(name: &str, args: &Value) -> Result<Vec<Value>, String> {
     let bridge = engine::blender::Bridge::from_env()?;
     let text = |s: String| json!({"type": "text", "text": s});
+    if let Some(endpoint) = match name {
+        "blender_spatial" => Some("spatial"),
+        "blender_place" => Some("spatial_place"),
+        "blender_frame" => Some("spatial_frame"),
+        _ => None,
+    } {
+        // The geometry is computed by the engine (`engine::spatial`) from the live scene.
+        let (status, scene) = bridge.request("GET", "/v1/scene", None, true)?;
+        if status >= 400 {
+            return Err(format!("Blender bridge error {status}: {scene}"));
+        }
+        let mut body = args.clone();
+        body["scene"] = scene;
+        let out = engine::call(endpoint, body)
+            .map_err(|(status, body)| format!("engine error {status}: {body}"))?;
+        return Ok(vec![text(out.to_string())]);
+    }
     let (status, body) = match name {
         "blender_status" => bridge.request("GET", "/v1/status", None, false)?,
         "blender_scene" => bridge.request("GET", "/v1/scene", None, true)?,
@@ -165,6 +213,15 @@ fn call_tool(name: &str, mut args: Value) -> Result<Vec<Value>, String> {
         "batch_render" => "batch",
         "poster_variants" => "variants",
         "extract_palette" => "palette",
+        "check_poster" => "check",
+        "resize_poster" => "resize",
+        "kit_list" => "kits",
+        "kit_save" => "kit_save",
+        "kit_preview" => "kit_preview",
+        "kit_delete" => "kit_delete",
+        "palette_combine" => "combine",
+        "plugin_list" => "plugins",
+        "plugin_send" => "plugin_send",
         _ => return Err(format!("unknown tool {name}")),
     };
     let out = engine::call(endpoint, args)
@@ -226,6 +283,38 @@ fn call_tool(name: &str, mut args: Value) -> Result<Vec<Value>, String> {
                 lines.len(),
                 lines.join("\n")
             ))]
+        }
+        "resize" => {
+            let mut lines = Vec::new();
+            for v in out["sizes"].as_array().into_iter().flatten() {
+                let doc = save("json", v["document"].to_string().as_bytes())?;
+                let png = match v["image"].is_string() {
+                    true => format!("{} + ", save("png", &b64(&v["image"])?)?.display()),
+                    false => String::new(),
+                };
+                lines.push(format!(
+                    "{} {}x{}: {png}{}",
+                    v["name"].as_str().unwrap_or("?"),
+                    v["width"],
+                    v["height"],
+                    doc.display()
+                ));
+            }
+            vec![text(format!(
+                "Saved {} sizes:\n{}",
+                lines.len(),
+                lines.join("\n")
+            ))]
+        }
+        "kit_preview" => {
+            let path = save("png", &b64(&out["image"])?)?;
+            vec![
+                text(format!("Saved kit preview to {}", path.display())),
+                png(&out["image"]),
+            ]
+        }
+        "check" | "kits" | "kit_save" | "kit_delete" | "combine" | "plugins" | "plugin_send" => {
+            vec![text(out.to_string())]
         }
         _ => vec![text(out["colors"].to_string())],
     })

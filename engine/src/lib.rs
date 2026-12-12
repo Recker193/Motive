@@ -3,7 +3,7 @@ use axum::{
     extract::{DefaultBodyLimit, rejection::JsonRejection},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use image::{
@@ -18,11 +18,17 @@ mod animate;
 mod batch;
 pub mod blender;
 mod boolean;
+mod check;
 pub mod filter;
 pub mod grade;
+mod kitpreview;
+mod kits;
 mod paint;
 pub mod palette;
+mod plugins;
 mod poly;
+mod resize;
+mod spatial;
 mod svg;
 mod text;
 mod variants;
@@ -46,6 +52,17 @@ pub fn app() -> Router {
         .route("/v1/svg", post(svg::handle))
         .route("/v1/batch", post(batch::handle))
         .route("/v1/variants", post(variants::handle))
+        .route("/v1/check", post(check::handle))
+        .route("/v1/resize", post(resize::handle))
+        .route("/v1/kits", get(kits::list).post(kits::create))
+        .route("/v1/kits/combine", post(kits::combine))
+        .route("/v1/kits/preview", post(kitpreview::handle))
+        .route("/v1/kits/{id}", delete(kits::remove))
+        .route("/v1/spatial", post(spatial::handle))
+        .route("/v1/spatial/place", post(spatial::handle_place))
+        .route("/v1/spatial/frame", post(spatial::handle_frame))
+        .route("/v1/plugins", get(plugins::list))
+        .route("/v1/plugins/{id}/send", post(plugins::send))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
@@ -260,6 +277,21 @@ pub fn call(endpoint: &str, body: Value) -> Result<Value, (u16, Value)> {
         "boolean" => parse(body).and_then(|r| boolean::run(&r)).map(to_value),
         "batch" => parse(body).and_then(|r| batch::run(&r)).map(to_value),
         "variants" => parse(body).and_then(|r| variants::run(&r)).map(to_value),
+        "check" => parse(body).and_then(|r| check::run(&r)),
+        "resize" => parse(body).and_then(|r| resize::run(&r)),
+        "kits" => kits::list_json(),
+        "kit_preview" => parse(body).and_then(|r| kitpreview::run(&r)),
+        "kit_save" => parse(body).and_then(kits::save_json),
+        "kit_delete" => kits::delete_json(body["id"].as_str().unwrap_or_default()),
+        "combine" => parse(body).and_then(|r| kits::combine_json(&r)),
+        "spatial" => parse(body).and_then(|r| spatial::analyse(&r)),
+        "spatial_place" => parse(body).and_then(|r| spatial::place(&r)),
+        "spatial_frame" => parse(body).and_then(|r| spatial::frame(&r)),
+        "plugins" => plugins::list_json(),
+        "plugin_send" => {
+            let id = body["plugin"].as_str().unwrap_or_default().to_string();
+            parse(body).and_then(|r| plugins::send_blocking(&id, r))
+        }
         _ => Err(ApiError::new(
             StatusCode::NOT_FOUND,
             "NOT_FOUND",

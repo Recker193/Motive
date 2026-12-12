@@ -47,13 +47,88 @@ fn one() -> f32 {
     1.0
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct AnimateRequest {
     render: RenderRequest,
     #[serde(default = "default_frames")]
     frames: u32,
     #[serde(default = "default_fps")]
     fps: u32,
+    /// Motion preset (see `TEMPLATES`) applied to every layer that has no `animate` of its own.
+    #[serde(default)]
+    template: Option<String>,
+}
+
+/// name -> (text dx, text dy, text scale, shape scale, image push-in scale).
+/// Text layers stagger in order; shapes grow and fade in; images push in for the whole clip.
+type Preset = (i64, i64, f32, f32, f32);
+const TEMPLATES: &[(&str, Preset)] = &[
+    ("slide-up", (0, 90, 1.0, 0.6, 1.25)),
+    ("slide-left", (-420, 0, 1.0, 0.6, 1.25)),
+    ("pop", (0, 0, 0.3, 0.1, 1.15)),
+    ("zoom-in", (0, 30, 1.0, 0.9, 1.5)),
+];
+
+fn apply_template(req: &mut AnimateRequest) -> Result<(), ApiError> {
+    let Some(name) = req.template.as_deref() else {
+        return Ok(());
+    };
+    let Some(&(_, (dx, dy, text_scale, shape_scale, push))) =
+        TEMPLATES.iter().find(|t| t.0 == name)
+    else {
+        let names: Vec<_> = TEMPLATES.iter().map(|t| t.0).collect();
+        return Err(invalid(
+            "template",
+            format!("unknown template; use one of {names:?}"),
+        ));
+    };
+    let mut k = 0.0_f32;
+    for layer in &mut req.render.layers {
+        let (slot, a) = match layer {
+            Layer::Image { animate, .. } => (
+                animate,
+                Animate {
+                    dx: 0,
+                    dy: 0,
+                    scale: push,
+                    opacity: None,
+                    start: 0.0,
+                    end: 1.0,
+                },
+            ),
+            Layer::Shape { animate, .. } => {
+                let start = (0.05 + 0.1 * k).min(0.6);
+                (
+                    animate,
+                    Animate {
+                        dx: 0,
+                        dy: 0,
+                        scale: shape_scale,
+                        opacity: Some(0.0),
+                        start,
+                        end: start + 0.35,
+                    },
+                )
+            }
+            Layer::Text { animate, .. } => {
+                let start = (0.05 + 0.12 * k).min(0.6);
+                k += 1.0;
+                (
+                    animate,
+                    Animate {
+                        dx,
+                        dy,
+                        scale: text_scale,
+                        opacity: None,
+                        start,
+                        end: start + 0.4,
+                    },
+                )
+            }
+        };
+        slot.get_or_insert(a);
+    }
+    Ok(())
 }
 
 fn default_frames() -> u32 {
@@ -76,7 +151,8 @@ pub(crate) struct AnimateResponse {
 pub(crate) async fn handle(
     payload: Result<Json<AnimateRequest>, JsonRejection>,
 ) -> Result<Json<AnimateResponse>, ApiError> {
-    let Json(req) = payload.map_err(map_json_rejection)?;
+    let Json(mut req) = payload.map_err(map_json_rejection)?;
+    apply_template(&mut req)?;
     validate(&req)?;
     // ~1 s of CPU for a full animation: keep it off the async workers.
     tokio::task::spawn_blocking(move || encode(&req))
@@ -86,8 +162,10 @@ pub(crate) async fn handle(
 }
 
 pub(crate) fn run(req: &AnimateRequest) -> Result<AnimateResponse, ApiError> {
-    validate(req)?;
-    encode(req)
+    let mut req = req.clone();
+    apply_template(&mut req)?;
+    validate(&req)?;
+    encode(&req)
 }
 
 fn invalid(field: &str, message: String) -> ApiError {
@@ -298,6 +376,33 @@ mod tests {
             start: 0.0,
             end: 1.0,
         })
+    }
+
+    #[test]
+    fn template_fills_only_layers_without_animate_and_rejects_unknown() {
+        let json = |t: &str| {
+            format!(
+                r##"{{"template":"{t}","render":{{"width":100,"height":100,"background":"#000000","layers":[
+            {{"type":"text","text":"a","x":0,"y":0,"size":20,"color":"#fff"}},
+            {{"type":"text","text":"b","x":0,"y":0,"size":20,"color":"#fff","animate":{{"dx":5}}}}]}}}}"##
+            )
+        };
+        let mut req: AnimateRequest = serde_json::from_str(&json("slide-left")).unwrap();
+        apply_template(&mut req).unwrap();
+        let dxs: Vec<_> = req
+            .render
+            .layers
+            .iter()
+            .map(|l| match l {
+                Layer::Text {
+                    animate: Some(a), ..
+                } => a.dx,
+                _ => unreachable!(),
+            })
+            .collect();
+        assert_eq!(dxs, [-420, 5]);
+        let mut bad: AnimateRequest = serde_json::from_str(&json("nope")).unwrap();
+        assert!(apply_template(&mut bad).is_err());
     }
 
     #[test]
