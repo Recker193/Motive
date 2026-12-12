@@ -29,11 +29,26 @@ export class ApiError extends Error {
   }
 }
 
-/** Bearer token lives in memory only — never in localStorage. */
+/**
+ * Bearer token: in memory, mirrored to sessionStorage (this tab only, never localStorage) under
+ * the same key the account pages use, so one sign-in covers the whole app including /app/suite.
+ */
+const TOKEN_KEY = "motive:auth-token:v1";
 let authToken: string | null = null;
+try {
+  authToken = sessionStorage.getItem(TOKEN_KEY);
+} catch {
+  // storage blocked: the token stays in memory only
+}
 
 export function setAuthToken(token: string | null): void {
   authToken = token;
+  try {
+    if (token) sessionStorage.setItem(TOKEN_KEY, token);
+    else sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // storage blocked: memory only
+  }
 }
 
 export function getAuthToken(): string | null {
@@ -171,9 +186,33 @@ export interface EngineAnimateBlock {
   end?: number;
 }
 
-export interface EngineRectLayer {
+export interface EngineGradient {
+  to: string;
+  angle?: number;
+  kind?: "linear" | "radial";
+}
+
+export interface EngineTexture {
+  kind: "stripes" | "dots" | "grid" | "checker" | "noise";
+  color: string;
+  opacity?: number;
+  scale?: number;
+  angle?: number;
+  /** Draw only the pattern, with no fill underneath. */
+  overlay?: boolean;
+}
+
+/** Editor-only flags; hidden layers are left out of every render and export. */
+export interface LayerFlags {
+  hidden?: boolean;
+  locked?: boolean;
+}
+
+export interface EngineRectLayer extends LayerFlags {
   type: "shape";
-  shape: "rect" | "ellipse";
+  shape: "rect" | "ellipse" | "polygon";
+  /** For polygons: contours of [x, y] in 0..1 box coordinates, filled even-odd. */
+  path?: [number, number][][];
   x: number;
   y: number;
   w: number;
@@ -181,11 +220,13 @@ export interface EngineRectLayer {
   color: string;
   opacity?: number;
   to_opacity?: number;
+  gradient?: EngineGradient;
+  texture?: EngineTexture;
   rotation?: number;
   animate?: EngineAnimateBlock;
 }
 
-export interface EngineImageLayer {
+export interface EngineImageLayer extends LayerFlags {
   type: "image";
   image: string;
   x: number;
@@ -208,7 +249,7 @@ export interface EngineGrade {
   vignette?: number;
 }
 
-export interface EngineTextLayer {
+export interface EngineTextLayer extends LayerFlags {
   type: "text";
   text: string;
   x: number;
@@ -266,6 +307,11 @@ export async function login(username: string, password: string): Promise<LoginRe
   });
   setAuthToken(response.access_token);
   return response;
+}
+
+/** Validates the stored token; rejects when it is missing, expired or revoked. */
+export async function currentUser(): Promise<{ username?: string }> {
+  return apiJson<{ username?: string }>("/auth/me", { method: "GET" });
 }
 
 export async function createProject(input: {
@@ -416,6 +462,52 @@ export async function engineBatch(
   rows: Record<string, string>[],
 ): Promise<{ images: EngineRenderResponse[] }> {
   return engineJson<{ images: EngineRenderResponse[] }>("/v1/batch", { template, rows });
+}
+
+/** Seeded poster variants: one brief and a seed give differently composed posters. */
+export interface EngineVariantsRequest {
+  title: string;
+  subtitle?: string;
+  details?: string;
+  palette?: string[];
+  /** Hero photo, base64. */
+  image?: string;
+  seed: number;
+  count: number;
+  width?: number;
+  height?: number;
+}
+
+export interface EngineVariant {
+  index: number;
+  seed: number;
+  layout: string;
+  colors: { background: string; accent: string; ink: string };
+  /** A render request; the hero photo appears as the string `heroPlaceholder`. */
+  document: EngineRenderRequest;
+  /** PNG, base64. */
+  image: string;
+}
+
+/** Union, intersect, difference (a minus b) or xor of two outlines in canvas pixels. */
+export async function engineBoolean(
+  op: "union" | "intersect" | "difference" | "xor",
+  a: [number, number][][],
+  b: [number, number][][],
+): Promise<[number, number][][]> {
+  const out = await engineJson<{ path: [number, number][][] }>("/v1/boolean", { op, a, b });
+  return out.path;
+}
+
+export async function engineVariants(
+  payload: EngineVariantsRequest,
+): Promise<{ seed: number; heroPlaceholder: string; variants: EngineVariant[] }> {
+  const out = await engineJson<{
+    seed: number;
+    hero_placeholder: string;
+    variants: EngineVariant[];
+  }>("/v1/variants", { ...payload, render: true });
+  return { seed: out.seed, heroPlaceholder: out.hero_placeholder, variants: out.variants };
 }
 
 /* ------------------------------------------------------------------- AI */

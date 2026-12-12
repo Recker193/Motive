@@ -44,7 +44,8 @@ function drawClip(
 
   const sourceWidth = image.naturalWidth || image.width || 1;
   const sourceHeight = image.naturalHeight || image.height || 1;
-  const base = Math.max(width / sourceWidth, height / sourceHeight);
+  const fitAll = clip.fit === "contain";
+  const base = (fitAll ? Math.min : Math.max)(width / sourceWidth, height / sourceHeight);
   const p = Math.max(0, Math.min(1, progress));
   const motion = clip.motion ?? "none";
   let zoom = 1;
@@ -65,6 +66,12 @@ function drawClip(
   const x = (width - drawWidth) / 2 + pan;
   const y = (height - drawHeight) / 2;
 
+  if (fitAll) {
+    // Soft backdrop so the bars are not dead black: the same image, blurred and zoomed to fill.
+    const fill = Math.max(width / sourceWidth, height / sourceHeight);
+    ctx.filter = `${cssFilter(clip.grade)} blur(28px) brightness(0.55)`;
+    ctx.drawImage(image, (width - sourceWidth * fill) / 2, (height - sourceHeight * fill) / 2, sourceWidth * fill, sourceHeight * fill);
+  }
   ctx.filter = cssFilter(clip.grade);
   ctx.drawImage(image, x, y, drawWidth, drawHeight);
   ctx.filter = "none";

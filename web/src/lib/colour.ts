@@ -174,6 +174,77 @@ export function contrastReport(
   };
 }
 
+function rgbToHsl(hex: string): [number, number, number] {
+  const [r, g, b] = channels(hex).map((value) => value / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const lightness = (max + min) / 2;
+  if (max === min) return [0, 0, lightness];
+  const delta = max - min;
+  const saturationValue =
+    lightness > 0.5 ? delta / (2 - max - min) : delta / (max + min);
+  let hue: number;
+  if (max === r) hue = (g - b) / delta + (g < b ? 6 : 0);
+  else if (max === g) hue = (b - r) / delta + 2;
+  else hue = (r - g) / delta + 4;
+  return [hue * 60, saturationValue, lightness];
+}
+
+function hslToHex(hue: number, saturationValue: number, lightness: number): string {
+  const h = ((hue % 360) + 360) % 360;
+  const s = Math.max(0, Math.min(1, saturationValue));
+  const l = Math.max(0, Math.min(1, lightness));
+  const chroma = (1 - Math.abs(2 * l - 1)) * s;
+  const x = chroma * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - chroma / 2;
+  const [r, g, b] =
+    h < 60
+      ? [chroma, x, 0]
+      : h < 120
+        ? [x, chroma, 0]
+        : h < 180
+          ? [0, chroma, x]
+          : h < 240
+            ? [0, x, chroma]
+            : h < 300
+              ? [x, 0, chroma]
+              : [chroma, 0, x];
+  return `#${toHex((r + m) * 255)}${toHex((g + m) * 255)}${toHex((b + m) * 255)}`;
+}
+
+export const COLOUR_HARMONIES = [
+  { id: "complementary", name: "Complementary", note: "Base plus its opposite" },
+  { id: "analogous", name: "Analogous", note: "Neighbouring hues" },
+  { id: "triadic", name: "Triadic", note: "Three evenly spaced hues" },
+  { id: "split", name: "Split complementary", note: "Opposite, split both ways" },
+  { id: "monochrome", name: "Monochrome", note: "One hue, five values" },
+] as const;
+
+export type ColourHarmony = (typeof COLOUR_HARMONIES)[number]["id"];
+
+/** Five usable colours around a base, for swatches and shape recolouring. */
+export function harmonyPalette(base: string, scheme: ColourHarmony): string[] {
+  const safe = isHexColour(base) ? base : "#E07A1F";
+  const [hue, saturationValue, lightness] = rgbToHsl(safe);
+  const at = (rotate: number, light = 0, sat = 0) =>
+    hslToHex(
+      hue + rotate,
+      saturationValue + sat,
+      lightness + light,
+    );
+  const colours =
+    scheme === "analogous"
+      ? [at(-30), at(-15), safe, at(15), at(30)]
+      : scheme === "triadic"
+        ? [safe, at(120), at(240), at(120, 0.14), at(240, -0.12)]
+        : scheme === "split"
+          ? [safe, at(150), at(210), at(30, 0.12), at(330, -0.1)]
+          : scheme === "monochrome"
+            ? [at(0, -0.2), at(0, -0.1), safe, at(0, 0.1), at(0, 0.2)]
+            : [safe, at(180), at(180, 0.14), at(0, 0.18), at(180, -0.12)];
+  return uniqueColours(colours);
+}
+
 export interface PosterStyle {
   id: string;
   name: string;
@@ -198,23 +269,13 @@ export const POSTER_STYLES: readonly PosterStyle[] = [
     filter: "warm",
   },
   {
-    id: "neon",
-    name: "Neon night",
-    note: "Near-black, tangerine signal",
-    background: "#0B0D1A",
-    panel: "#1B1430",
-    ink: "#F3E6D3",
-    accent: "#E07A1F",
-    filter: "neon",
-  },
-  {
     id: "velvet",
     name: "Velvet",
-    note: "Plum room, rose light",
-    background: "#24101E",
-    panel: "#3A1A2E",
-    ink: "#F6E8D8",
-    accent: "#D88C9A",
+    note: "Plum room, dusty rose",
+    background: "#2A1A22",
+    panel: "#3B2630",
+    ink: "#EFE4D6",
+    accent: "#C98B8B",
     filter: "noir",
   },
   {
@@ -236,6 +297,61 @@ export const POSTER_STYLES: readonly PosterStyle[] = [
     ink: "#12100C",
     accent: "#B21E35",
     filter: "posterize",
+  },
+  {
+    id: "swiss",
+    name: "Swiss",
+    note: "Off-white, black, signal red",
+    background: "#EFEDE6",
+    panel: "#DAD7CE",
+    ink: "#111111",
+    accent: "#D2321F",
+  },
+  {
+    id: "clay",
+    name: "Clay & sage",
+    note: "Plaster, sage, terracotta",
+    background: "#E9E1D3",
+    panel: "#CBD1BE",
+    ink: "#2B2A26",
+    accent: "#B0613F",
+  },
+  {
+    id: "midcentury",
+    name: "Mid-century",
+    note: "Cream, deep teal, brick",
+    background: "#F1E7D0",
+    panel: "#DCCFA8",
+    ink: "#1E2A28",
+    accent: "#1F5F5B",
+  },
+  {
+    id: "forest",
+    name: "Forest & brass",
+    note: "Deep green, aged brass",
+    background: "#16201C",
+    panel: "#22302A",
+    ink: "#E6E1D3",
+    accent: "#C9A65B",
+    filter: "noir",
+  },
+  {
+    id: "dusk",
+    name: "Dusk",
+    note: "Slate blue, peach light",
+    background: "#1E2230",
+    panel: "#2B3045",
+    ink: "#ECE7DE",
+    accent: "#D9A38F",
+  },
+  {
+    id: "ultramarine",
+    name: "Ultramarine",
+    note: "Paper, navy ink, one blue",
+    background: "#F4F1EA",
+    panel: "#D9DEEC",
+    ink: "#0F1B4C",
+    accent: "#2A3FCB",
   },
 ];
 

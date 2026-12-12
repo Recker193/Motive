@@ -6,6 +6,7 @@ import {
 } from "react";
 import {
   aiStatus,
+  engineBoolean,
   engineAnimate,
   engineBatch,
   engineHealth,
@@ -21,16 +22,33 @@ import {
   type EngineLayer,
   type EngineRenderRequest,
 } from "../lib/api";
+import FillControls from "./FillControls";
+import { RELATIVE_LABELS, alignTarget, snapBounds, type AlignRelative } from "./arrange";
+import {
+  contoursToFields,
+  docToLocal,
+  flip,
+  isShape,
+  presetLayer,
+  regularPolygon,
+  shapeToDoc,
+  star,
+  subdivide,
+} from "./shapes";
 import { fileToPngDataUrl, dataUrlToBase64 } from "../lib/raster";
 import { FILTERS, downloadDataUrl } from "../lib/lineage";
 import {
+  COLOUR_HARMONIES,
   POSTER_STYLES,
   applyPosterStyle,
+  bestAccessibleInk,
   bestInk,
   colourRoles,
   contrastReport,
   documentColours,
+  harmonyPalette,
   uniqueColours,
+  type ColourHarmony,
   type PosterStyle,
 } from "../lib/colour";
 import {
@@ -42,7 +60,7 @@ import {
   type LayoutPreset,
   type TypographyPreset,
 } from "../lib/typography";
-import { Badge, Button, CHROME, Panel, TextField } from "../components/ui";
+import { Badge, Button, CHROME, Panel, TextField } from "../components/suite-ui";
 import { Copilot } from "../suite/Copilot";
 import { FONT_FAMILY, emSize, fontReady, textWidth } from "./textMetrics";
 import type { AppProps } from "../suite/types";
@@ -117,11 +135,27 @@ const MOTION_PRESETS: Record<
 function describe(layer: EngineLayer): string {
   if (layer.type === "text") return `Text · ${layer.text}`;
   if (layer.type === "image") return `Image · ${layer.w}×${layer.h}`;
+  if (layer.shape === "polygon") {
+    const nodes = layer.path?.reduce((n, c) => n + c.length, 0) ?? 0;
+    return `Path · ${nodes} nodes · ${layer.color}`;
+  }
   return `${layer.shape === "ellipse" ? "Ellipse" : "Rect"} · ${layer.color}`;
+}
+
+/** The document without hidden layers: what the engine should draw and export. */
+function visible(d: EngineRenderRequest): EngineRenderRequest {
+  return d.layers.some((l) => l.hidden) ? { ...d, layers: d.layers.filter((l) => !l.hidden) } : d;
 }
 
 type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 const HANDLES: Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+
+type AlignMode = "left" | "center" | "right" | "top" | "middle" | "bottom";
+type DistributeAxis = "x" | "y";
+type DistributeBy = "gaps" | "centres";
+const SNAP_GRID = 8;
+/** Snap reach in screen pixels, like Inkscape's snap distance. */
+const SNAP_PX = 6;
 
 const rad = (l: EngineLayer) => ((l.rotation ?? 0) * Math.PI) / 180;
 
@@ -343,6 +377,13 @@ export default function Studios({
   const [selected, setSelected] = useState(0);
   // Extra layers selected with Shift-click or a marquee; `selected` is the primary one.
   const [group, setGroup] = useState<number[]>([]);
+  const [snap, setSnap] = useState(false);
+  // Inkscape-style: snap to the page and other layers, with guide lines while dragging.
+  const [snapObjects, setSnapObjects] = useState(true);
+  const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] });
+  const [arrangeNote, setArrangeNote] = useState<string | null>(null);
+  // Node tool: show draggable nodes on the selected shape.
+  const [nodeEdit, setNodeEdit] = useState(false);
   const selection = [selected, ...group.filter((i) => i !== selected && i < doc.layers.length)];
   type Box = { x0: number; y0: number; x1: number; y1: number };
   const [marquee, setMarqueeState] = useState<Box | null>(null);
@@ -395,7 +436,7 @@ export default function Studios({
         // Placeholder colours ({{accent}}) only make sense per row; preview them in tangerine.
         const response = await engineRender({
           ...doc,
-          layers: doc.layers.map((l) =>
+          layers: visible(doc).layers.map((l) =>
             l.type !== "image" && !/^#[0-9a-f]{6}$/i.test(l.color)
               ? { ...l, color: "#E07A1F" }
               : l,
@@ -428,6 +469,141 @@ export default function Studios({
     selectOne(doc.layers.length);
   }
 
+  /* ------------------------------------------ shapes: nodes and booleans */
+  /** Rect and ellipse become an editable path (same outline); returns the layer index it now lives at. */
+  function toPath(index: number) {
+    setDoc((cur) => ({
+      ...cur,
+      layers: cur.layers.map((l, i) => {
+        if (i !== index || !isShape(l) || l.shape === "polygon") return l;
+        const fields = contoursToFields(shapeToDoc({ ...l, rotation: undefined }));
+        return { ...l, shape: "polygon", ...fields } as EngineLayer;
+      }),
+    }));
+  }
+
+  function toggleNodes() {
+    const layer = doc.layers[selected];
+    if (!isShape(layer)) {
+      setArrangeNote("Select a shape first; nodes are for rectangles, ellipses, hexagons, stars and paths.");
+      return;
+    }
+    if (!nodeEdit && layer.shape !== "polygon") {
+      toPath(selected);
+      setArrangeNote("Converted to a path so its nodes can be edited. Drag nodes; double-click a node to delete it.");
+    }
+    setNodeEdit((v) => !v);
+  }
+
+  function flipSelection(axis: "h" | "v") {
+    const flippable = selection.filter((i) => {
+      const l = doc.layers[i];
+      return isShape(l) && l.shape === "polygon" && l.path;
+    });
+    if (!flippable.length) {
+      setArrangeNote("Flip works on paths (hexagon, star, edited or combined shapes). Use Edit nodes to turn a rectangle or ellipse into a path first.");
+      return;
+    }
+    setDoc((cur) => ({
+      ...cur,
+      layers: cur.layers.map((l, i) =>
+        flippable.includes(i) && isShape(l) && l.path ? { ...l, path: flip(l.path, axis) } : l,
+      ),
+    }));
+    setArrangeNote(`Flipped ${flippable.length} path${flippable.length === 1 ? "" : "s"} ${axis === "h" ? "horizontally" : "vertically"}.`);
+  }
+
+  function subdivideNodes() {
+    const layer = doc.layers[selected];
+    if (!isShape(layer) || layer.shape !== "polygon" || !layer.path) return;
+    updateLayer(selected, { path: subdivide(layer.path) });
+    setArrangeNote("Added a node in the middle of every edge.");
+  }
+
+  function removeNode(ring: number, idx: number) {
+    const layer = doc.layers[selected];
+    if (!isShape(layer) || layer.shape !== "polygon" || !layer.path) return;
+    if (layer.path[ring].length <= 3) {
+      setArrangeNote("A shape needs at least 3 nodes.");
+      return;
+    }
+    updateLayer(selected, {
+      path: layer.path.map((r, ri) => (ri === ring ? r.filter((_, pi) => pi !== idx) : r)),
+    });
+  }
+
+  function beginNodeDrag(event: ReactPointerEvent, ring: number, idx: number) {
+    event.stopPropagation();
+    event.preventDefault();
+    const layer = doc.layers[selected];
+    if (!isShape(layer) || layer.shape !== "polygon" || !layer.path) return;
+    if (event.altKey) {
+      removeNode(ring, idx);
+      return;
+    }
+    const target = selected;
+    const move = (e: PointerEvent) => {
+      const p = toDoc(e.clientX, e.clientY);
+      setDoc((d) => ({
+        ...d,
+        layers: d.layers.map((l, i) =>
+          i === target && isShape(l) && l.path
+            ? {
+                ...l,
+                path: l.path.map((r, ri) =>
+                  ri === ring ? r.map((pt, pi) => (pi === idx ? docToLocal(l, p.x, p.y) : pt)) : r,
+                ),
+              }
+            : l,
+        ),
+      }));
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
+
+  /** Combine the two selected shapes: the lower layer is A, the upper is B (as in Inkscape). */
+  async function shapeOp(op: "union" | "intersect" | "difference" | "xor") {
+    const picks = [...selection].sort((a, b) => a - b);
+    const [lo, hi] = picks.map((i) => doc.layers[i]);
+    if (picks.length !== 2 || !isShape(lo) || !isShape(hi)) {
+      setArrangeNote("Select exactly two shapes (shift-click) to combine them.");
+      return;
+    }
+    try {
+      const result = await engineBoolean(op, shapeToDoc(lo), shapeToDoc(hi));
+      if (!result.length) {
+        setArrangeNote(op === "intersect" ? "The shapes do not overlap, so nothing is left." : "Nothing is left of that combination.");
+        return;
+      }
+      const merged: EngineLayer = {
+        type: "shape",
+        shape: "polygon",
+        color: lo.color,
+        opacity: lo.opacity,
+        gradient: lo.gradient,
+        texture: lo.texture,
+        ...contoursToFields(result),
+      };
+      setDoc((cur) => ({
+        ...cur,
+        layers: cur.layers.flatMap((l, i) => (i === picks[0] ? [merged] : i === picks[1] ? [] : [l])),
+      }));
+      selectOne(picks[0]);
+      setNodeEdit(false);
+      setArrangeNote(
+        { union: "United", intersect: "Kept the overlap of", difference: "Cut the upper shape out of the lower shape for", xor: "Excluded the overlap of" }[op] +
+          " the two shapes.",
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The shape operation failed.");
+    }
+  }
+
   function moveLayer(index: number, by: -1 | 1) {
     const to = index + by;
     if (to < 0 || to >= doc.layers.length) return;
@@ -437,6 +613,126 @@ export default function Studios({
       return { ...d, layers };
     });
     selectOne(to);
+  }
+
+  /* ------------------------------------------- arrange: align and space */
+  function alignSelection(mode: AlignMode, relative: AlignRelative) {
+    setDoc((cur) => {
+      const indexes = selection.filter((i) => i < cur.layers.length);
+      if (!indexes.length) return cur;
+      const { target: area, anchor } = alignTarget(
+        relative,
+        indexes,
+        (i) => bounds(cur.layers[i]),
+        { w: cur.width, h: cur.height },
+        cur.layers.map(bounds),
+      );
+      return {
+        ...cur,
+        layers: cur.layers.map((layer, i) => {
+          if (!indexes.includes(i) || i === anchor) return layer;
+          const b = bounds(layer);
+          const dx =
+            mode === "left"
+              ? area.x0 - b.x0
+              : mode === "right"
+                ? area.x1 - b.x1
+                : mode === "center"
+                  ? (area.x0 + area.x1) / 2 - (b.x0 + b.x1) / 2
+                  : 0;
+          const dy =
+            mode === "top"
+              ? area.y0 - b.y0
+              : mode === "bottom"
+                ? area.y1 - b.y1
+                : mode === "middle"
+                  ? (area.y0 + area.y1) / 2 - (b.y0 + b.y1) / 2
+                  : 0;
+          return { ...layer, x: layer.x + Math.round(dx), y: layer.y + Math.round(dy) };
+        }),
+      };
+    });
+    setArrangeNote(
+      `Aligned ${selection.length} layer${selection.length === 1 ? "" : "s"} ${mode} to: ${RELATIVE_LABELS[relative].toLowerCase()}.`,
+    );
+  }
+
+  function distributeSelection(axis: DistributeAxis, by: DistributeBy = "gaps") {
+    setDoc((cur) => {
+      const indexes = selection.filter((i) => i < cur.layers.length);
+      if (indexes.length < 3) return cur;
+      const items = indexes
+        .map((index) => ({ index, b: bounds(cur.layers[index]) }))
+        .sort((a, b) => (axis === "x" ? a.b.x0 - b.b.x0 : a.b.y0 - b.b.y0));
+      const start = axis === "x" ? items[0].b.x0 : items[0].b.y0;
+      const end =
+        axis === "x"
+          ? items[items.length - 1].b.x1
+          : items[items.length - 1].b.y1;
+      const total = items.reduce(
+        (sum, item) =>
+          sum + (axis === "x" ? item.b.x1 - item.b.x0 : item.b.y1 - item.b.y0),
+        0,
+      );
+      const gap = (end - start - total) / (items.length - 1);
+      const moves = new Map<number, number>();
+      if (by === "centres") {
+        // Equal spacing between centres; the outer two stay put.
+        const mid = (b: { x0: number; y0: number; x1: number; y1: number }) =>
+          axis === "x" ? (b.x0 + b.x1) / 2 : (b.y0 + b.y1) / 2;
+        const c0 = mid(items[0].b);
+        const step = (mid(items[items.length - 1].b) - c0) / (items.length - 1);
+        items.forEach((item, k) => moves.set(item.index, Math.round(c0 + step * k - mid(item.b))));
+      } else {
+        let cursor = start;
+        for (const item of items) {
+          const size = axis === "x" ? item.b.x1 - item.b.x0 : item.b.y1 - item.b.y0;
+          moves.set(item.index, Math.round(cursor - (axis === "x" ? item.b.x0 : item.b.y0)));
+          cursor += size + gap;
+        }
+      }
+      return {
+        ...cur,
+        layers: cur.layers.map((layer, i) => {
+          const delta = moves.get(i);
+          if (delta === undefined) return layer;
+          return axis === "x"
+            ? { ...layer, x: layer.x + delta }
+            : { ...layer, y: layer.y + delta };
+        }),
+      };
+    });
+    setArrangeNote(
+      `Made ${axis === "x" ? "horizontal" : "vertical"} ${by === "centres" ? "centre spacing" : "gaps"} equal across ${selection.length} layers.`,
+    );
+  }
+
+  function duplicateSelection() {
+    const indexes = selection.filter((i) => i < doc.layers.length);
+    if (!indexes.length) return;
+    const copies = indexes.map((i) => ({
+      ...doc.layers[i],
+      x: doc.layers[i].x + 24,
+      y: doc.layers[i].y + 24,
+    }));
+    const start = doc.layers.length;
+    setDoc((cur) => ({ ...cur, layers: [...cur.layers, ...copies] }));
+    const picked = copies.map((_, i) => start + i);
+    setSelected(picked[picked.length - 1]);
+    setGroup(picked.slice(0, -1));
+    setArrangeNote(`Duplicated ${copies.length} layer${copies.length === 1 ? "" : "s"}.`);
+  }
+
+  function rotateSelection() {
+    setDoc((cur) => ({
+      ...cur,
+      layers: cur.layers.map((layer, i) =>
+        selection.includes(i)
+          ? { ...layer, rotation: ((((layer.rotation ?? 0) + 90) % 360) + 360) % 360 }
+          : layer,
+      ),
+    }));
+    setArrangeNote("Rotated the selection 90° clockwise.");
   }
 
   /* ------------------------------------------------------ undo / redo */
@@ -499,7 +795,9 @@ export default function Studios({
   /** Topmost layer under a canvas point, or -1. */
   function hit(px: number, py: number): number {
     for (let i = doc.layers.length - 1; i >= 0; i--) {
-      if (contains(doc.layers[i], px, py)) return i;
+      const l = doc.layers[i];
+      if (l.hidden || l.locked) continue;
+      if (contains(l, px, py)) return i;
     }
     return -1;
   }
@@ -551,11 +849,50 @@ export default function Studios({
     const dy = (clientY - d.y) * d.scale;
     const s = d.start;
     if (d.mode === "move") {
+      let moveX = dx;
+      let moveY = dy;
+      let snappedX = false;
+      let snappedY = false;
+      let guideX: number[] = [];
+      let guideY: number[] = [];
+      if (snapObjects && d.items.length) {
+        // Snap the moving group's edges and centre to the page and to the other layers.
+        const moving = d.items.map((t) => {
+          const b = bounds({ ...doc.layers[t.i], x: t.x, y: t.y });
+          return { x0: b.x0 + dx, y0: b.y0 + dy, x1: b.x1 + dx, y1: b.y1 + dy };
+        });
+        const union = {
+          x0: Math.min(...moving.map((b) => b.x0)),
+          y0: Math.min(...moving.map((b) => b.y0)),
+          x1: Math.max(...moving.map((b) => b.x1)),
+          y1: Math.max(...moving.map((b) => b.y1)),
+        };
+        const others = doc.layers.flatMap((l, i) => (d.items.some((t) => t.i === i) ? [] : [bounds(l)]));
+        const r = snapBounds(union, others, { w: doc.width, h: doc.height }, SNAP_PX * d.scale);
+        snappedX = r.guideX.length > 0;
+        snappedY = r.guideY.length > 0;
+        if (snappedX) moveX = dx + r.dx;
+        if (snappedY) moveY = dy + r.dy;
+        guideX = r.guideX;
+        guideY = r.guideY;
+      }
+      if (snap && d.items.length) {
+        const primary = d.items.find((t) => t.i === d.index) ?? d.items[0];
+        if (!snappedX) moveX = Math.round((primary.x + dx) / SNAP_GRID) * SNAP_GRID - primary.x;
+        if (!snappedY) moveY = Math.round((primary.y + dy) / SNAP_GRID) * SNAP_GRID - primary.y;
+      }
+      setGuides((g) =>
+        JSON.stringify(g.x) === JSON.stringify(guideX) && JSON.stringify(g.y) === JSON.stringify(guideY)
+          ? g
+          : { x: guideX, y: guideY },
+      );
       setDoc((cur) => ({
         ...cur,
         layers: cur.layers.map((l, i) => {
           const item = d.items.find((t) => t.i === i);
-          return item ? { ...l, x: Math.round(item.x + dx), y: Math.round(item.y + dy) } : l;
+          return item
+            ? { ...l, x: Math.round(item.x + moveX), y: Math.round(item.y + moveY) }
+            : l;
         }),
       }));
       return;
@@ -639,6 +976,7 @@ export default function Studios({
     if (last && drag.current) applyPointerMove(last.clientX, last.clientY, last.shiftKey);
     const d = drag.current;
     drag.current = null;
+    setGuides((g) => (g.x.length || g.y.length ? { x: [], y: [] } : g));
     const box = marqueeRef.current;
     if (d?.mode !== "marquee" || !box) return;
     const r = {
@@ -650,6 +988,7 @@ export default function Studios({
     setMarquee(null);
     if (r.x1 - r.x0 < 4 && r.y1 - r.y0 < 4) return; // a click, not a drag
     const picked = doc.layers.flatMap((l, i) => {
+      if (l.hidden || l.locked) return [];
       const b = bounds(l);
       return b.x0 < r.x1 && b.x1 > r.x0 && b.y0 < r.y1 && b.y1 > r.y0 ? [i] : [];
     });
@@ -687,6 +1026,11 @@ export default function Studios({
       const all = doc.layers.map((_, i) => i);
       setSelected(all.length - 1);
       setGroup(all.slice(0, -1));
+      return;
+    }
+    if (mod && event.key.toLowerCase() === "d") {
+      event.preventDefault();
+      duplicateSelection();
       return;
     }
     if (event.key === "Escape") {
@@ -792,6 +1136,19 @@ export default function Studios({
               className={`rounded border border-motive-wood bg-motive-bg/80 px-2 py-1 font-semibold text-motive-cream hover:border-motive-tangerine ${CHROME.focus}`}
             >
               Select all
+            </button>
+            <button
+              type="button"
+              aria-pressed={snapObjects}
+              onClick={() => setSnapObjects((v) => !v)}
+              title="Snap to the page and other layers while dragging (shows pink guide lines)"
+              className={`rounded border px-2 py-1 font-semibold ${CHROME.focus} ${
+                snapObjects
+                  ? "border-motive-tangerine bg-motive-velvet text-motive-cream"
+                  : "border-motive-wood bg-motive-bg/80 text-motive-cream/80 hover:border-motive-tangerine"
+              }`}
+            >
+              Snap {snapObjects ? "on" : "off"}
             </button>
             {selection.length > 0 ? (
               <button
@@ -948,6 +1305,21 @@ export default function Studios({
               );
             })
           : null}
+        {nodeEdit && isShape(doc.layers[selected]) && (doc.layers[selected] as { shape: string }).shape === "polygon"
+          ? shapeToDoc(doc.layers[selected] as Parameters<typeof shapeToDoc>[0]).flatMap((ring, ri) =>
+              ring.map(([nx, ny], ni) => (
+                <span
+                  key={`n${ri}-${ni}`}
+                  data-node={`${ri}-${ni}`}
+                  title="Drag to move; double-click or Alt-click to delete"
+                  onPointerDown={(e) => beginNodeDrag(e, ri, ni)}
+                  onDoubleClick={() => removeNode(ri, ni)}
+                  className="absolute z-10 size-3 -translate-x-1/2 -translate-y-1/2 cursor-move rounded-sm border border-motive-bg bg-[#e0358f]"
+                  style={{ left: pct(nx, doc.width), top: pct(ny, doc.height) }}
+                />
+              )),
+            )
+          : null}
         {marquee ? (
           <div
             className="pointer-events-none absolute border border-motive-tangerine bg-motive-tangerine/10"
@@ -959,6 +1331,24 @@ export default function Studios({
             }}
           />
         ) : null}
+        {guides.x.map((x) => (
+          <div
+            key={`gx${x}`}
+            aria-hidden="true"
+            data-snap-guide="x"
+            className="pointer-events-none absolute inset-y-0 w-px bg-[#e0358f]"
+            style={{ left: pct(x, doc.width) }}
+          />
+        ))}
+        {guides.y.map((y) => (
+          <div
+            key={`gy${y}`}
+            aria-hidden="true"
+            data-snap-guide="y"
+            className="pointer-events-none absolute inset-x-0 h-px bg-[#e0358f]"
+            style={{ top: pct(y, doc.height) }}
+          />
+        ))}
         {editing && current?.type === "text" ? (
           <input
             autoFocus
@@ -1050,9 +1440,10 @@ export default function Studios({
         <AutomateTab doc={doc} setDoc={setDoc} canvas={canvas} />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[1fr_1.1fr]">
-          {canvas}
+          {/* Preview stays in view while the controls scroll beside it. */}
+          <div className="lg:sticky lg:top-4 lg:self-start">{canvas}</div>
           {tab === "design" ? (
-            <div className="space-y-4">
+            <div className="space-y-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:pr-2">
             <Copilot
               studio="vector"
               document={doc}
@@ -1090,7 +1481,7 @@ export default function Studios({
                     <Button
                       variant="secondary"
                       onClick={() => {
-                        void engineRender(doc)
+                        void engineRender(visible(doc))
                           .then((r) => {
                             const aiTouched = log.some((e) => e.by === "ai");
                             publish({
@@ -1137,6 +1528,20 @@ export default function Studios({
               addLayer={addLayer}
               moveLayer={moveLayer}
               onError={setError}
+              snap={snap}
+              setSnap={setSnap}
+              snapObjects={snapObjects}
+              setSnapObjects={setSnapObjects}
+              arrangeNote={arrangeNote}
+              onAlign={alignSelection}
+              onDistribute={distributeSelection}
+              onDuplicate={duplicateSelection}
+              onRotate={rotateSelection}
+              onShapeOp={shapeOp}
+              onToggleNodes={toggleNodes}
+              onFlip={flipSelection}
+              onSubdivide={subdivideNodes}
+              nodeEdit={nodeEdit}
             />
             </div>
           ) : (
@@ -1166,6 +1571,20 @@ function DesignPanel({
   addLayer,
   moveLayer,
   onError,
+  snap,
+  setSnap,
+  snapObjects,
+  setSnapObjects,
+  arrangeNote,
+  onAlign,
+  onDistribute,
+  onDuplicate,
+  onRotate,
+  onShapeOp,
+  onToggleNodes,
+  onFlip,
+  onSubdivide,
+  nodeEdit,
 }: {
   doc: EngineRenderRequest;
   setDoc: (fn: (d: EngineRenderRequest) => EngineRenderRequest) => void;
@@ -1178,21 +1597,42 @@ function DesignPanel({
   addLayer: (l: EngineLayer) => void;
   moveLayer: (i: number, by: -1 | 1) => void;
   onError: (m: string | null) => void;
+  snap: boolean;
+  setSnap: (value: boolean) => void;
+  snapObjects: boolean;
+  setSnapObjects: (value: boolean) => void;
+  arrangeNote: string | null;
+  onAlign: (mode: AlignMode, relative: AlignRelative) => void;
+  onDistribute: (axis: DistributeAxis, by?: DistributeBy) => void;
+  onDuplicate: () => void;
+  onRotate: () => void;
+  onShapeOp: (op: "union" | "intersect" | "difference" | "xor") => void;
+  onToggleNodes: () => void;
+  onFlip: (axis: "h" | "v") => void;
+  onSubdivide: () => void;
+  nodeEdit: boolean;
 }) {
   const [exporting, setExporting] = useState<"png" | "svg" | null>(null);
   const [extractedPalette, setExtractedPalette] = useState<string[] | null>(null);
   const [paletteBusy, setPaletteBusy] = useState(false);
   const [colourNote, setColourNote] = useState<string | null>(null);
+  const [harmonyScheme, setHarmonyScheme] = useState<ColourHarmony>("complementary");
+  const [harmonyBase, setHarmonyBase] = useState<string | null>(null);
+  const [copiedColour, setCopiedColour] = useState<string | null>(null);
   const [styleHistory, setStyleHistory] = useState<EngineRenderRequest[]>([]);
   const [styleNote, setStyleNote] = useState<string | null>(null);
   const [typeHistory, setTypeHistory] = useState<EngineRenderRequest[]>([]);
   const [typeNote, setTypeNote] = useState<string | null>(null);
   const [layoutHistory, setLayoutHistory] = useState<EngineRenderRequest[]>([]);
   const [layoutNote, setLayoutNote] = useState<string | null>(null);
+  const [alignRelative, setAlignRelative] = useState<AlignRelative>("selection");
+  const [section, setSection] = useState<"layers" | "colour" | "style">("layers");
   const layer = doc.layers[selected];
 
   const palette = uniqueColours(extractedPalette ?? documentColours(doc));
   const roles = colourRoles(palette, doc.background);
+  const harmony = harmonyPalette(harmonyBase ?? roles.accent, harmonyScheme);
+  const shapeCount = doc.layers.filter((item) => item.type === "shape").length;
   const textChecks = doc.layers.flatMap((item, index) =>
     item.type === "text"
       ? [
@@ -1261,6 +1701,81 @@ function DesignPanel({
     );
   }
 
+  function applyColour(colour: string) {
+    if (!/^#[0-9a-f]{6}$/i.test(colour)) return;
+    const targets = [...new Set([...selection, selected])].filter((index) => {
+      const item = doc.layers[index];
+      return item && item.type !== "image";
+    });
+    if (!targets.length) {
+      if (layer?.type === "image") {
+        setColourNote("Image layers use the photo filter and grade, not a fill colour.");
+      } else {
+        setDoc((current) => ({ ...current, background: colour }));
+        setColourNote(`Set the canvas background to ${colour}.`);
+      }
+      return;
+    }
+    setDoc((current) => ({
+      ...current,
+      layers: current.layers.map((item, index) =>
+        targets.includes(index) && item.type !== "image"
+          ? { ...item, color: colour }
+          : item,
+      ),
+    }));
+    setColourNote(
+      `Set ${targets.length} layer${targets.length === 1 ? "" : "s"} to ${colour}.`,
+    );
+  }
+
+  function applyRole(role: { label: string; hex: string }) {
+    if (role.label === "Background") {
+      setDoc((current) => ({ ...current, background: role.hex }));
+      setColourNote(`Set the canvas background to ${role.hex}.`);
+      return;
+    }
+    applyColour(role.hex);
+  }
+
+  function applyHarmonyToShapes() {
+    if (!shapeCount) {
+      setColourNote("Add a shape or rule before recolouring shapes.");
+      return;
+    }
+    setDoc((current) => ({
+      ...current,
+      layers: current.layers.map((item, index) =>
+        item.type === "shape"
+          ? { ...item, color: harmony[index % harmony.length] }
+          : item,
+      ),
+    }));
+    setColourNote(
+      `Recoloured ${shapeCount} shape${shapeCount === 1 ? "" : "s"} with the ${COLOUR_HARMONIES.find((item) => item.id === harmonyScheme)?.name.toLowerCase()} harmony.`,
+    );
+  }
+
+  function copyColour() {
+    if (!layer || layer.type === "image") return;
+    setCopiedColour(layer.color);
+    setColourNote(`Copied ${layer.color}. Select another layer and paste it.`);
+  }
+
+  function pasteColour() {
+    if (!copiedColour) return;
+    applyColour(copiedColour);
+  }
+
+  function makeTextSafe() {
+    if (!layer || layer.type !== "text") return;
+    const ink = bestAccessibleInk(doc.background, palette);
+    updateLayer(selected, { color: ink });
+    setColourNote(
+      `Set text ${selected + 1} to ${ink} (${contrastReport(ink, doc.background).ratio.toFixed(1)}:1).`,
+    );
+  }
+
   function applyStyle(posterStyle: PosterStyle) {
     setStyleHistory((history) => [...history, doc]);
     setExtractedPalette(null);
@@ -1316,14 +1831,14 @@ function DesignPanel({
     setExporting(kind);
     try {
       if (kind === "png") {
-        const r = await engineRender(doc);
+        const r = await engineRender(visible(doc));
         downloadDataUrl(
           `data:image/png;base64,${r.image}`,
           "motive-design.png",
         );
       } else {
         downloadText(
-          (await engineSvg(doc)).svg,
+          (await engineSvg(visible(doc))).svg,
           "motive-design.svg",
           "image/svg+xml",
         );
@@ -1355,6 +1870,36 @@ function DesignPanel({
 
   return (
     <div className="space-y-4">
+      <div
+        role="tablist"
+        aria-label="2D editing sections"
+        className="sticky top-0 z-10 -mx-1 flex gap-1 rounded-xl border border-motive-line bg-motive-bg/95 p-1 backdrop-blur"
+      >
+        {(
+          [
+            ["layers", "Layers & layer"],
+            ["colour", "Colour"],
+            ["style", "Style & layout"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={section === id}
+            onClick={() => setSection(id)}
+            className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${CHROME.focus} ${
+              section === id
+                ? "bg-motive-tangerine text-motive-bg"
+                : "text-motive-cream/80 hover:bg-motive-wood/40"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {section === "layers" ? (
+        <>
       <Panel
         title="Layers"
         subtitle="Top of the list is drawn first. Drag on the canvas to move the selected layer."
@@ -1378,18 +1923,36 @@ function DesignPanel({
       >
         <ol className="space-y-1">
           {doc.layers.map((l, i) => (
-            <li key={i}>
+            <li key={i} className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={(e) => (e.shiftKey ? toggleSelect(i) : setSelected(i))}
                 aria-pressed={selection.includes(i)}
-                className={`w-full truncate rounded-md px-3 py-1.5 text-left text-sm ${CHROME.focus} ${
+                className={`min-w-0 flex-1 truncate rounded-md px-3 py-1.5 text-left text-sm ${CHROME.focus} ${
                   selection.includes(i)
                     ? "bg-motive-velvet text-motive-cream"
                     : "hover:bg-motive-wood/40"
-                }`}
+                } ${l.hidden ? "opacity-50 line-through" : ""}`}
               >
                 {i + 1}. {describe(l)}
+              </button>
+              <button
+                type="button"
+                aria-label={l.hidden ? `Show layer ${i + 1}` : `Hide layer ${i + 1}`}
+                title={l.hidden ? "Show" : "Hide"}
+                onClick={() => updateLayer(i, { hidden: !l.hidden })}
+                className={`rounded px-1.5 py-1 text-xs ${CHROME.focus} ${l.hidden ? "text-motive-muted" : "text-motive-tangerine"}`}
+              >
+                {l.hidden ? "◌" : "◉"}
+              </button>
+              <button
+                type="button"
+                aria-label={l.locked ? `Unlock layer ${i + 1}` : `Lock layer ${i + 1}`}
+                title={l.locked ? "Unlock" : "Lock (cannot be picked or dragged on the canvas)"}
+                onClick={() => updateLayer(i, { locked: !l.locked })}
+                className={`rounded px-1.5 py-1 text-xs ${CHROME.focus} ${l.locked ? "text-motive-tangerine" : "text-motive-muted"}`}
+              >
+                {l.locked ? "🔒" : "🔓"}
               </button>
             </li>
           ))}
@@ -1420,7 +1983,7 @@ function DesignPanel({
                 y: 80,
                 w: 300,
                 h: 120,
-                color: "#E07A1F",
+                color: "#B0613F",
               })
             }
           >
@@ -1441,6 +2004,36 @@ function DesignPanel({
             }
           >
             + Ellipse
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => addLayer(presetLayer(regularPolygon(6), "#7A1F2B"))}
+          >
+            + Hexagon
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => addLayer(presetLayer(star(5, 0.42), "#E07A1F"))}
+          >
+            + Star
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              addLayer({
+                type: "shape",
+                shape: "rect",
+                x: 0,
+                y: 0,
+                w: doc.width,
+                h: doc.height,
+                color: "#000000",
+                opacity: 1,
+                texture: { kind: "noise", color: "#ffffff", opacity: 0.12, scale: 6, overlay: true },
+              })
+            }
+          >
+            + Texture
           </Button>
           <label
             className={`cursor-pointer rounded-lg bg-motive-wood px-4 py-2 text-sm font-semibold ${CHROME.focus}`}
@@ -1476,6 +2069,338 @@ function DesignPanel({
           ) : null}
         </div>
       </Panel>
+
+      <Panel
+        title="Arrange"
+        subtitle="Align and space selected layers. Shift-click or drag a marquee to select more than one."
+      >
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <label className="text-xs font-semibold text-motive-tangerine">
+            Relative to
+            <select
+              value={alignRelative}
+              onChange={(event) => setAlignRelative(event.target.value as AlignRelative)}
+              className={`mt-1 block rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+            >
+              {(Object.keys(RELATIVE_LABELS) as AlignRelative[]).map((key) => (
+                <option key={key} value={key}>
+                  {RELATIVE_LABELS[key]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="space-y-1">
+            <label className="flex items-center gap-2 text-xs font-semibold text-motive-tangerine">
+              <input
+                type="checkbox"
+                checked={snapObjects}
+                onChange={(event) => setSnapObjects(event.target.checked)}
+                className="size-4 accent-motive-tangerine"
+              />
+              Snap to page and layers
+            </label>
+            <label className="flex items-center gap-2 text-xs font-semibold text-motive-tangerine">
+              <input
+                type="checkbox"
+                checked={snap}
+                onChange={(event) => setSnap(event.target.checked)}
+                className="size-4 accent-motive-tangerine"
+              />
+              Snap to {SNAP_GRID} px grid
+            </label>
+          </div>
+        </div>
+
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <Button variant="secondary" onClick={() => onAlign("left", alignRelative)}>
+            Left
+          </Button>
+          <Button variant="secondary" onClick={() => onAlign("center", alignRelative)}>
+            Centre
+          </Button>
+          <Button variant="secondary" onClick={() => onAlign("right", alignRelative)}>
+            Right
+          </Button>
+          <Button variant="secondary" onClick={() => onAlign("top", alignRelative)}>
+            Top
+          </Button>
+          <Button variant="secondary" onClick={() => onAlign("middle", alignRelative)}>
+            Middle
+          </Button>
+          <Button variant="secondary" onClick={() => onAlign("bottom", alignRelative)}>
+            Bottom
+          </Button>
+        </div>
+
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            disabled={selection.length < 3}
+            onClick={() => onDistribute("x")}
+          >
+            Space horizontally
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={selection.length < 3}
+            onClick={() => onDistribute("y")}
+          >
+            Space vertically
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={selection.length < 3}
+            onClick={() => onDistribute("x", "centres")}
+          >
+            Centres horizontally
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={selection.length < 3}
+            onClick={() => onDistribute("y", "centres")}
+          >
+            Centres vertically
+          </Button>
+          <Button variant="secondary" onClick={onDuplicate} disabled={!doc.layers.length}>
+            Duplicate (Ctrl+D)
+          </Button>
+          <Button variant="secondary" onClick={onRotate} disabled={!doc.layers.length}>
+            Rotate 90°
+          </Button>
+        </div>
+
+        <div className="mt-4 border-t border-motive-line pt-3">
+          <p className="text-xs font-semibold text-motive-tangerine">Shapes: nodes and combine</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button variant={nodeEdit ? "primary" : "secondary"} aria-pressed={nodeEdit} onClick={onToggleNodes}>
+              {nodeEdit ? "Done editing nodes" : "Edit nodes"}
+            </Button>
+            <Button variant="secondary" disabled={!nodeEdit} onClick={onSubdivide}>
+              Add nodes
+            </Button>
+            <Button variant="secondary" onClick={() => onFlip("h")}>
+              Flip ↔
+            </Button>
+            <Button variant="secondary" onClick={() => onFlip("v")}>
+              Flip ↕
+            </Button>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button variant="secondary" disabled={selection.length !== 2} onClick={() => onShapeOp("union")}>
+              Union
+            </Button>
+            <Button variant="secondary" disabled={selection.length !== 2} onClick={() => onShapeOp("intersect")}>
+              Intersect
+            </Button>
+            <Button variant="secondary" disabled={selection.length !== 2} onClick={() => onShapeOp("difference")}>
+              Subtract
+            </Button>
+            <Button variant="secondary" disabled={selection.length !== 2} onClick={() => onShapeOp("xor")}>
+              Exclude
+            </Button>
+          </div>
+          <p className={`mt-2 text-xs ${CHROME.muted}`}>
+            Combine needs two shapes selected; Subtract cuts the upper shape out of the lower one. Nodes: drag to
+            move, double-click to delete, Add nodes splits every edge.
+          </p>
+        </div>
+
+        <p className={`mt-2 text-xs ${CHROME.muted}`}>
+          Space and Centres need at least three layers; the outer two stay fixed. With
+          First, Last, Biggest or Smallest the chosen layer is the anchor and does not move.
+        </p>
+        {arrangeNote ? (
+          <p role="status" className="mt-2 text-xs">
+            {arrangeNote}
+          </p>
+        ) : null}
+      </Panel>
+
+      {layer ? (
+        <Panel title={`Layer ${selected + 1}`} subtitle={describe(layer)}>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <NumberField
+              label="x"
+              value={layer.x}
+              onChange={(x) => updateLayer(selected, { x })}
+            />
+            <NumberField
+              label="y"
+              value={layer.y}
+              onChange={(y) => updateLayer(selected, { y })}
+            />
+            <NumberField
+              label="rotation °"
+              value={layer.rotation ?? 0}
+              min={-360}
+              max={360}
+              onChange={(rotation) => updateLayer(selected, { rotation })}
+            />
+            {layer.type === "text" ? (
+              <NumberField
+                label="size"
+                value={layer.size}
+                min={8}
+                max={512}
+                onChange={(size) => updateLayer(selected, { size })}
+              />
+            ) : (
+              <>
+                <NumberField
+                  label="w"
+                  value={layer.w}
+                  min={1}
+                  onChange={(w) => updateLayer(selected, { w })}
+                />
+                <NumberField
+                  label="h"
+                  value={layer.h}
+                  min={1}
+                  onChange={(h) => updateLayer(selected, { h })}
+                />
+              </>
+            )}
+          </div>
+          {layer.type === "text" ? (
+            <div className="mt-3">
+              <TextField
+                id="layer-text"
+                label="Text"
+                hint="Use {{title}}-style placeholders for Automation."
+                value={layer.text}
+                maxLength={200}
+                onChange={(e) =>
+                  updateLayer(selected, { text: e.target.value })
+                }
+              />
+            </div>
+          ) : null}
+          {layer.type !== "image" ? (
+            <div className="mt-3">
+              <label className="block text-xs font-semibold text-motive-tangerine">
+                Colour
+                <input
+                  type="color"
+                  value={
+                    /^#[0-9a-f]{6}$/i.test(layer.color) ? layer.color : "#000000"
+                  }
+                  onChange={(e) =>
+                    updateLayer(selected, { color: e.target.value })
+                  }
+                  className="mt-1 h-8 w-full rounded-md border border-motive-wood bg-motive-bg"
+                />
+              </label>
+              <div className="mt-2 flex flex-wrap gap-1" aria-label="Layer palette">
+                {palette.slice(0, 8).map((colour) => (
+                  <button
+                    key={colour}
+                    type="button"
+                    aria-label={`Apply ${colour} to layer`}
+                    title={colour}
+                    onClick={() => applyColour(colour)}
+                    className={`size-6 rounded border border-black/20 ${CHROME.focus}`}
+                    style={{ backgroundColor: colour }}
+                  />
+                ))}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button variant="secondary" onClick={copyColour}>
+                  Copy colour
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={!copiedColour}
+                  onClick={pasteColour}
+                >
+                  {copiedColour ? `Paste ${copiedColour}` : "Paste colour"}
+                </Button>
+                {layer.type === "text" ? (
+                  <Button variant="secondary" onClick={makeTextSafe}>
+                    Text-safe ink
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+          {layer.type === "shape" ? (
+            <label className="mt-3 block text-xs font-semibold text-motive-tangerine">
+              Shape
+              <select
+                className={`mt-1 w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                value={layer.shape}
+                onChange={(e) => updateLayer(selected, { shape: e.target.value as "rect" | "ellipse" })}
+              >
+                <option value="rect">rectangle</option>
+                <option value="ellipse">ellipse</option>
+              </select>
+            </label>
+          ) : null}
+          {layer.type === "shape" ? (
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <Slider
+                label="Opacity (top)"
+                value={layer.opacity ?? 1}
+                min={0}
+                max={1}
+                step={0.05}
+                onChange={(opacity) => updateLayer(selected, { opacity })}
+              />
+              <Slider
+                label="Opacity (bottom)"
+                value={layer.to_opacity ?? layer.opacity ?? 1}
+                min={0}
+                max={1}
+                step={0.05}
+                onChange={(to_opacity) => updateLayer(selected, { to_opacity })}
+              />
+            </div>
+          ) : null}
+          {layer.type === "shape" ? (
+            <FillControls layer={layer} onChange={(patch) => updateLayer(selected, patch)} />
+          ) : null}
+          {layer.type === "image" ? (
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <label className="block text-xs font-semibold text-motive-tangerine">
+                Filter
+                <select
+                  className={`mt-1 w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  value={layer.filter ?? ""}
+                  onChange={(e) => updateLayer(selected, { filter: e.target.value || undefined })}
+                >
+                  <option value="">none</option>
+                  <option value="neon">neon</option>
+                  <option value="noir">noir</option>
+                  <option value="warm">warm</option>
+                  <option value="posterize">posterize</option>
+                </select>
+              </label>
+              <label className="block text-xs font-semibold text-motive-tangerine">
+                Fit
+                <select
+                  className={`mt-1 w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  value={layer.fit ?? "fill"}
+                  onChange={(e) =>
+                    updateLayer(selected, {
+                      fit: e.target.value as "fill" | "cover",
+                    })
+                  }
+                >
+                  <option value="cover">cover (crop)</option>
+                  <option value="fill">fill (stretch)</option>
+                </select>
+              </label>
+              <Slider
+                label="Zoom"
+                value={layer.zoom ?? 1}
+                min={1}
+                max={4}
+                step={0.05}
+                onChange={(zoom) => updateLayer(selected, { zoom })}
+              />
+            </div>
+          ) : null}
+        </Panel>
+      ) : null}
 
       <Panel title="Canvas">
         <div className="grid grid-cols-2 gap-3">
@@ -1523,7 +2448,10 @@ function DesignPanel({
           </label>
         </div>
       </Panel>
-
+        </>
+      ) : null}
+      {section === "colour" ? (
+        <>
       <Panel
         title="Colour system"
         subtitle="Reads the artwork into roles, then checks every text layer against the canvas."
@@ -1541,10 +2469,13 @@ function DesignPanel({
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex flex-wrap gap-1" aria-label="Artwork palette">
             {palette.map((colour) => (
-              <span
+              <button
                 key={colour}
+                type="button"
+                aria-label={`Apply ${colour}`}
                 title={`${colour} · ${contrastReport(colour, doc.background).ratio.toFixed(1)}:1 on the canvas`}
-                className="size-6 rounded border border-black/20"
+                onClick={() => applyColour(colour)}
+                className={`size-6 rounded border border-black/20 ${CHROME.focus}`}
                 style={{ backgroundColor: colour }}
               />
             ))}
@@ -1564,9 +2495,12 @@ function DesignPanel({
 
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {roleCards.map((role) => (
-            <div
+            <button
               key={role.label}
-              className="rounded-lg border border-motive-wood p-2"
+              type="button"
+              aria-label={`Apply ${role.label} ${role.hex}`}
+              onClick={() => applyRole(role)}
+              className={`rounded-lg border border-motive-wood p-2 text-left hover:border-motive-tangerine ${CHROME.focus}`}
             >
               <span
                 className="block h-12 rounded"
@@ -1577,8 +2511,75 @@ function DesignPanel({
               </p>
               <code className="block text-[10px]">{role.hex}</code>
               <p className={`text-[10px] ${CHROME.muted}`}>{role.detail}</p>
-            </div>
+            </button>
           ))}
+        </div>
+
+        <div className="mt-4 rounded-lg border border-motive-wood p-3">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="text-xs font-semibold text-motive-tangerine">
+              Harmony base
+              <input
+                type="color"
+                aria-label="Harmony base"
+                value={harmonyBase ?? roles.accent}
+                onChange={(event) => setHarmonyBase(event.target.value)}
+                className="mt-1 block h-8 w-20 rounded-md border border-motive-wood bg-motive-bg"
+              />
+            </label>
+            <label className="text-xs font-semibold text-motive-tangerine">
+              Scheme
+              <select
+                aria-label="Harmony scheme"
+                value={harmonyScheme}
+                onChange={(event) => setHarmonyScheme(event.target.value as ColourHarmony)}
+                className={`mt-1 block rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+              >
+                {COLOUR_HARMONIES.map((scheme) => (
+                  <option key={scheme.id} value={scheme.id}>
+                    {scheme.name} — {scheme.note}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button variant="ghost" onClick={() => setHarmonyBase(roles.accent)}>
+              Use accent
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={!layer || layer.type === "image"}
+              onClick={() => {
+                if (layer && layer.type !== "image") setHarmonyBase(layer.color);
+              }}
+            >
+              Use selected
+            </Button>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-1" aria-label="Harmony palette">
+            {harmony.map((colour) => (
+              <button
+                key={colour}
+                type="button"
+                aria-label={`Apply harmony ${colour}`}
+                title={`Apply ${colour} to the selected layer`}
+                onClick={() => applyColour(colour)}
+                className={`h-8 w-12 rounded border border-black/20 ${CHROME.focus}`}
+                style={{ backgroundColor: colour }}
+              />
+            ))}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              disabled={!shapeCount}
+              onClick={applyHarmonyToShapes}
+            >
+              Colour {shapeCount} shape{shapeCount === 1 ? "" : "s"}
+            </Button>
+            <span className={`text-xs ${CHROME.muted}`}>
+              Click a swatch to apply it to the selected layer; shapes are recoloured in order.
+            </span>
+          </div>
         </div>
 
         <div className="mt-4">
@@ -1627,7 +2628,10 @@ function DesignPanel({
           </p>
         ) : null}
       </Panel>
-
+        </>
+      ) : null}
+      {section === "style" ? (
+        <>
       <Panel
         title="Styles"
         subtitle="Curated looks recolour text, panels, rules and the photo without moving a layer."
@@ -1783,142 +2787,7 @@ function DesignPanel({
           </p>
         ) : null}
       </Panel>
-
-      {layer ? (
-        <Panel title={`Layer ${selected + 1}`} subtitle={describe(layer)}>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <NumberField
-              label="x"
-              value={layer.x}
-              onChange={(x) => updateLayer(selected, { x })}
-            />
-            <NumberField
-              label="y"
-              value={layer.y}
-              onChange={(y) => updateLayer(selected, { y })}
-            />
-            <NumberField
-              label="rotation °"
-              value={layer.rotation ?? 0}
-              min={-360}
-              max={360}
-              onChange={(rotation) => updateLayer(selected, { rotation })}
-            />
-            {layer.type === "text" ? (
-              <NumberField
-                label="size"
-                value={layer.size}
-                min={8}
-                max={512}
-                onChange={(size) => updateLayer(selected, { size })}
-              />
-            ) : (
-              <>
-                <NumberField
-                  label="w"
-                  value={layer.w}
-                  min={1}
-                  onChange={(w) => updateLayer(selected, { w })}
-                />
-                <NumberField
-                  label="h"
-                  value={layer.h}
-                  min={1}
-                  onChange={(h) => updateLayer(selected, { h })}
-                />
-              </>
-            )}
-          </div>
-          {layer.type === "text" ? (
-            <div className="mt-3">
-              <TextField
-                id="layer-text"
-                label="Text"
-                hint="Use {{title}}-style placeholders for Automation."
-                value={layer.text}
-                maxLength={200}
-                onChange={(e) =>
-                  updateLayer(selected, { text: e.target.value })
-                }
-              />
-            </div>
-          ) : null}
-          {layer.type !== "image" ? (
-            <label className="mt-3 block text-xs font-semibold text-motive-tangerine">
-              Colour
-              <input
-                type="color"
-                value={
-                  /^#[0-9a-f]{6}$/i.test(layer.color) ? layer.color : "#000000"
-                }
-                onChange={(e) =>
-                  updateLayer(selected, { color: e.target.value })
-                }
-                className="mt-1 h-8 w-full rounded-md border border-motive-wood bg-motive-bg"
-              />
-            </label>
-          ) : null}
-          {layer.type === "shape" ? (
-            <label className="mt-3 block text-xs font-semibold text-motive-tangerine">
-              Shape
-              <select
-                className={`mt-1 w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
-                value={layer.shape}
-                onChange={(e) => updateLayer(selected, { shape: e.target.value as "rect" | "ellipse" })}
-              >
-                <option value="rect">rectangle</option>
-                <option value="ellipse">ellipse</option>
-              </select>
-            </label>
-          ) : null}
-          {layer.type === "shape" ? (
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <Slider
-                label="Opacity (top)"
-                value={layer.opacity ?? 1}
-                min={0}
-                max={1}
-                step={0.05}
-                onChange={(opacity) => updateLayer(selected, { opacity })}
-              />
-              <Slider
-                label="Opacity (bottom)"
-                value={layer.to_opacity ?? layer.opacity ?? 1}
-                min={0}
-                max={1}
-                step={0.05}
-                onChange={(to_opacity) => updateLayer(selected, { to_opacity })}
-              />
-            </div>
-          ) : null}
-          {layer.type === "image" ? (
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <label className="block text-xs font-semibold text-motive-tangerine">
-                Fit
-                <select
-                  className={`mt-1 w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
-                  value={layer.fit ?? "fill"}
-                  onChange={(e) =>
-                    updateLayer(selected, {
-                      fit: e.target.value as "fill" | "cover",
-                    })
-                  }
-                >
-                  <option value="cover">cover (crop)</option>
-                  <option value="fill">fill (stretch)</option>
-                </select>
-              </label>
-              <Slider
-                label="Zoom"
-                value={layer.zoom ?? 1}
-                min={1}
-                max={4}
-                step={0.05}
-                onChange={(zoom) => updateLayer(selected, { zoom })}
-              />
-            </div>
-          ) : null}
-        </Panel>
+        </>
       ) : null}
     </div>
   );
@@ -1964,7 +2833,7 @@ function ColorMotionPanel({
     try {
       const k = Math.min(1, 720 / Math.max(doc.width, doc.height));
       const r = await engineAnimate({
-        render: scaleRequest(doc, k),
+        render: scaleRequest(visible(doc), k),
         frames: motionFrames,
         fps: motionFps,
       });
@@ -2247,7 +3116,7 @@ function AutomateTab({
     setBusy(true);
     setMessage(null);
     try {
-      const r = await engineBatch(doc, rows);
+      const r = await engineBatch(visible(doc), rows);
       setResults(
         r.images.map((img, i) => ({
           url: `data:image/png;base64,${img.image}`,

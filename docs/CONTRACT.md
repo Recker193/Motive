@@ -143,6 +143,26 @@ Request:
   `to_opacity` fades work the same. Unknown shapes → 422.
 - `/v1/svg` exports `<ellipse>` and `transform="rotate(deg cx cy)"`; `/v1/animate` and `/v1/batch` keep both.
 
+### Shape gradients and textures (`engine/src/paint.rs`)
+
+Shapes (rect and ellipse) accept two optional fields. A shape with neither renders exactly as before.
+
+```json
+{"type":"shape","shape":"rect","x":0,"y":0,"w":1080,"h":700,"color":"#E07A1F",
+ "gradient":{"to":"#7A1F2B","angle":90,"kind":"linear"},
+ "texture":{"kind":"stripes","color":"#ffffff","opacity":0.25,"scale":12,"angle":45,"overlay":false}}
+```
+
+- `gradient`: `color` is the start, `to` the end (`#rrggbb`). `kind` `linear` (default) or `radial` (start at the
+  centre, end at the edge). `angle` degrees, 0 = left to right, 90 = top to bottom (default 90), ±3600.
+- `texture`: `kind` one of `stripes`, `dots`, `grid`, `checker`, `noise`; `color` `#rrggbb`; `opacity` 0–1
+  (default 0.25); `scale` 2–200 px (default 12); `angle` for stripes (default 45). `overlay: true` draws only the
+  pattern with no fill underneath (grain, scanlines). `noise` is deterministic (same request, same pixels).
+- Works with `opacity`/`to_opacity` fades, `rotation`, `/v1/animate` and `/v1/batch`. Bad values → 422 with
+  `details.field` such as `layers[0].texture.kind`.
+- `/v1/svg` exports `<linearGradient>`/`<radialGradient>` and `<pattern>` fills that match the PNG; `noise` is
+  approximated with `feTurbulence`, so its grain differs slightly from the PNG.
+
 ### `POST /v1/variants` (seeded poster variants)
 
 One brief and a seed give up to 12 different, deterministic posters. Same request and seed: byte-identical output.
@@ -171,6 +191,19 @@ One brief and a seed give up to 12 different, deterministic posters. Same reques
 applied after `filter`. Ranges: exposure −2–2 (stops), contrast 0–2, saturation 0–2 (0 = black and white),
 temperature −1 (cool) – 1 (warm), vignette 0–1. All fields optional; out of range → 422 with
 `details.field = "layers[i].grade.<name>"`.
+
+### Polygon shapes and `POST /v1/boolean`
+
+A shape layer may have `"shape": "polygon"` with `"path"`: an array of contours, each an array of `[x, y]` points in
+0..1 coordinates of the layer box (`x`, `y`, `w`, `h`). Contours are filled even-odd, so a nested contour is a hole.
+Hexagons, stars, edited nodes and boolean results are polygons. Limits: 1..64 contours, at least 3 points each, at
+most 5000 points in total, coordinates finite and within -10..10. Gradient, texture, opacity fade and rotation work
+as for other shapes; `/v1/svg` emits a `<path fill-rule="evenodd">`.
+
+`POST /v1/boolean` body `{"op": "union"|"intersect"|"difference"|"xor", "a": [[[x,y],...],...], "b": [...]}`
+(`difference` is a minus b). Points are in any one coordinate space (the editor sends canvas pixels). Response
+`{"path": [[[x,y],...],...]}`: the result's contours in the same space; holes are separate contours. Errors:
+`422 INVALID_INPUT` for an unknown op, fewer than 3 points in a contour, non-finite numbers or over 20000 points.
 
 ### `POST /v1/svg` (vector export)
 

@@ -1,9 +1,11 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
 export const CHROME = {
-  page: "min-h-screen bg-motive-bg text-motive-cream",
-  panel: "rounded-xl border border-motive-wood bg-motive-wood/25 p-5 shadow-lg",
-  muted: "text-motive-cream/80",
+  // The same warm glow as the landing banner, behind every screen.
+  page: "paper-grain min-h-screen bg-motive-bg bg-[radial-gradient(110%_70%_at_100%_0%,color-mix(in_oklab,var(--accent)_9%,transparent),transparent_60%),radial-gradient(80%_55%_at_0%_100%,color-mix(in_oklab,var(--accent)_5%,transparent),transparent_60%)] bg-fixed text-motive-cream",
+  panel:
+    "rounded-[1.25rem] border border-motive-line bg-motive-card p-5 shadow-[var(--shadow-soft)]",
+  muted: "text-motive-muted",
   focus:
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-motive-tangerine",
 };
@@ -32,7 +34,7 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const variants = {
-    primary: "bg-motive-tangerine text-motive-bg hover:bg-motive-tangerine/85 disabled:hover:bg-motive-tangerine",
+    primary: "bg-motive-tangerine text-motive-accent-contrast hover:bg-motive-tangerine/85 disabled:hover:bg-motive-tangerine",
     secondary:
       "bg-motive-wood text-motive-cream hover:bg-motive-wood/85 disabled:hover:bg-motive-wood",
     ghost:
@@ -44,7 +46,7 @@ export function Button({
       type="button"
       aria-busy={busy || undefined}
       disabled={disabled || busy}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${variants[variant]} ${CHROME.focus} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition duration-150 ease-out enabled:hover:-translate-y-px enabled:active:translate-y-0 enabled:active:scale-[0.97] motion-reduce:transform-none disabled:cursor-not-allowed disabled:opacity-60 ${variants[variant]} ${CHROME.focus} ${className}`}
       {...rest}
     >
       {busy ? <Spinner label={busyLabel ?? "Working"} /> : null}
@@ -68,7 +70,7 @@ export function Panel({
     <section className={CHROME.panel}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-motive-tangerine">{title}</h2>
+          <h2 className="text-xl text-motive-cream">{title}</h2>
           {subtitle ? <p className={`mt-1 text-sm ${CHROME.muted}`}>{subtitle}</p> : null}
         </div>
         {aside}
@@ -88,11 +90,11 @@ export function Badge({
   const tones = {
     neutral: "border-motive-wood text-motive-cream",
     mock: "border-motive-tangerine text-motive-tangerine",
-    accent: "border-motive-velvet bg-motive-velvet text-motive-cream",
+    accent: "border-motive-tangerine/40 bg-motive-velvet text-motive-cream",
   } as const;
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide ${tones[tone]}`}
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium uppercase tracking-wider ${tones[tone]}`}
     >
       {children}
     </span>
@@ -117,7 +119,7 @@ export function TextField({
       {hint ? <p className={`mb-1 text-xs ${CHROME.muted}`}>{hint}</p> : null}
       <input
         id={id}
-        className={`mt-1 w-full rounded-lg border border-motive-wood bg-motive-bg px-3 py-2 text-sm text-motive-cream placeholder:text-motive-cream/40 ${CHROME.focus}`}
+        className={`mt-1 w-full rounded-xl border border-motive-line bg-motive-bg px-3 py-2 text-sm text-motive-cream placeholder:text-motive-cream/40 ${CHROME.focus}`}
         {...rest}
       />
     </div>
@@ -138,7 +140,7 @@ export function ErrorBanner({
   return (
     <div
       role="alert"
-      className="mt-4 rounded-xl border border-motive-velvet bg-motive-velvet/40 p-4 text-sm text-motive-cream"
+      className="mt-4 rounded-xl border border-motive-danger/50 bg-motive-danger-bg p-4 text-sm text-motive-cream"
     >
       <p className="font-semibold">Something went wrong</p>
       <p className="mt-1 break-words">{message}</p>
@@ -184,7 +186,7 @@ export function Stepper({
                 aria-current={isCurrent ? "step" : undefined}
                 className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition disabled:cursor-not-allowed disabled:opacity-40 ${CHROME.focus} ${
                   isCurrent
-                    ? "border-motive-tangerine bg-motive-tangerine font-bold text-motive-bg"
+                    ? "border-motive-tangerine bg-motive-tangerine font-bold text-motive-accent-contrast"
                     : isDone
                       ? "border-motive-tangerine text-motive-tangerine hover:bg-motive-tangerine/10"
                       : "border-motive-wood text-motive-cream"

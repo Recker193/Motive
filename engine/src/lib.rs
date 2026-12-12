@@ -17,9 +17,12 @@ use std::io::Cursor;
 mod animate;
 mod batch;
 pub mod blender;
+mod boolean;
 pub mod filter;
 pub mod grade;
+mod paint;
 pub mod palette;
+mod poly;
 mod svg;
 mod text;
 mod variants;
@@ -38,6 +41,7 @@ pub fn app() -> Router {
         .route("/v1/render", post(render))
         .route("/v1/filter", post(filter::handle))
         .route("/v1/palette", post(palette::handle))
+        .route("/v1/boolean", post(boolean::handle))
         .route("/v1/animate", post(animate::handle))
         .route("/v1/svg", post(svg::handle))
         .route("/v1/batch", post(batch::handle))
@@ -102,6 +106,16 @@ pub enum Layer {
         opacity: Option<f32>,
         #[serde(default)]
         to_opacity: Option<f32>,
+        /// Gradient from `color` to `gradient.to` (linear or radial).
+        #[serde(default)]
+        gradient: Option<paint::Gradient>,
+        /// Pattern over the fill: stripes, dots, grid, checker or noise.
+        #[serde(default)]
+        texture: Option<paint::Texture>,
+        /// For `shape: "polygon"`: contours of [x, y] points in 0..1 box coordinates, filled even-odd
+        /// (so a nested contour is a hole). Hexagons, stars, edited nodes and boolean results use this.
+        #[serde(default)]
+        path: Option<poly::Contours>,
         /// Degrees clockwise around the layer's box centre.
         #[serde(default)]
         rotation: Option<f32>,
@@ -243,6 +257,7 @@ pub fn call(endpoint: &str, body: Value) -> Result<Value, (u16, Value)> {
         "svg" => parse(body).and_then(|r| svg::run(&r)).map(to_value),
         "animate" => parse(body).and_then(|r| animate::run(&r)).map(to_value),
         "palette" => parse(body).and_then(palette::run).map(to_value),
+        "boolean" => parse(body).and_then(|r| boolean::run(&r)).map(to_value),
         "batch" => parse(body).and_then(|r| batch::run(&r)).map(to_value),
         "variants" => parse(body).and_then(|r| variants::run(&r)).map(to_value),
         _ => Err(ApiError::new(
@@ -333,13 +348,16 @@ fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(
             color,
             opacity,
             to_opacity,
+            gradient,
+            texture,
+            path,
             ..
         } => {
-            if !matches!(shape.as_str(), "rect" | "ellipse") {
+            if !matches!(shape.as_str(), "rect" | "ellipse" | "polygon") {
                 return Err(ApiError::new(
                     StatusCode::UNPROCESSABLE_ENTITY,
                     "INVALID_INPUT",
-                    "unsupported shape type (supported: rect, ellipse)",
+                    "unsupported shape type (supported: rect, ellipse, polygon)",
                 )
                 .with_details(json!({"field": format!("layers[{index}].shape"), "value": shape})));
             }
@@ -353,7 +371,31 @@ fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(
             })?;
             let top = opacity.unwrap_or(1.0);
             let bottom = to_opacity.unwrap_or(top);
-            if shape == "ellipse" {
+            if shape == "polygon" {
+                poly::validate(index, path.as_ref())?;
+                let mut tile =
+                    poly::mask_tile(*w, *h, path.as_ref().expect("validated"), top, bottom);
+                if gradient.is_some() || texture.is_some() {
+                    paint::paint_tile(&mut tile, rgb, gradient.as_ref(), texture.as_ref());
+                } else {
+                    for pixel in tile.pixels_mut() {
+                        pixel[0] = rgb[0];
+                        pixel[1] = rgb[1];
+                        pixel[2] = rgb[2];
+                    }
+                }
+                blend_rgba(canvas, &tile, *x, *y);
+            } else if gradient.is_some() || texture.is_some() {
+                // Draw the shape as a white mask, then colour each covered pixel.
+                let mut tile = RgbaImage::new(*w, *h);
+                if shape == "ellipse" {
+                    draw_ellipse(&mut tile, 0, 0, *w, *h, [255; 3], top, bottom);
+                } else {
+                    draw_rect(&mut tile, 0, 0, *w, *h, [255; 3], top, bottom);
+                }
+                paint::paint_tile(&mut tile, rgb, gradient.as_ref(), texture.as_ref());
+                blend_rgba(canvas, &tile, *x, *y);
+            } else if shape == "ellipse" {
                 draw_ellipse(canvas, *x, *y, *w, *h, rgb, top, bottom);
             } else {
                 draw_rect(canvas, *x, *y, *w, *h, rgb, top, bottom);
@@ -871,8 +913,15 @@ fn validate_layer(layer: &Layer, index: usize) -> Result<(), ApiError> {
             color,
             opacity,
             to_opacity,
+            gradient,
+            texture,
+            path,
             ..
         } => {
+            paint::validate(index, gradient.as_ref(), texture.as_ref())?;
+            if shape == "polygon" {
+                poly::validate(index, path.as_ref())?;
+            }
             for (name, value) in [("opacity", opacity), ("to_opacity", to_opacity)] {
                 // NaN also fails `contains`, so it is rejected too.
                 if let Some(v) = value.filter(|v| !(0.0..=1.0).contains(v)) {
@@ -886,11 +935,11 @@ fn validate_layer(layer: &Layer, index: usize) -> Result<(), ApiError> {
                     ));
                 }
             }
-            if !matches!(shape.as_str(), "rect" | "ellipse") {
+            if !matches!(shape.as_str(), "rect" | "ellipse" | "polygon") {
                 return Err(ApiError::new(
                     StatusCode::UNPROCESSABLE_ENTITY,
                     "INVALID_INPUT",
-                    "unsupported shape type (supported: rect, ellipse)",
+                    "unsupported shape type (supported: rect, ellipse, polygon)",
                 )
                 .with_details(json!({"field": format!("layers[{index}].shape"), "value": shape})));
             }

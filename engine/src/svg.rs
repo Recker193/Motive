@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 
 use crate::{
     ApiError, Layer, RenderRequest, encode_png_base64, image_layer_pixels, layer_box,
-    map_json_rejection, text, validate_render_request,
+    map_json_rejection, paint, text, validate_render_request,
 };
 
 #[derive(Debug, Serialize)]
@@ -74,19 +74,36 @@ pub(crate) fn run(req: &RenderRequest) -> Result<SvgResponse, ApiError> {
                 color,
                 opacity,
                 to_opacity,
+                gradient,
+                texture,
+                path,
                 ..
             } => {
                 let top = opacity.unwrap_or(1.0);
                 let bottom = to_opacity.unwrap_or(top);
                 let c = esc(color);
-                let geometry = if shape == "ellipse" {
+                let geometry = if let (true, Some(contours)) = (shape == "polygon", path) {
+                    let d = crate::poly::svg_path(*x, *y, *w, *h, contours);
+                    format!(r#"<path id="layer{i}"{tf} d="{d}" fill-rule="evenodd""#)
+                } else if shape == "ellipse" {
                     let (rx, ry) = (*w as f32 / 2.0, *h as f32 / 2.0);
                     let (cx, cy) = (*x as f32 + rx, *y as f32 + ry);
                     format!(r#"<ellipse id="layer{i}"{tf} cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}""#)
                 } else {
                     format!(r#"<rect id="layer{i}"{tf} x="{x}" y="{y}" width="{w}" height="{h}""#)
                 };
-                if top == bottom {
+                if gradient.is_some() || texture.is_some() {
+                    out.push_str(&paint::svg_paint(
+                        i,
+                        &geometry,
+                        (*x, *y, *w, *h),
+                        &c,
+                        gradient.as_ref(),
+                        texture.as_ref(),
+                        top,
+                        bottom,
+                    ));
+                } else if top == bottom {
                     let _ = write!(out, r#"{geometry} fill="{c}" fill-opacity="{top}"/>"#);
                 } else {
                     let _ = write!(
