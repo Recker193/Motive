@@ -40,7 +40,9 @@
   /* The overlay sits on top: it must not eat pen strokes unless box mode is on. */
   #overlay { pointer-events:none; cursor:default; }
   #overlay.boxing { pointer-events:auto; cursor:crosshair; }
-  .after-wrap { position:absolute; inset:0; overflow:hidden; clip-path:inset(0 50% 0 0); pointer-events:none; }
+  .after-wrap { position:absolute; inset:0; overflow:hidden; clip-path:inset(0 50% 0 0); pointer-events:none; background:#fff; border-radius:6px; }
+  #movedImg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; opacity:.75; }
+  [hidden] { display:none !important; }
   .after-wrap img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
   .stage .badge { position:absolute; top:10px; left:10px; background:#000a; border-radius:6px; padding:3px 8px; font-size:11px; z-index:2; }
   .controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:10px 12px; border-top:1px solid var(--line); }
@@ -52,7 +54,7 @@
 <body>
 <header>
   <h1>Sketch OCR</h1>
-  <span>read the drawing · name the body parts · fix one corner subtly · local only, 127.0.0.1:8790</span>
+  <span>read the drawing · name the body parts · fix one part subtly · local only, 127.0.0.1:8790</span>
 </header>
 <main>
   <section class="panel">
@@ -82,9 +84,11 @@
       <button id="download" disabled>Download PNG</button>
     </div>
     <div class="row">
+      <button id="report" disabled>Download report (JSON)</button>
       <button id="hd" disabled>HD export ×2</button>
     </div>
-    <div id="message"></div>
+    <div id="message" role="status"></div>
+    <p class="muted">AI-assisted correction. It moves your own lines a little to correct shape and proportions. It cannot add a missing finger.</p>
   </section>
 
   <section class="panel">
@@ -94,15 +98,20 @@
       <div class="wrap">
         <div class="canvas-box" id="canvasBox">
           <canvas id="draw" width="960" height="640"></canvas>
-          <div class="after-wrap" id="afterWrap"><img id="afterImg" alt="corrected drawing"></div>
+          <div class="after-wrap" id="afterWrap" hidden><img id="afterImg" alt="corrected drawing"></div>
+          <img id="movedImg" alt="lines moved by the AI" hidden>
           <canvas id="overlay" width="960" height="640"></canvas>
         </div>
       </div>
       <div class="controls">
         <button id="pen" class="active">Pen</button>
         <button id="erase">Eraser</button>
+        <button id="undo" disabled>Undo</button>
         <button id="clear">Clear</button>
+        <label class="muted">Colour <input id="colour" type="color" value="#1a1a1a"></label>
+        <label class="muted">Size <input id="size" type="range" min="2" max="14" value="4" style="width:80px"></label>
         <span class="spacer"></span>
+        <button id="showMoved" class="active" disabled>Show what the AI moved</button>
         <span class="muted">before / after</span>
         <input id="compare" type="range" min="0" max="100" value="50" style="width:140px" disabled>
       </div>
@@ -121,19 +130,36 @@ const W = canvas.width, H = canvas.height;
 const state = {
   mode: "pen", drawing: false, boxMode: false, boxStart: null,
   manualBox: null, parts: [], selected: null,
-  sourceBlob: null, afterBlob: null, beforeUrl: null, afterUrl: null,
-  busy: false, accepted: false,
+  sourceBlob: null, afterBlob: null,
+  busy: false, showMoved: true, undo: [], report: null,
 };
 
 function initCanvas() {
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, W, H);
+  // The canvas stays transparent (the white paper is only CSS), so the PNG can be a layer in Motive.
+  ctx.clearRect(0, 0, W, H);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  ctx.strokeStyle = "#1a1a1a";
-  ctx.lineWidth = 3;
 }
 initCanvas();
+
+function remember() {
+  state.undo.push(ctx.getImageData(0, 0, W, H));
+  if (state.undo.length > 15) state.undo.shift();
+}
+
+/* Forget a pending correction; the drawing itself is untouched. */
+function dropResult() {
+  state.afterBlob = null;
+  $("afterWrap").hidden = true;
+  $("movedImg").hidden = true;
+}
+
+/* Boxes belong to the drawing they were read from. */
+function dropParts() {
+  state.parts = []; state.selected = null; state.manualBox = null;
+  renderParts();
+  renderList();
+}
 
 function message(text, kind = "") {
   $("message").textContent = text || "";
@@ -151,10 +177,13 @@ function busy(flag) {
   $("fixBox").disabled = flag || !state.manualBox;
   $("boxMode").disabled = flag;
   $("clearBox").disabled = flag || !state.manualBox;
-  $("accept").disabled = flag || !state.afterBlob || state.accepted;
+  $("accept").disabled = flag || !state.afterBlob;
   $("reject").disabled = flag || !state.afterBlob;
-  $("download").disabled = !state.afterBlob;
-  $("hd").disabled = flag || !state.afterBlob || !state.accepted;
+  $("download").disabled = flag || !!state.afterBlob;
+  $("hd").disabled = flag || !!state.afterBlob;
+  $("report").disabled = !state.report;
+  $("undo").disabled = flag || !state.undo.length;
+  $("showMoved").disabled = !state.afterBlob;
   $("compare").disabled = !state.afterBlob;
   if (!flag) $("fixPart").disabled = !state.selected;
   if (hasParts) $("boxMode").disabled = false;
@@ -175,12 +204,19 @@ function pos(event) {
 }
 
 canvas.addEventListener("pointerdown", (event) => {
-  if (state.mode === "none") return;
+  if (state.busy) return;
+  if (state.afterBlob) return message("Accept or Reject the correction first.", "error");
   canvas.setPointerCapture(event.pointerId);
+  remember();
   state.drawing = true;
   const p = pos(event);
+  ctx.globalCompositeOperation = state.mode === "erase" ? "destination-out" : "source-over";
+  ctx.strokeStyle = $("colour").value;
+  ctx.lineWidth = Number($("size").value) * (state.mode === "erase" ? 4 : 1);
   ctx.beginPath();
   ctx.moveTo(p.x, p.y);
+  ctx.lineTo(p.x, p.y);
+  ctx.stroke(); // a click alone leaves a dot
 });
 
 canvas.addEventListener("pointermove", (event) => {
@@ -193,11 +229,9 @@ canvas.addEventListener("pointermove", (event) => {
 canvas.addEventListener("pointerup", () => {
   if (!state.drawing) return;
   state.drawing = false;
-  state.afterBlob = null;
-  state.accepted = false;
-  $("afterImg").src = "";
-  $("afterWrap").style.clipPath = "inset(0 0 0 0)";
-  setSourceFromCanvas();
+  ctx.globalCompositeOperation = "source-over";
+  state.report = null;
+  dropParts();
   busy(false);
 });
 
@@ -207,22 +241,28 @@ function setMode(mode) {
   state.mode = mode;
   $("pen").classList.toggle("active", mode === "pen");
   $("erase").classList.toggle("active", mode === "erase");
-  ctx.strokeStyle = mode === "erase" ? "#ffffff" : "#1a1a1a";
-  ctx.lineWidth = mode === "erase" ? 16 : 3;
 }
 $("pen").addEventListener("click", () => setMode("pen"));
 $("erase").addEventListener("click", () => setMode("erase"));
 $("clear").addEventListener("click", () => {
+  remember();
   initCanvas();
-  state.parts = []; state.selected = null; state.manualBox = null;
-  state.afterBlob = null; state.accepted = false;
-  $("afterImg").src = "";
-  octx.clearRect(0, 0, W, H);
-  renderParts();
-  setSourceFromCanvas();
+  state.report = null;
+  dropResult();
+  dropParts();
   $("badge").textContent = "empty";
   readout("");
   message("");
+  busy(false);
+});
+
+$("undo").addEventListener("click", () => {
+  const last = state.undo.pop();
+  if (last) ctx.putImageData(last, 0, 0);
+  state.report = null;
+  dropResult();
+  dropParts();
+  readout("");
   busy(false);
 });
 
@@ -235,16 +275,13 @@ $("file").addEventListener("change", (event) => {
   image.onload = () => {
     const scale = Math.min(W / image.width, H / image.height);
     const dw = image.width * scale, dh = image.height * scale;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, W, H);
+    remember();
+    initCanvas();
     ctx.drawImage(image, (W - dw) / 2, (H - dh) / 2, dw, dh);
     URL.revokeObjectURL(url);
-    state.parts = []; state.selected = null; state.manualBox = null;
-    state.afterBlob = null; state.accepted = false;
-    $("afterImg").src = "";
-    octx.clearRect(0, 0, W, H);
-    renderParts();
-    setSourceFromCanvas();
+    state.report = null;
+    dropResult();
+    dropParts();
     $("badge").textContent = "loaded drawing";
     readout("");
     message("");
@@ -400,8 +437,6 @@ async function fix({ part, box }) {
   message("Fixing " + (part || "the box") + "…");
   try {
     await setSourceFromCanvas();
-    if (state.beforeUrl) URL.revokeObjectURL(state.beforeUrl);
-    state.beforeUrl = URL.createObjectURL(state.sourceBlob);
     const form = new FormData();
     form.append("image", state.sourceBlob, "drawing.png");
     form.append("part", part || "auto");
@@ -410,12 +445,18 @@ async function fix({ part, box }) {
     const response = await fetch("/sketch-fix", { method: "POST", body: form });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error?.message || "Fix failed");
-    state.afterBlob = payload.image;
-    state.accepted = false;
-    $("afterImg").src = "data:image/png;base64," + payload.image;
-    $("afterWrap").style.clipPath = "inset(0 50% 0 0)";
-    $("compare").value = 50;
-    $("badge").textContent = "before / after";
+    const { image, moved_mask: moved, ...numbers } = payload;
+    state.report = { ...numbers, accepted: false, time_utc: new Date().toISOString() };
+    if (payload.kept) {
+      state.afterBlob = image;
+      $("afterImg").src = "data:image/png;base64," + image;
+      $("movedImg").src = "data:image/png;base64," + moved;
+      $("afterWrap").hidden = false;
+      $("movedImg").hidden = !state.showMoved;
+      $("afterWrap").style.clipPath = "inset(0 0 0 0)";
+      $("compare").value = 100;
+      $("badge").textContent = "AI-assisted correction";
+    }
     readout(
       `part <b>${payload.part}</b> · confidence <b>${Number(payload.confidence_before).toFixed(2)} → ${Number(payload.confidence_after).toFixed(2)}</b>` +
       ` · max shift <b>${payload.max_shift_px} px</b> · AI changed <b>${Number(payload.changed_percent).toFixed(2)}%</b>` +
@@ -431,7 +472,7 @@ async function fix({ part, box }) {
 
 $("fixPart").addEventListener("click", () => {
   if (!state.selected) return message("Pick a part first.", "error");
-  fix({ part: state.selected.part });
+  fix({ part: state.selected.part, box: state.selected.box });
 });
 
 $("fixBox").addEventListener("click", () => {
@@ -444,50 +485,64 @@ $("strength").addEventListener("input", () => {
 });
 
 /* ---------- decide ---------- */
-$("accept").addEventListener("click", () => {
-  state.accepted = true;
+$("accept").addEventListener("click", async () => {
+  remember();
+  await $("afterImg").decode();
+  ctx.clearRect(0, 0, W, H);
+  ctx.drawImage($("afterImg"), 0, 0, W, H);
+  state.report.accepted = true;
+  dropResult();
+  dropParts();
+  $("badge").textContent = "AI-assisted correction accepted";
   message("Accepted. You can download, or export in HD.", "good");
   busy(false);
 });
 
 $("reject").addEventListener("click", () => {
-  state.afterBlob = null;
-  state.accepted = false;
-  $("afterImg").src = "";
-  $("afterWrap").style.clipPath = "inset(0 0 0 0)";
+  dropResult();
+  $("badge").textContent = "drawing";
   readout("");
   message("Rejected. The drawing is unchanged.");
   busy(false);
 });
 
-$("download").addEventListener("click", () => {
-  if (!state.afterBlob) return;
+function save(blob, name) {
   const link = document.createElement("a");
-  link.href = "data:image/png;base64," + state.afterBlob;
-  link.download = "sketch-ocr-corrected.png";
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
   link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
+
+$("download").addEventListener("click", async () => save(await canvasBlob(), "sketch-ocr.png"));
+
+$("report").addEventListener("click", () => {
+  save(new Blob([JSON.stringify(state.report, null, 2)], { type: "application/json" }), "sketch-ocr-report.json");
+});
+
+$("showMoved").addEventListener("click", () => {
+  state.showMoved = !state.showMoved;
+  $("showMoved").classList.toggle("active", state.showMoved);
+  $("movedImg").hidden = !state.showMoved || !state.afterBlob;
 });
 
 $("hd").addEventListener("click", async () => {
-  if (!state.afterBlob || state.busy) return;
+  if (state.busy) return;
   busy(true);
   message("HD export ×2…");
   try {
-    const blob = await (await fetch("data:image/png;base64," + state.afterBlob)).blob();
     const form = new FormData();
-    form.append("image", blob, "corrected.png");
+    form.append("image", await canvasBlob(), "corrected.png");
     form.append("mode", "manual");
     form.append("operation", "upscale");
     const response = await fetch("/edit", { method: "POST", body: form });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error?.message || "HD export failed");
-    state.afterBlob = payload.image;
-    $("afterImg").src = "data:image/png;base64," + payload.image;
-    $("afterWrap").style.clipPath = "inset(0 0 0 0)";
+    save(await (await fetch("data:image/png;base64," + payload.image)).blob(), "sketch-ocr-hd.png");
     $("badge").textContent = `${payload.size[0]}×${payload.size[1]} px`;
     readout(`HD export measured <b>${payload.timing.total_ms} ms</b>` +
       (payload.limit.input_resized_from ? ` · input limited to ${payload.limit.max_long_side} px` : ""));
-    message("HD export ready. Download or keep editing.", "good");
+    message("HD picture downloaded (on white paper).", "good");
   } catch (error) {
     message(error.message, "error");
   } finally {
