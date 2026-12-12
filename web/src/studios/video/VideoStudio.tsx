@@ -436,6 +436,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
         duration: clamp(clip.duration, 0.2, 60),
         transition: isTransition(clip.transition) ? clip.transition : "cut",
         motion: isClipMotion(clip.motion) ? clip.motion : "none",
+        fit: clip.fit === "contain" ? "contain" : "cover",
         grade: {
           exposure: clamp(clip.grade.exposure, -1, 1),
           contrast: clamp(clip.grade.contrast, -1, 1),
@@ -1550,6 +1551,21 @@ export default function VideoStudio({ assets, publish }: AppProps) {
                       {TRANSITION_LABELS[transition]}
                     </option>
                   ))}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-motive-tangerine">
+                Fit
+                <select
+                  value={selectedClip.fit ?? "cover"}
+                  onChange={(event) =>
+                    updateClip(selectedClip.id, {
+                      fit: event.target.value === "contain" ? "contain" : "cover",
+                    })
+                  }
+                  className={`mt-1 block rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                >
+                  <option value="cover">Fill frame (crop)</option>
+                  <option value="contain">Whole image</option>
                 </select>
               </label>
               <label className="text-xs font-semibold text-motive-tangerine">
