@@ -1,14 +1,12 @@
-"""Model loading and per-tile inference for the editor operations.
+"""Model loading for the optional HD export (Swin2SR x2 upscale).
 
-Pretrained models only, onnxruntime on CPU, loaded lazily and never downloaded
-here.  Each operation exposes a tile function that takes and returns an RGB
-uint8 numpy array; pipeline.py handles tiling, blending and size limits.
+Pretrained model only, onnxruntime on CPU, loaded lazily and never downloaded
+here.  The tile function takes and returns an RGB uint8 array; pipeline.py
+handles tiling, blending and the size limit.
 
-Pre/post-processing follows the model owners' demo code:
-- NAFNet (opencv/deblurring_nafnet demo): RGB float 0..1, no resize, output
-  clipped back to 0..255.
-- Swin2SR (Xenova/swin2SR-lightweight-x2-64): rescale 1/255, pad to a multiple
-  of the 64-pixel window, output is 2x in both sides.
+Pre/post-processing follows the model owner's config
+(Xenova/swin2SR-lightweight-x2-64): rescale to 0..1, pad to a multiple of the
+64-pixel window, output is 2x in both sides.
 """
 
 from __future__ import annotations
@@ -22,7 +20,6 @@ MODELS_DIR = Path(__file__).resolve().parent / "models"
 
 # operation -> (file, script to run, engine, licence)
 OPERATIONS = {
-    "deblur": ("deblurring_nafnet_2025may.onnx", "download_models.py", "deep_learning", "MIT"),
     "upscale": ("swin2sr_lightweight_x2_64.onnx", "download_models.py", "deep_learning", "Apache-2.0"),
 }
 
@@ -90,7 +87,7 @@ def available() -> dict[str, bool]:
 
 def tile_size(operation: str) -> tuple[int, int]:
     """(tile, overlap) in pixels, small enough for CPU inference."""
-    return {"deblur": (384, 32), "upscale": (256, 16)}[operation]
+    return {"upscale": (256, 16)}[operation]
 
 
 def _pad_to(image: np.ndarray, multiple: int) -> np.ndarray:
@@ -100,16 +97,6 @@ def _pad_to(image: np.ndarray, multiple: int) -> np.ndarray:
     if pad_h == 0 and pad_w == 0:
         return image
     return np.pad(image, ((0, pad_h), (0, pad_w), (0, 0)), mode="edge")
-
-
-def deblur_tile(image: np.ndarray) -> np.ndarray:
-    """NAFNet, RGB uint8 in and out, same size."""
-    session = load_session("deblur")
-    padded = _pad_to(image, 32)
-    blob = padded.astype(np.float32).transpose(2, 0, 1)[None] / 255.0
-    output = session.run(blob)[0]
-    output = np.clip(output.transpose(1, 2, 0), 0.0, 1.0) * 255.0
-    return np.clip(output, 0, 255).astype(np.uint8)[: image.shape[0], : image.shape[1]]
 
 
 def upscale_tile(image: np.ndarray) -> np.ndarray:
@@ -124,4 +111,4 @@ def upscale_tile(image: np.ndarray) -> np.ndarray:
 
 
 def run_tile(operation: str, image: np.ndarray) -> np.ndarray:
-    return {"deblur": deblur_tile, "upscale": upscale_tile}[operation](image)
+    return {"upscale": upscale_tile}[operation](image)

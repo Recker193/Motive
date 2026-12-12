@@ -1,9 +1,10 @@
-"""Resumable HTTPS downloads for the pretrained editor models.
+"""Resumable HTTPS download for the optional HD export model.
 
 Run this once before the demo:  python download_models.py
-It never runs during a request.  Files land in models/ named exactly as the
-service expects.  A partial download is kept as <name>.part and resumed with
-an HTTP Range request, so a slow or interrupted network is safe.
+It never runs during a request.  A partial download is kept as <name>.part and
+resumed with an HTTP Range request, so a slow or interrupted network is safe.
+
+The sketch reading and fixing model belongs to sketch_fix.py (Claude's lane).
 """
 
 from __future__ import annotations
@@ -20,28 +21,10 @@ MODELS_DIR = Path(__file__).resolve().parent / "models"
 # (local name, url, licence, note)
 MODELS = [
     (
-        "deblurring_nafnet_2025may.onnx",
-        "https://huggingface.co/opencv/deblurring_nafnet/resolve/main/deblurring_nafnet_2025may.onnx",
-        "MIT",
-        "NAFNet deblur (opencv/deblurring_nafnet), about 88 MB",
-    ),
-    (
         "swin2sr_lightweight_x2_64.onnx",
         "https://huggingface.co/Xenova/swin2SR-lightweight-x2-64/resolve/main/onnx/model.onnx",
         "Apache-2.0",
-        "Swin2SR x2 upscale (Xenova/swin2SR-lightweight-x2-64), about 8 MB",
-    ),
-    (
-        "u2netp.onnx",
-        "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx",
-        "Apache-2.0",
-        "U2Netp background removal (rembg), about 5 MB",
-    ),
-    (
-        "inpainting_lama_2025jan.onnx",
-        "https://huggingface.co/opencv/inpainting_lama/resolve/main/inpainting_lama_2025jan.onnx",
-        "Apache-2.0",
-        "LaMa object removal (opencv/inpainting_lama), about 88 MB",
+        "Swin2SR x2 upscale, HD export (Xenova/swin2SR-lightweight-x2-64), about 8 MB",
     ),
 ]
 
@@ -60,7 +43,7 @@ def download(name: str, url: str) -> Path:
 
     for attempt in range(1, RETRIES + 1):
         have = part.stat().st_size if part.exists() else 0
-        headers = {"User-Agent": "motive-image-ml/1.0"}
+        headers = {"User-Agent": "motive-sketch-ocr/1.0"}
         if have:
             headers["Range"] = f"bytes={have}-"
         request = urllib.request.Request(url, headers=headers)
