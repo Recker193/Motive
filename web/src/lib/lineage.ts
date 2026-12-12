@@ -36,6 +36,22 @@ export interface ReferenceRef {
   filename: string;
 }
 
+export interface MotionRef {
+  assetId: number | null;
+  filename: string;
+  fromVersion: number;
+  frames: number;
+  fps: number;
+  origin: "engine";
+}
+
+export interface SoundtrackRef {
+  assetId: number;
+  filename: string;
+  prompt: string;
+  origin: "ai";
+}
+
 export interface Lineage {
   app: string;
   exportedAt: string;
@@ -44,6 +60,10 @@ export interface Lineage {
   concept: Concept;
   reference: ReferenceRef;
   versions: Array<Omit<Version, "pngDataUrl">>;
+  motion: MotionRef | null;
+  soundtrack: SoundtrackRef | null;
+  /** Readable order of the file: brief → concept → reference → versions → motion + soundtrack. */
+  chain: string[];
 }
 
 /** Replace base64 image payloads so the lineage file stays readable. */
@@ -64,7 +84,11 @@ export function buildLineage(input: {
   concept: Concept;
   reference: ReferenceRef;
   versions: Version[];
+  motion?: MotionRef | null;
+  soundtrack?: SoundtrackRef | null;
 }): Lineage {
+  const motion = input.motion ?? null;
+  const soundtrack = input.soundtrack ?? null;
   return {
     app: "Motive",
     exportedAt: new Date().toISOString(),
@@ -84,6 +108,16 @@ export function buildLineage(input: {
       request: version.request,
       createdAt: version.createdAt,
     })),
+    motion,
+    soundtrack,
+    chain: [
+      "brief",
+      "concept",
+      `reference:${input.reference.assetId ?? "none"}`,
+      ...input.versions.map((version) => `version:${version.index}`),
+      ...(motion ? [`motion:${motion.filename} ← version:${motion.fromVersion}`] : []),
+      ...(soundtrack ? [`soundtrack:${soundtrack.filename} ← concept`] : []),
+    ],
   };
 }
 

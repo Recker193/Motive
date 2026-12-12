@@ -65,12 +65,14 @@ interface Motion {
   fromVersion: number;
   frames: number;
   fps: number;
+  origin: "engine";
 }
 
 interface Soundtrack {
   assetId: number;
   filename: string;
   prompt: string;
+  origin: "ai";
   url: string;
 }
 
@@ -474,6 +476,7 @@ export default function App() {
         fromVersion: activeVersion.index,
         frames: response.frames,
         fps: response.fps,
+        origin: "engine",
       });
     } catch (cause) {
       fail(cause);
@@ -492,7 +495,7 @@ export default function App() {
       const url = URL.createObjectURL(await fetchAssetBlob(asset.id));
       setSoundtrack((current) => {
         if (current) URL.revokeObjectURL(current.url);
-        return { assetId: asset.id, filename: asset.filename, prompt, url };
+        return { assetId: asset.id, filename: asset.filename, prompt, origin: "ai", url };
       });
     } catch (cause) {
       fail(cause);
@@ -516,6 +519,8 @@ export default function App() {
           filename: selectedReference.filename,
         },
         versions,
+        motion,
+        soundtrack,
       }),
       "motive-lineage.json",
     );
@@ -1046,7 +1051,10 @@ export default function App() {
                   ) : null}
                 </Panel>
 
-                <Panel title="Lineage" subtitle="Written next to the PNG as motive-lineage.json.">
+                <Panel
+                  title="Lineage"
+                  subtitle="Written next to the PNG as motive-lineage.json: brief → concept → reference → versions → motion + soundtrack."
+                >
                   <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-motive-bg p-3 text-xs">
                     {JSON.stringify(
                       buildLineage({
@@ -1059,6 +1067,8 @@ export default function App() {
                           filename: selectedReference.filename,
                         },
                         versions,
+                        motion,
+                        soundtrack,
                       }),
                       null,
                       2,
