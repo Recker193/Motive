@@ -24,6 +24,7 @@ import { fileToPngDataUrl, dataUrlToBase64 } from "../lib/raster";
 import { FILTERS, downloadDataUrl } from "../lib/lineage";
 import { Badge, Button, CHROME, Panel, TextField } from "../components/ui";
 import { Copilot } from "../suite/Copilot";
+import { FONT_FAMILY, emSize, fontReady, textWidth } from "./textMetrics";
 import type { AppProps } from "../suite/types";
 
 export type Tab = "design" | "color" | "automate" | "agents";
@@ -99,7 +100,10 @@ function describe(layer: EngineLayer): string {
   return `Rect · ${layer.color}`;
 }
 
-/** Approximate box of a layer, for the selection outline (text width is estimated). */
+type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
+const HANDLES: Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+
+/** Box of a layer in canvas pixels (text measured with the same font as the engine). */
 function box(layer: EngineLayer): {
   x: number;
   y: number;
@@ -110,7 +114,7 @@ function box(layer: EngineLayer): {
     return {
       x: layer.x,
       y: layer.y,
-      w: layer.text.length * layer.size * 0.42,
+      w: Math.max(8, textWidth(layer.text, layer.size)),
       h: layer.size,
     };
   }
@@ -321,7 +325,7 @@ export default function Studios({
       } finally {
         if (id === renderId.current) setPreviewBusy(false);
       }
-    }, 250);
+    }, 120);
     return () => window.clearTimeout(timer);
   }, [doc]);
 
@@ -355,56 +359,188 @@ export default function Studios({
     setSelected(to);
   }
 
-  /* ---------------------------------------------------------- dragging */
+  /* ------------------------------------------------------ undo / redo */
+  // Edits that land within 400 ms of each other (a drag, a slider sweep) form one step.
+  const past = useRef<EngineRenderRequest[]>([]);
+  const future = useRef<EngineRenderRequest[]>([]);
+  const committed = useRef(doc);
+  useEffect(() => {
+    if (doc === committed.current) return;
+    const timer = window.setTimeout(() => {
+      past.current.push(committed.current);
+      future.current = [];
+      committed.current = doc;
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [doc]);
+
+  function undo() {
+    if (doc !== committed.current) past.current.push(committed.current);
+    const prev = past.current.pop();
+    if (!prev) return;
+    future.current.push(doc);
+    committed.current = prev;
+    setDoc(prev);
+  }
+
+  function redo() {
+    const next = future.current.pop();
+    if (!next) return;
+    past.current.push(doc);
+    committed.current = next;
+    setDoc(next);
+  }
+
+  /* ------------------------------------------- canvas: select, move, resize */
+  const surface = useRef<HTMLDivElement>(null);
+  const [editing, setEditing] = useState(false);
+  const [, setFontLoaded] = useState(false);
+  useEffect(() => {
+    void fontReady.then(() => setFontLoaded(true));
+  }, []);
+
   const drag = useRef<{
+    mode: "move" | Handle;
+    index: number;
     x: number;
     y: number;
-    lx: number;
-    ly: number;
+    start: EngineLayer;
     scale: number;
   } | null>(null);
 
+  function toDoc(clientX: number, clientY: number) {
+    const rect = surface.current!.getBoundingClientRect();
+    const scale = doc.width / rect.width;
+    return { x: (clientX - rect.left) * scale, y: (clientY - rect.top) * scale, scale };
+  }
+
+  /** Topmost layer under a canvas point, or -1. */
+  function hit(px: number, py: number): number {
+    for (let i = doc.layers.length - 1; i >= 0; i--) {
+      const b = box(doc.layers[i]);
+      if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) return i;
+    }
+    return -1;
+  }
+
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    const layer = doc.layers[selected];
-    if (!layer) return;
-    const rect = event.currentTarget.getBoundingClientRect();
+    if (editing || tab !== "design") return;
+    surface.current?.focus();
+    const handle = (event.target as HTMLElement).dataset.handle as Handle | undefined;
+    const p = toDoc(event.clientX, event.clientY);
+    const index = handle ? selected : hit(p.x, p.y);
+    if (index < 0) return;
+    setSelected(index);
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = {
+      mode: handle ?? "move",
+      index,
       x: event.clientX,
       y: event.clientY,
-      lx: layer.x,
-      ly: layer.y,
-      scale: doc.width / rect.width,
+      start: doc.layers[index],
+      scale: p.scale,
     };
   }
 
   function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     const d = drag.current;
     if (!d) return;
-    updateLayer(selected, {
-      x: Math.round(d.lx + (event.clientX - d.x) * d.scale),
-      y: Math.round(d.ly + (event.clientY - d.y) * d.scale),
-    });
+    const dx = (event.clientX - d.x) * d.scale;
+    const dy = (event.clientY - d.y) * d.scale;
+    const s = d.start;
+    if (d.mode === "move") {
+      updateLayer(d.index, { x: Math.round(s.x + dx), y: Math.round(s.y + dy) });
+      return;
+    }
+    const h = d.mode;
+    const b0 = box(s);
+    let w = b0.w + (h.includes("e") ? dx : h.includes("w") ? -dx : 0);
+    let ht = b0.h + (h.includes("s") ? dy : h.includes("n") ? -dy : 0);
+    if (s.type === "text" || (event.shiftKey && h.length === 2)) {
+      // Text (and Shift on a corner) scales proportionally.
+      const f = Math.max(h.includes("e") || h.includes("w") ? w / b0.w : 0, h.includes("n") || h.includes("s") ? ht / b0.h : 0, 0.05);
+      w = b0.w * f;
+      ht = b0.h * f;
+    }
+    w = Math.max(1, Math.round(w));
+    ht = Math.max(1, Math.round(ht));
+    const x = h.includes("w") ? Math.round(b0.x + b0.w - w) : s.x;
+    const y = h.includes("n") ? Math.round(b0.y + b0.h - ht) : s.y;
+    if (s.type === "text") {
+      const size = Math.min(512, Math.max(8, Math.round((s.size * ht) / b0.h)));
+      updateLayer(d.index, { size, x, y: h.includes("n") ? Math.round(b0.y + b0.h - size) : s.y });
+    } else {
+      updateLayer(d.index, { x, y, w, h: ht });
+    }
+  }
+
+  function onDoubleClick(event: React.MouseEvent<HTMLDivElement>) {
+    const p = toDoc(event.clientX, event.clientY);
+    const index = hit(p.x, p.y);
+    if (index >= 0 && doc.layers[index].type === "text") {
+      setSelected(index);
+      setEditing(true);
+    }
+  }
+
+  function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (editing) return;
+    const mod = event.ctrlKey || event.metaKey;
+    if (mod && event.key.toLowerCase() === "z") {
+      event.preventDefault();
+      if (event.shiftKey) redo();
+      else undo();
+      return;
+    }
+    if (mod && event.key.toLowerCase() === "y") {
+      event.preventDefault();
+      redo();
+      return;
+    }
+    const layer = doc.layers[selected];
+    if (!layer) return;
+    const step = event.shiftKey ? 10 : 1;
+    const nudge: Record<string, [number, number]> = {
+      ArrowLeft: [-step, 0],
+      ArrowRight: [step, 0],
+      ArrowUp: [0, -step],
+      ArrowDown: [0, step],
+    };
+    if (nudge[event.key]) {
+      event.preventDefault();
+      updateLayer(selected, { x: layer.x + nudge[event.key][0], y: layer.y + nudge[event.key][1] });
+    } else if (event.key === "Delete" || event.key === "Backspace") {
+      event.preventDefault();
+      removeLayer(selected);
+    } else if (event.key === "Enter" && layer.type === "text") {
+      event.preventDefault();
+      setEditing(true);
+    }
   }
 
   const current = doc.layers[selected];
   const outline = current ? box(current) : null;
+  const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 
   const canvas = (
     <div className="space-y-2">
       <div
-        className="relative w-full cursor-move touch-none overflow-hidden rounded-lg border border-motive-wood bg-motive-bg select-none"
+        ref={surface}
+        tabIndex={0}
+        className={`relative w-full touch-none overflow-hidden rounded-lg border border-motive-wood bg-motive-bg select-none [container-type:inline-size] ${CHROME.focus}`}
         style={{ aspectRatio: `${doc.width} / ${doc.height}` }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={() => (drag.current = null)}
-        aria-label="Canvas preview. Drag to move the selected layer."
+        onDoubleClick={onDoubleClick}
+        onKeyDown={onKeyDown}
+        aria-label="Canvas. Click to select, drag to move, drag handles to resize, double-click text to edit, arrows nudge, Delete removes, Ctrl+Z undoes."
       >
         {preview ? (
           <img
             src={preview}
             alt="Live render of the current design"
-            className="h-full w-full"
+            className="pointer-events-none h-full w-full"
             draggable={false}
           />
         ) : null}
@@ -412,18 +548,73 @@ export default function Studios({
           <div
             className="pointer-events-none absolute border-2 border-dashed border-motive-tangerine"
             style={{
-              left: `${(outline.x / doc.width) * 100}%`,
-              top: `${(outline.y / doc.height) * 100}%`,
-              width: `${(outline.w / doc.width) * 100}%`,
-              height: `${(outline.h / doc.height) * 100}%`,
+              left: pct(outline.x, doc.width),
+              top: pct(outline.y, doc.height),
+              width: pct(outline.w, doc.width),
+              height: pct(outline.h, doc.height),
+            }}
+          >
+            {editing || current?.type === "image" || current?.type === "shape" || current?.type === "text"
+              ? HANDLES.map((h) => (
+                  <span
+                    key={h}
+                    data-handle={h}
+                    aria-hidden="true"
+                    className="pointer-events-auto absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-sm border border-motive-bg bg-motive-tangerine"
+                    style={{
+                      left: h.includes("w") ? "0%" : h.includes("e") ? "100%" : "50%",
+                      top: h.includes("n") ? "0%" : h.includes("s") ? "100%" : "50%",
+                      cursor: `${h}-resize`,
+                    }}
+                  />
+                ))
+              : null}
+          </div>
+        ) : null}
+        {editing && current?.type === "text" ? (
+          <input
+            autoFocus
+            aria-label="Edit text"
+            value={current.text}
+            maxLength={200}
+            onChange={(e) => updateLayer(selected, { text: e.target.value })}
+            onBlur={() => setEditing(false)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === "Escape") {
+                e.preventDefault();
+                setEditing(false);
+                surface.current?.focus();
+              }
+            }}
+            className="absolute bg-motive-bg/90 p-0 leading-none outline-2 outline-motive-tangerine"
+            style={{
+              left: pct(current.x, doc.width),
+              top: pct(current.y, doc.height),
+              minWidth: pct(outline?.w ?? 100, doc.width),
+              height: pct(current.size, doc.height),
+              fontFamily: `"${FONT_FAMILY}"`,
+              fontSize: `${(emSize(current.size) / doc.width) * 100}cqw`,
+              color: current.color.startsWith("#") ? current.color : "#F3E6D3",
             }}
           />
         ) : null}
       </div>
-      <p className={`text-xs ${CHROME.muted}`}>
-        {previewBusy ? "Rendering…" : "Live render from the Rust engine."}{" "}
-        {doc.width}×{doc.height}
-      </p>
+      <div className={`flex flex-wrap items-center gap-3 text-xs ${CHROME.muted}`}>
+        <span>
+          {previewBusy ? "Rendering…" : "Live render from the Rust engine."} {doc.width}×{doc.height}
+        </span>
+        {tab === "design" ? (
+          <>
+            <button type="button" className={`underline ${CHROME.focus}`} onClick={undo}>
+              Undo
+            </button>
+            <button type="button" className={`underline ${CHROME.focus}`} onClick={redo}>
+              Redo
+            </button>
+            <span>Click select · drag move · handles resize (Shift keeps ratio) · double-click text to edit · arrows nudge</span>
+          </>
+        ) : null}
+      </div>
     </div>
   );
 
