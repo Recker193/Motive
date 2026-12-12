@@ -1,8 +1,13 @@
-"""FastAPI service for the Motive image doctor.
+"""FastAPI service for Sketch OCR.
 
-Binds 127.0.0.1:8790 only.  No CORS middleware.  Uploads are checked (type,
-size, pixel count) before the full decode.  One edit runs at a time.  Models
-are read from models/ and never downloaded during a request.
+Reads a drawing, names the body parts it finds, and applies one subtle
+correction to a chosen part.  Binds 127.0.0.1:8790 only; no CORS.  Uploads are
+checked (type, size, pixel count) before the full decode.  One edit runs at a
+time.  Models are read from disk and never downloaded during a request.
+
+The sketch reading and fixing live in sketch_fix.py (owned by Claude):
+    read(rgba) -> [{"part", "box", "confidence"}]
+    fix(rgba, box, part="auto", strength=0.7) -> {"image", "moved_mask", ...}
 """
 
 from __future__ import annotations
@@ -10,6 +15,7 @@ from __future__ import annotations
 import base64
 import io
 import threading
+from pathlib import Path
 
 import numpy as np
 from fastapi import FastAPI, File, Form, UploadFile
@@ -18,9 +24,13 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 
-import detector
 import editors
 import pipeline
+
+try:  # Claude's module is added in parallel.
+    import sketch_fix
+except Exception:  # pragma: no cover - depends on the other lane
+    sketch_fix = None
 
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SIDE = 4096
@@ -43,7 +53,7 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
 
 
-app = FastAPI(title="Motive image doctor", version="0.1.0")
+app = FastAPI(title="Motive Sketch OCR", version="0.2.0")
 
 
 @app.exception_handler(ApiError)
@@ -82,7 +92,7 @@ async def _read_upload(upload: UploadFile) -> bytes:
     return raw
 
 
-def _decode(raw: bytes) -> np.ndarray:
+def _open(raw: bytes) -> Image.Image:
     """Check the header, size and pixel count before decoding the pixels."""
     name = _sniff(raw)
     if name not in FORMATS:
@@ -102,11 +112,15 @@ def _decode(raw: bytes) -> np.ndarray:
             f"Image is {width}x{height} px. The longest side must be at most {MAX_SIDE} px.",
         )
     try:
-        with Image.open(io.BytesIO(raw)) as image:
-            image = image.convert("RGB")
-            return np.asarray(image)
+        image = Image.open(io.BytesIO(raw))
+        image.load()
+        return image
     except Exception:
         raise ApiError(400, "corrupt_image", "The image could not be decoded.")
+
+
+def _rgba(image: Image.Image) -> np.ndarray:
+    return np.asarray(image.convert("RGBA"))
 
 
 def _parse_box(box: str | None) -> tuple[int, int, int, int] | None:
@@ -127,25 +141,86 @@ def _png_base64(image: np.ndarray) -> str:
     return base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
+def _sketch():
+    if sketch_fix is None or not hasattr(sketch_fix, "read") or not hasattr(sketch_fix, "fix"):
+        raise ApiError(503, "model_missing", "sketch_fix.py is missing. Add the Sketch OCR model file.")
+    return sketch_fix
+
+
+def _run_sketch(name: str, *args, **kwargs):
+    module = _sketch()
+    missing = getattr(module, "ModelMissing", None)
+    try:
+        return getattr(module, name)(*args, **kwargs)
+    except Exception as error:
+        if missing is not None and isinstance(error, missing):
+            raise ApiError(503, "model_missing", str(error))
+        if isinstance(error, ValueError):
+            raise ApiError(422, "bad_sketch_input", str(error))
+        raise
+
+
 edit_lock = threading.Lock()
 
 
 @app.get("/health")
 def health():
     models = {name: bool(present) for name, present in editors.available().items()}
-    models["detector"] = detector.MODEL_FILE.exists()
-    return {"status": "ok", "service": "image-ml", "models": models}
+    models["sketch_fix"] = sketch_fix is not None and hasattr(sketch_fix, "read")
+    return {"status": "ok", "service": "sketch-ocr", "models": models}
 
 
 @app.post("/analyze")
 async def analyze(image: UploadFile = File(...)):
+    """Read the drawing: labelled body parts with boxes and confidence."""
     raw = await _read_upload(image)
-    pixels = _decode(raw)
+    rgba = _rgba(_open(raw))
+    parts = _run_sketch("read", rgba)
+    return {"parts": parts}
+
+
+@app.post("/sketch-fix")
+async def sketch_fix_endpoint(
+    image: UploadFile = File(...),
+    part: str = Form("auto"),
+    strength: float = Form(0.7),
+    box: str | None = Form(None),
+):
+    """Apply one subtle correction to the chosen part (or to a manual box)."""
+    if not 0.0 <= strength <= 1.0:
+        raise ApiError(422, "bad_strength", "strength must be between 0.0 and 1.0.")
+    parsed_box = _parse_box(box)
+    raw = await _read_upload(image)
+    rgba = _rgba(_open(raw))
+
+    if not edit_lock.acquire(blocking=False):
+        raise ApiError(409, "busy", "Another edit is running. Try again when it finishes.")
     try:
-        scores = detector.score(pixels)
-    except detector.DetectorMissing as error:
-        raise ApiError(503, "model_missing", str(error))
-    return {"defects": scores, "recommended": detector.recommended(scores)}
+        result = _run_sketch("fix", rgba, parsed_box, part=part or "auto", strength=strength)
+    finally:
+        edit_lock.release()
+
+    if not isinstance(result, dict) or "image" not in result:
+        raise ApiError(500, "sketch_fix_output", "sketch_fix.fix() did not return an image.")
+    output = np.asarray(result["image"])
+    if output.ndim != 3 or output.shape[:2] != rgba.shape[:2]:
+        raise ApiError(500, "sketch_fix_output", "sketch_fix.fix() returned a different image size.")
+
+    payload = {
+        "image": _png_base64(output),
+        "format": "PNG",
+        "size": [output.shape[1], output.shape[0]],
+        "part": result.get("part"),
+        "box": parsed_box,
+        "strength": strength,
+        "confidence_before": result.get("confidence_before"),
+        "confidence_after": result.get("confidence_after"),
+        "max_shift_px": result.get("max_shift_px"),
+        "changed_percent": result.get("changed_percent"),
+        "kept": bool(result.get("kept", True)),
+        "reason": result.get("reason", ""),
+    }
+    return payload
 
 
 @app.post("/edit")
@@ -153,12 +228,11 @@ async def edit(
     image: UploadFile = File(...),
     mode: str = Form(...),
     operation: str | None = Form(None),
-    text: str | None = Form(None),
-    box: str | None = Form(None),
 ):
-    size_box = _parse_box(box)
+    """auto: read the drawing and return the parts to choose from.
+    manual: the optional HD export (upscale) of an accepted correction."""
     raw = await _read_upload(image)
-    pixels = _decode(raw)
+    pixels = _open(raw)
     if mode not in {"auto", "manual"}:
         raise ApiError(422, "bad_mode", "mode must be 'auto' or 'manual'.")
 
@@ -166,44 +240,48 @@ async def edit(
         raise ApiError(409, "busy", "Another edit is running. Try again when it finishes.")
     try:
         if mode == "auto":
-            try:
-                result = pipeline.auto_edit(pixels)
-            except detector.DetectorMissing as error:
-                raise ApiError(503, "model_missing", str(error))
-            except Exception:
-                raise ApiError(501, "auto_not_enabled", "Auto mode arrives in step B with the trained detector.")
-        else:
-            if not operation and text:
-                try:
-                    operation = pipeline.resolve_text(text)
-                except pipeline.UnknownText as error:
-                    raise ApiError(422, "unknown_text", str(error))
-            if not operation:
-                raise ApiError(422, "missing_operation", "Manual mode needs an operation or an edit text.")
-            try:
-                pipeline.check_operation(operation)
-            except pipeline.UnknownOperation as error:
-                raise ApiError(422, "unknown_operation", str(error))
-            if operation == "remove_object" and not size_box:
-                raise ApiError(422, "bad_box", "remove_object needs a box 'x,y,width,height'.")
-            try:
-                result = pipeline.manual_edit(pixels, operation)
-            except editors.ModelMissing as error:
-                raise ApiError(503, "model_missing", str(error))
-        payload = {
-            "image": _png_base64(result["image"]),
-            "format": "PNG",
-            "size": [result["image"].shape[1], result["image"].shape[0]],
-            "steps": result["steps"],
-            "timing": result["timing"],
-            "limit": result["limit"],
-        }
-        return payload
+            parts = _run_sketch("read", _rgba(pixels))
+            payload = {
+                "image": _png_base64(_rgba(pixels)),
+                "format": "PNG",
+                "size": list(pixels.size),
+                "parts": parts,
+                "steps": [
+                    {
+                        "operation": "read",
+                        "engine": "deep_learning",
+                        "before": None,
+                        "after": None,
+                        "kept": True,
+                        "reason": f"{len(parts)} part(s) found. Pick one to fix, then apply.",
+                    }
+                ],
+            }
+            return payload
+        if not operation:
+            raise ApiError(422, "missing_operation", "Manual mode needs an operation (upscale).")
+        try:
+            pipeline.check_operation(operation)
+        except pipeline.UnknownOperation as error:
+            raise ApiError(422, "unknown_operation", str(error))
+        try:
+            result = pipeline.manual_edit(np.asarray(pixels.convert("RGB")), operation)
+        except editors.ModelMissing as error:
+            raise ApiError(503, "model_missing", str(error))
     finally:
         edit_lock.release()
 
+    return {
+        "image": _png_base64(result["image"]),
+        "format": "PNG",
+        "size": [result["image"].shape[1], result["image"].shape[0]],
+        "steps": result["steps"],
+        "timing": result["timing"],
+        "limit": result["limit"],
+    }
 
-app.mount("/", StaticFiles(directory=str(__import__("pathlib").Path(__file__).parent / "static"), html=True), name="static")
+
+app.mount("/", StaticFiles(directory=str(Path(__file__).parent / "static"), html=True), name="static")
 
 
 if __name__ == "__main__":

@@ -1,16 +1,23 @@
-# image-ml — Motive image doctor
+# image-ml — Sketch OCR
 
-A small local service that looks at an artistic image, finds technical defects,
-repairs them, and edits on request. This folder is self-contained: it does not
-import or change any other part of the repository.
+Sketch OCR reads a drawing, names the body parts it sees, and makes one subtle
+correction to the part the user picks. The user stays in control: the original
+is never overwritten, the before/after view shows the change, and Accept or
+Reject decides. A manual box fixes a region the reader missed, and an optional
+HD export (×2 upscale) comes after an accepted correction.
 
-**Status:** step A. Manual mode with `deblur` and `upscale`. The defect detector
-(step B) and `remove_background` / `remove_object` (step C) come next.
+This folder is self-contained: it does not import or change any other part of
+the repository.
+
+**Lane split:** `sketch_data.py`, `train_sketch.py`, `sketch_fix.py` and
+`tests/test_sketch.py` belong to Claude's lane. This lane owns `app.py`,
+`editors.py`, `pipeline.py`, `static/index.html` and `tests/test_api.py`.
 
 ## Requirements
 
-- Windows, Python 3.12 (CPU only; CUDA is not used).
-- About 100 MB of models, downloaded once into `models/` (git-ignored).
+- Windows, Python 3.12 (CPU only).
+- About 8 MB for the optional HD export model, downloaded once into `models/`
+  (git-ignored). The sketch model belongs to `sketch_fix.py`.
 
 ## Setup
 
@@ -31,28 +38,39 @@ download resumes where it stopped. It never runs during an API request.
 ```
 
 - Service: `http://127.0.0.1:8790` (loopback only, no CORS).
-- Demo page: `http://127.0.0.1:8790/`.
+- Demo page: `http://127.0.0.1:8790/` — pen canvas, load PNG, Read drawing,
+  labelled boxes with confidence, strength slider, manual box, before/after,
+  "AI changed X%", Accept, Reject, Download, HD export.
 
 ## API
 
 | Route | Input | Output |
 |---|---|---|
-| `GET /health` | — | `{"status": "ok", "models": {...}}` |
-| `POST /analyze` | `image` file | `{"defects": {"blur": 0.0, ...}, "recommended": [...]}` |
-| `POST /edit` | `image`, `mode` (`auto`/`manual`), `operation`, optional `text`, optional `box` | `{"image": "<base64 PNG>", "steps": [{"operation", "engine", "before", "after", "kept", "reason"}], "timing": {...}, "limit": {...}}` |
+| `GET /health` | — | `{"status": "ok", "models": {"upscale": ..., "sketch_fix": ...}}` |
+| `POST /analyze` | `image` file | `{"parts": [{"part", "box", "confidence"}]}` |
+| `POST /sketch-fix` | `image`, optional `part`, `strength` (0..1), `box` | `{"image": "<base64 PNG>", "part", "confidence_before", "confidence_after", "max_shift_px", "changed_percent", "kept", "reason"}` |
+| `POST /edit` | `image`, `mode` (`auto`/`manual`), optional `operation` | auto: the parts to pick from; manual: HD export (`upscale`) |
+
+`sketch_fix` interface used here (implemented in `sketch_fix.py`):
+
+```python
+read(rgba) -> [{"part": str, "box": [x, y, w, h], "confidence": float}]
+fix(rgba, box, part="auto", strength=0.7) -> {"image": RGBA array, ...}
+```
+
+`rgba` is a uint8 numpy array HxWx4. `sketch_fix.ModelMissing` becomes a 503;
+`ValueError` becomes a 422.
+
+## Rules kept by the service
 
 - Accepted input: PNG, JPEG, WebP. Max 20 MB and 4096 px on the longest side.
   Both are checked from the header before the full decode.
 - Errors are JSON: `{"error": {"code": "...", "message": "..."}}`.
 - A missing model returns 503 and names the script to run (`download_models.py`
-  or `train.py`). Models are never downloaded inside a request.
-- One edit runs at a time; a second concurrent edit gets 409.
-- Images longer than 1536 px on the longest side are scaled down first and the
-  result says so in `limit.input_resized_from`.
-- Inference runs in overlapping, blended tiles (deblur 384 px / 32 overlap,
-  upscale 256 px / 16 overlap) so large images fit in CPU memory.
-- Manual text box: simple Romanian or English phrases map to operations
-  (`fa mai clar` → deblur, `mareste` → upscale). Unknown text returns the list.
+  or `train_sketch.py`). Models are never downloaded inside a request.
+- One edit (`/sketch-fix`, `/edit`) runs at a time; a second one gets 409.
+- HD export limits the longest side to 1536 px first and says so in `limit`.
+  Inference runs in overlapping, blended 256 px tiles.
 
 ## Tests
 
@@ -60,31 +78,21 @@ download resumes where it stopped. It never runs during an API request.
 .venv/Scripts/python.exe -m pytest -q
 ```
 
-No network, no real models: the tests use fake sessions and check validation,
-the 503 for a missing model, tiling limits, keyword mapping and the busy lock.
+`tests/test_api.py` uses a fake `sketch_fix` and a fake upscale session: no
+network, no real models. It checks the upload checks, the 503 for a missing
+model, part selection, manual box, strength limits, the busy lock and HD export.
 
-## Measured time (step A)
+## Licences
 
-Filled from `tools/bench.py` on this machine. See the step-A report.
-
-| Operation | Input | Time |
-|---|---|---|
-| deblur | 800×600 | see report |
-| upscale ×2 | 800×600 | see report |
+Swin2SR: Apache-2.0 (original `caidas` model). Rows are in
+`delivery/DISCLOSURE_LOG.md`. Models are not committed.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `app.py` | FastAPI service on 127.0.0.1:8790, upload validation, JSON errors |
-| `detector.py` | Loads `models/detector.onnx`, averages 7 native 224 px crops |
-| `editors.py` | Pretrained model loaders and per-tile pre/post-processing |
-| `pipeline.py` | Size limit, overlapping tiles, manual keywords, auto mode (step B) |
+| `app.py` | FastAPI service on 127.0.0.1:8790, upload checks, sketch routes |
+| `editors.py` | Swin2SR loader and per-tile pre/post-processing (HD export) |
+| `pipeline.py` | 1536 px limit, overlapping tiles, HD export edit |
 | `download_models.py` | Resumable HTTPS download into `models/` |
-| `train.py` | Trains and exports the detector (step B) |
-| `static/index.html` | Upload, defect scores, buttons, before/after view |
-
-## Licences
-
-NAFNet: MIT. Swin2SR: Apache-2.0 (original `caidas` model). Library and model
-rows are in `delivery/DISCLOSURE_LOG.md`. Models are not committed.
+| `static/index.html` | Sketch OCR page: canvas, parts, fix, accept/reject |

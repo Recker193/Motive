@@ -1,69 +1,18 @@
-"""Pipeline: size limits, overlapping tiled inference, manual keyword mapping.
+"""Pipeline helpers: size limit, overlapping tiled inference, one manual edit.
 
-Step A has manual mode for deblur and upscale.  Auto mode needs the detector
-from step B; until then it stops with a clear 503 error.
+The Sketch OCR flow (read, fix) lives in sketch_fix.py and app.py.  This module
+only runs the optional HD export after the user accepts a correction.
 """
 
 from __future__ import annotations
 
 import time
-import unicodedata
 
 import numpy as np
 
-import detector
 import editors
 
 MAX_LONG_SIDE = 1536
-
-# Keyword text -> operation.  Romanian without diacritics and English.
-KEYWORDS = {
-    "deblur": [
-        "fa mai clar",
-        "mai clar",
-        "clarifica",
-        "repara blur",
-        "deblur",
-        "sharpen",
-        "make clearer",
-        "fix blur",
-        "less blurry",
-    ],
-    "upscale": [
-        "mareste",
-        "mareste imaginea",
-        "dubleaza",
-        "upscale",
-        "up scale",
-        "make bigger",
-        "enlarge",
-        "2x",
-        "x2",
-    ],
-}
-
-
-class UnknownText(ValueError):
-    def __init__(self, text: str):
-        self.text = text
-        self.supported = sorted(editors.OPERATIONS)
-        super().__init__(f"Unknown edit text: {text!r}. Supported edits: {', '.join(self.supported)}")
-
-
-def _normalise(text: str) -> str:
-    text = unicodedata.normalize("NFKD", text.lower())
-    text = "".join(char for char in text if not unicodedata.combining(char))
-    return " ".join(text.replace(",", " ").replace(".", " ").split())
-
-
-def resolve_text(text: str) -> str:
-    """Map a simple Romanian or English phrase to one operation."""
-    cleaned = _normalise(text)
-    for operation, phrases in KEYWORDS.items():
-        for phrase in phrases:
-            if cleaned == phrase or phrase in cleaned:
-                return operation
-    raise UnknownText(text)
 
 
 class UnknownOperation(ValueError):
@@ -155,7 +104,7 @@ def run_tiled(image: np.ndarray, operation: str) -> tuple[np.ndarray, float]:
 
 
 def manual_edit(image: np.ndarray, operation: str) -> dict:
-    """Run the requested operation once. The user decides to keep it."""
+    """Run the optional HD export on the accepted correction."""
     check_operation(operation)
     scaled, original_size = fit_limit(image)
     result, elapsed_ms = run_tiled(scaled, operation)
@@ -169,7 +118,7 @@ def manual_edit(image: np.ndarray, operation: str) -> dict:
                 "before": None,
                 "after": None,
                 "kept": True,
-                "reason": "Manual mode: applied as requested (defect detector not trained yet).",
+                "reason": "HD export of the accepted sketch correction.",
             }
         ],
         "timing": {"total_ms": round(elapsed_ms, 1)},
@@ -178,9 +127,3 @@ def manual_edit(image: np.ndarray, operation: str) -> dict:
             "input_resized_from": list(original_size) if original_size else None,
         },
     }
-
-
-def auto_edit(image: np.ndarray) -> dict:
-    """Auto mode needs the trained detector (step B)."""
-    detector.score(image)  # raises DetectorMissing until train.py has exported models/detector.onnx
-    raise RuntimeError("auto mode is added in step B")
