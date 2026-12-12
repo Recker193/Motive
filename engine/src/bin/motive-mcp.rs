@@ -32,6 +32,13 @@ fn tools() -> Value {
         {"name": "batch_render", "description": "Content automation: fill {{key}} placeholders in a template render request from each row (max 24) and render each to PNG.",
          "inputSchema": {"type": "object", "required": ["template", "rows"], "properties": {
             "template": {"type": "object"}, "rows": {"type": "array", "items": {"type": "object"}}}}},
+        {"name": "poster_variants", "description": "Seeded poster variants: from one brief (title, subtitle?, details?, palette?, image?) and a seed, compose up to 12 different layouts (six archetypes, readable colour roles, fitted type, per-variant grade). Same seed gives the same posters. Saves each PNG and its editable layer document.",
+         "inputSchema": {"type": "object", "required": ["title"], "properties": {
+            "title": {"type": "string"}, "subtitle": {"type": "string"}, "details": {"type": "string"},
+            "palette": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 6},
+            "image": {"type": "string", "description": "file:/path/to/photo or base64"},
+            "seed": {"type": "integer", "minimum": 0}, "count": {"type": "integer", "minimum": 1, "maximum": 12},
+            "width": {"type": "integer"}, "height": {"type": "integer"}}}},
         {"name": "extract_palette", "description": "Dominant colours of an image as #rrggbb.",
          "inputSchema": {"type": "object", "required": ["image"], "properties": {
             "image": {"type": "string", "description": "file:/path/to/image or base64"}, "count": {"type": "integer", "minimum": 1, "maximum": 8}}}}
@@ -87,6 +94,7 @@ fn call_tool(name: &str, mut args: Value) -> Result<Vec<Value>, String> {
         "export_svg" => "svg",
         "animate_poster" => "animate",
         "batch_render" => "batch",
+        "poster_variants" => "variants",
         "extract_palette" => "palette",
         _ => return Err(format!("unknown tool {name}")),
     };
@@ -129,6 +137,25 @@ fn call_tool(name: &str, mut args: Value) -> Result<Vec<Value>, String> {
                 "Saved {} posters:\n{}",
                 paths.len(),
                 paths.join("\n")
+            ))]
+        }
+        "variants" => {
+            let mut lines = Vec::new();
+            for v in out["variants"].as_array().into_iter().flatten() {
+                let png = save("png", &b64(&v["image"])?)?;
+                let doc = save("json", v["document"].to_string().as_bytes())?;
+                lines.push(format!(
+                    "{} (seed {}): {} + {}",
+                    v["layout"].as_str().unwrap_or("?"),
+                    v["seed"],
+                    png.display(),
+                    doc.display()
+                ));
+            }
+            vec![text(format!(
+                "Saved {} variants:\n{}",
+                lines.len(),
+                lines.join("\n")
             ))]
         }
         _ => vec![text(out["colors"].to_string())],

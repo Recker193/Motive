@@ -21,6 +21,7 @@ pub mod grade;
 pub mod palette;
 mod svg;
 mod text;
+mod variants;
 
 const MAX_DIMENSION: u32 = 4096;
 const MAX_TEXT_CHARS: usize = 200;
@@ -39,6 +40,7 @@ pub fn app() -> Router {
         .route("/v1/animate", post(animate::handle))
         .route("/v1/svg", post(svg::handle))
         .route("/v1/batch", post(batch::handle))
+        .route("/v1/variants", post(variants::handle))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
@@ -241,6 +243,7 @@ pub fn call(endpoint: &str, body: Value) -> Result<Value, (u16, Value)> {
         "animate" => parse(body).and_then(|r| animate::run(&r)).map(to_value),
         "palette" => parse(body).and_then(palette::run).map(to_value),
         "batch" => parse(body).and_then(|r| batch::run(&r)).map(to_value),
+        "variants" => parse(body).and_then(|r| variants::run(&r)).map(to_value),
         _ => Err(ApiError::new(
             StatusCode::NOT_FOUND,
             "NOT_FOUND",

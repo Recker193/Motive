@@ -143,6 +143,28 @@ Request:
   `to_opacity` fades work the same. Unknown shapes → 422.
 - `/v1/svg` exports `<ellipse>` and `transform="rotate(deg cx cy)"`; `/v1/animate` and `/v1/batch` keep both.
 
+### `POST /v1/variants` (seeded poster variants)
+
+One brief and a seed give up to 12 different, deterministic posters. Same request and seed: byte-identical output.
+
+```json
+{"title": "Night Market on the Old Bridge", "subtitle": "Street food & jazz", "details": "Fri 14 Nov",
+ "palette": ["#2B1A12", "#E07A1F", "#7A1F2B", "#F3E6D3"], "image": "<base64, optional>",
+ "seed": 7, "count": 6, "width": 1080, "height": 1350, "render": true}
+```
+
+- `title` 1-80 chars (required); `subtitle`, `details` up to 120; `palette` 2-6 `#rrggbb` (default: the Motive palette);
+  `count` 1-12 (default 6); `width`/`height` 200-4096 (default 1080x1350); `render` false returns documents only.
+- Six layout archetypes (`stack-left`, `centered`, `top-banner`, `diagonal`, `badge`, `split`). The seed shuffles
+  their order, so any six variants of one seed use six different layouts. Colour roles (background, accent, ink) come
+  from the palette; text is always at least 4.5:1 against what it sits on. Type is wrapped and fitted to the canvas.
+  With an `image`, each variant crops it (cover) and applies its own colour grade.
+- Response: `{seed, hero_placeholder: "@hero", variants: [{index, seed, layout, colors: {background, accent, ink},
+  document, image?}]}`. `document` is a `/v1/render` request (editable in the 2D app); the photo appears as the string
+  `"@hero"`, so a client substitutes its own copy. `image` is the PNG (base64) unless `render` is false.
+- Errors: 422 `INVALID_INPUT` with `details.field` (`title`, `count`, `palette`, `width`, `subtitle`, `details`).
+- Also an MCP tool: `poster_variants` (saves each PNG and its document JSON).
+
 ### Image layer `grade` (colour page, in every endpoint that takes layers)
 
 `"grade": {"exposure": 0, "contrast": 1, "saturation": 1, "temperature": 0, "vignette": 0}` on an image layer,
