@@ -36,8 +36,12 @@ pub(crate) async fn handle(
 
 pub(crate) fn run(req: &BooleanRequest) -> Result<BooleanResponse, ApiError> {
     let bad = |msg: &str, field: &str| {
-        ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "INVALID_INPUT", msg.to_string())
-            .with_details(json!({ "field": field }))
+        ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_INPUT",
+            msg.to_string(),
+        )
+        .with_details(json!({ "field": field }))
     };
     let rule = match req.op.as_str() {
         "union" => OverlayRule::Union,
@@ -49,9 +53,16 @@ pub(crate) fn run(req: &BooleanRequest) -> Result<BooleanResponse, ApiError> {
     for (name, side) in [("a", &req.a), ("b", &req.b)] {
         let total: usize = side.iter().map(Vec::len).sum();
         if side.is_empty() || total > MAX_POINTS || side.iter().any(|c| c.len() < 3) {
-            return Err(bad("each side needs contours of at least 3 points (max 20000 in total)", name));
+            return Err(bad(
+                "each side needs contours of at least 3 points (max 20000 in total)",
+                name,
+            ));
         }
-        if side.iter().flatten().any(|p| !p[0].is_finite() || !p[1].is_finite()) {
+        if side
+            .iter()
+            .flatten()
+            .any(|p| !p[0].is_finite() || !p[1].is_finite())
+        {
             return Err(bad("points must be finite numbers", name));
         }
     }
@@ -84,7 +95,11 @@ mod tests {
     }
 
     fn go(op: &str, a: Contours, b: Contours) -> Result<BooleanResponse, ApiError> {
-        run(&BooleanRequest { op: op.into(), a, b })
+        run(&BooleanRequest {
+            op: op.into(),
+            a,
+            b,
+        })
     }
 
     #[test]
@@ -98,7 +113,12 @@ mod tests {
 
     #[test]
     fn difference_can_make_a_hole() {
-        let out = go("difference", rect(0.0, 0.0, 10.0, 10.0), rect(3.0, 3.0, 7.0, 7.0)).unwrap();
+        let out = go(
+            "difference",
+            rect(0.0, 0.0, 10.0, 10.0),
+            rect(3.0, 3.0, 7.0, 7.0),
+        )
+        .unwrap();
         assert_eq!(out.path.len(), 2, "outer ring plus hole");
     }
 
@@ -106,6 +126,13 @@ mod tests {
     fn rejects_bad_input() {
         assert!(go("blend", rect(0.0, 0.0, 1.0, 1.0), rect(0.0, 0.0, 1.0, 1.0)).is_err());
         assert!(go("union", vec![], rect(0.0, 0.0, 1.0, 1.0)).is_err());
-        assert!(go("union", vec![vec![[0.0, 0.0], [1.0, 1.0]]], rect(0.0, 0.0, 1.0, 1.0)).is_err());
+        assert!(
+            go(
+                "union",
+                vec![vec![[0.0, 0.0], [1.0, 1.0]]],
+                rect(0.0, 0.0, 1.0, 1.0)
+            )
+            .is_err()
+        );
     }
 }

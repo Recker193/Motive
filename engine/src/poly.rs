@@ -15,8 +15,12 @@ const SUB: usize = 4; // sub-scanlines per pixel row
 
 pub(crate) fn validate(index: usize, path: Option<&Contours>) -> Result<(), ApiError> {
     let bad = |msg: &str| {
-        ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "INVALID_INPUT", msg.to_string())
-            .with_details(json!({"field": format!("layers[{index}].path")}))
+        ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_INPUT",
+            msg.to_string(),
+        )
+        .with_details(json!({"field": format!("layers[{index}].path")}))
     };
     let path = path.ok_or_else(|| bad("a polygon shape needs a `path` of contours"))?;
     if path.is_empty() || path.len() > MAX_CONTOURS {
@@ -28,11 +32,12 @@ pub(crate) fn validate(index: usize, path: Option<&Contours>) -> Result<(), ApiE
             return Err(bad("every contour needs at least 3 points"));
         }
         total += contour.len();
-        if contour
-            .iter()
-            .any(|p| !p[0].is_finite() || !p[1].is_finite() || p[0].abs() > 10.0 || p[1].abs() > 10.0)
-        {
-            return Err(bad("path coordinates must be finite numbers between -10 and 10"));
+        if contour.iter().any(|p| {
+            !p[0].is_finite() || !p[1].is_finite() || p[0].abs() > 10.0 || p[1].abs() > 10.0
+        }) {
+            return Err(bad(
+                "path coordinates must be finite numbers between -10 and 10",
+            ));
         }
     }
     if total > MAX_POINTS {
@@ -89,7 +94,11 @@ pub(crate) fn mask_tile(w: u32, h: u32, path: &Contours, top: f32, bottom: f32) 
     let cov = coverage(w, h, path);
     let mut tile = RgbaImage::new(w, h);
     for (px, py, pixel) in tile.enumerate_pixels_mut() {
-        let t = if h > 1 { py as f32 / (h - 1) as f32 } else { 0.0 };
+        let t = if h > 1 {
+            py as f32 / (h - 1) as f32
+        } else {
+            0.0
+        };
         let a = cov[(py * w + px) as usize].min(1.0) * (top + (bottom - top) * t);
         *pixel = Rgba([255, 255, 255, (a * 255.0).round() as u8]);
     }
@@ -102,7 +111,12 @@ pub(crate) fn svg_path(x: i64, y: i64, w: u32, h: u32, path: &Contours) -> Strin
     for contour in path {
         for (i, p) in contour.iter().enumerate() {
             let (px, py) = (x as f32 + p[0] * w as f32, y as f32 + p[1] * h as f32);
-            d.push_str(&format!("{}{:.2} {:.2} ", if i == 0 { "M" } else { "L" }, px, py));
+            d.push_str(&format!(
+                "{}{:.2} {:.2} ",
+                if i == 0 { "M" } else { "L" },
+                px,
+                py
+            ));
         }
         d.push_str("Z ");
     }
@@ -142,7 +156,13 @@ mod tests {
     fn validation_rejects_bad_paths() {
         assert!(validate(0, None).is_err());
         assert!(validate(0, Some(&vec![vec![[0.0, 0.0], [1.0, 1.0]]])).is_err());
-        assert!(validate(0, Some(&vec![vec![[0.0, 0.0], [f32::NAN, 1.0], [1.0, 0.0]]])).is_err());
+        assert!(
+            validate(
+                0,
+                Some(&vec![vec![[0.0, 0.0], [f32::NAN, 1.0], [1.0, 0.0]]])
+            )
+            .is_err()
+        );
         assert!(validate(0, Some(&vec![square(0.0, 1.0)])).is_ok());
     }
 

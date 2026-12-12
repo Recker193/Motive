@@ -16,8 +16,8 @@ use std::io::Cursor;
 
 mod animate;
 mod batch;
-mod boolean;
 pub mod blender;
+mod boolean;
 pub mod filter;
 pub mod grade;
 mod paint;
@@ -373,7 +373,8 @@ fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(
             let bottom = to_opacity.unwrap_or(top);
             if shape == "polygon" {
                 poly::validate(index, path.as_ref())?;
-                let mut tile = poly::mask_tile(*w, *h, path.as_ref().expect("validated"), top, bottom);
+                let mut tile =
+                    poly::mask_tile(*w, *h, path.as_ref().expect("validated"), top, bottom);
                 if gradient.is_some() || texture.is_some() {
                     paint::paint_tile(&mut tile, rgb, gradient.as_ref(), texture.as_ref());
                 } else {
