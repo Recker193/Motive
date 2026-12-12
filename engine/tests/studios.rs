@@ -174,6 +174,8 @@ fn mcp_server_lists_tools_and_renders_to_a_file() {
             "animate_poster",
             "batch_render",
             "poster_variants",
+            "plugin_list",
+            "plugin_send",
             "blender_status",
             "blender_scene",
             "blender_ops",
@@ -633,4 +635,44 @@ fn blender_tools_explain_missing_token_and_missing_bridge() {
     let mut mcp = Mcp::start(&[("MOTIVE_BLENDER_TOKEN", "a\r\nX-Evil: 1".into())]);
     let r = mcp.call("blender_status", json!({}));
     assert_eq!(r["result"]["isError"], true);
+}
+
+#[test]
+fn plugin_tools_list_without_urls_and_deliver_to_the_registered_webhook() {
+    use std::io::Read;
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    let hook = std::thread::spawn(move || {
+        let (mut s, _) = l.accept().unwrap();
+        let mut buf = vec![0u8; 1 << 20];
+        let n = s.read(&mut buf).unwrap();
+        s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+            .unwrap();
+        String::from_utf8_lossy(&buf[..n]).to_string()
+    });
+    let reg = std::env::temp_dir().join(format!("motive-plugins-{}.json", std::process::id()));
+    std::fs::write(
+        &reg,
+        format!(r#"[{{"id":"n8n","name":"n8n","webhook":"http://127.0.0.1:{port}/hook"}}]"#),
+    )
+    .unwrap();
+    let mut mcp = Mcp::start(&[("MOTIVE_PLUGINS", reg.display().to_string())]);
+
+    let list = mcp.call("plugin_list", json!({}));
+    let text = list["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.contains("n8n") && !text.contains("127.0.0.1"),
+        "{text}"
+    );
+
+    let sent = mcp.call("plugin_send", json!({"plugin": "n8n", "render": fixture()}));
+    assert_eq!(sent["result"]["isError"], false, "{sent}");
+    assert!(hook.join().unwrap().starts_with("POST /hook HTTP/1.1"));
+
+    let unknown = mcp.call(
+        "plugin_send",
+        json!({"plugin": "nope", "render": fixture()}),
+    );
+    assert_eq!(unknown["result"]["isError"], true);
+    let _ = std::fs::remove_file(reg);
 }

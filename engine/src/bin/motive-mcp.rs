@@ -41,6 +41,11 @@ fn tools() -> Value {
             "image": {"type": "string", "description": "file:/path/to/photo or base64"},
             "seed": {"type": "integer", "minimum": 0}, "count": {"type": "integer", "minimum": 1, "maximum": 12},
             "width": {"type": "integer"}, "height": {"type": "integer"}}}},
+        {"name": "plugin_list", "description": "List the plugins the operator registered (id, name, description). Webhook URLs are never shown.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "plugin_send", "description": "Render a poster and deliver it to a registered plugin's webhook (JSON with the PNG in base64). Only registered plugin ids are accepted.",
+         "inputSchema": {"type": "object", "required": ["plugin", "render"], "properties": {
+            "plugin": {"type": "string"}, "render": render}}},
         {"name": "blender_status", "description": "Is the user's Blender running the Motive Bridge add-on? Returns Blender version, file and scene. Needs no token.",
          "inputSchema": {"type": "object", "properties": {}}},
         {"name": "blender_scene", "description": "List the objects in the user's live Blender scene (name, type, transform, colour, and motive=true for objects Motive created). Needs MOTIVE_BLENDER_TOKEN.",
@@ -165,6 +170,8 @@ fn call_tool(name: &str, mut args: Value) -> Result<Vec<Value>, String> {
         "batch_render" => "batch",
         "poster_variants" => "variants",
         "extract_palette" => "palette",
+        "plugin_list" => "plugins",
+        "plugin_send" => "plugin_send",
         _ => return Err(format!("unknown tool {name}")),
     };
     let out = engine::call(endpoint, args)
@@ -227,6 +234,7 @@ fn call_tool(name: &str, mut args: Value) -> Result<Vec<Value>, String> {
                 lines.join("\n")
             ))]
         }
+        "plugins" | "plugin_send" => vec![text(out.to_string())],
         _ => vec![text(out["colors"].to_string())],
     })
 }

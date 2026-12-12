@@ -185,6 +185,19 @@ Request:
 
 Shapes and limits: `docs/CONTRACT.md`. Tests: `tests/studios.rs` (includes a stdio MCP round trip).
 
+## Plugins and webhooks: `/v1/plugins`
+
+The operator registers integrations in `plugins.json` (or the file named by `MOTIVE_PLUGINS`; copy
+`plugins.example.json`; the real file is git-ignored). Entry: `{"id", "name", "description", "webhook"}`.
+
+- `GET /v1/plugins` → `{"plugins": [{id, name, description}]}`. Webhook URLs are never returned.
+- `POST /v1/plugins/{id}/send` with `{"render": {...}}` renders the poster and POSTs
+  `{plugin, event: "render", image (base64 PNG), width, height}` to that plugin's webhook.
+  Unknown id → 404 `PLUGIN_NOT_FOUND`; non-2xx, unreachable or slower than 5 s → 502 `WEBHOOK_FAILED`.
+- Requests carry a plugin id, never a URL, so callers cannot aim the engine at other hosts.
+- Webhooks are plain `http://` only (no TLS crate); use a local relay such as n8n for https services.
+- MCP: `plugin_list` and `plugin_send`.
+
 ## Validation / limits / behavior
 
 - Body limit: **20 MB** (`413 PAYLOAD_TOO_LARGE`, JSON error shape)

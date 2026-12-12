@@ -248,6 +248,11 @@ pub fn call(endpoint: &str, body: Value) -> Result<Value, (u16, Value)> {
         "palette" => parse(body).and_then(palette::run).map(to_value),
         "batch" => parse(body).and_then(|r| batch::run(&r)).map(to_value),
         "variants" => parse(body).and_then(|r| variants::run(&r)).map(to_value),
+        "plugins" => plugins::list_json(),
+        "plugin_send" => {
+            let id = body["plugin"].as_str().unwrap_or_default().to_string();
+            parse(body).and_then(|r| plugins::send_blocking(&id, r))
+        }
         _ => Err(ApiError::new(
             StatusCode::NOT_FOUND,
             "NOT_FOUND",

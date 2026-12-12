@@ -75,8 +75,21 @@ fn split_url(url: &str) -> Result<(String, String), String> {
     Ok((addr, path))
 }
 
+pub(crate) fn list_json() -> Result<serde_json::Value, ApiError> {
+    Ok(json!({ "plugins": load()? }))
+}
+
 pub(crate) async fn list() -> Result<Json<serde_json::Value>, ApiError> {
-    Ok(Json(json!({ "plugins": load()? })))
+    list_json().map(Json)
+}
+
+/// Blocking entry for the MCP server, which has no async runtime of its own.
+pub(crate) fn send_blocking(id: &str, req: SendRequest) -> Result<serde_json::Value, ApiError> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| config_error(format!("runtime failed: {e}")))?
+        .block_on(deliver(id, req))
 }
 
 #[derive(Debug, Deserialize)]
@@ -89,6 +102,10 @@ pub(crate) async fn send(
     payload: Result<Json<SendRequest>, JsonRejection>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let Json(req) = payload.map_err(map_json_rejection)?;
+    deliver(&id, req).await.map(Json)
+}
+
+async fn deliver(id: &str, req: SendRequest) -> Result<serde_json::Value, ApiError> {
     let plugin = load()?.into_iter().find(|p| p.id == id).ok_or_else(|| {
         ApiError::new(
             StatusCode::NOT_FOUND,
@@ -114,9 +131,7 @@ pub(crate) async fn send(
             ApiError::new(StatusCode::BAD_GATEWAY, "WEBHOOK_FAILED", m)
                 .with_details(json!({"plugin": plugin.id}))
         })?;
-    Ok(Json(
-        json!({"plugin": plugin.id, "delivered": true, "status": status}),
-    ))
+    Ok(json!({"plugin": plugin.id, "delivered": true, "status": status}))
 }
 
 /// POST `body` as JSON; Ok(status) for any 2xx, Err for connect/timeout/non-2xx.
