@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ApiError,
   ENGINE_BASE_URL,
@@ -194,6 +194,22 @@ export default function App() {
   const [conceptBusy, setConceptBusy] = useState(false);
   const [conceptBy, setConceptBy] = useState<string | null>(null);
   const [mode, setMode] = useState<AppId>("vector");
+
+  useEffect(() => {
+    if (!signedIn) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const idx = Number(e.key) - 1;
+      if (idx >= 0 && idx < APPS.length) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+        e.preventDefault();
+        setMode(APPS[idx].id);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [signedIn]);
   const [shelf, setShelf] = useState<SuiteAsset[]>([]);
   const publish = (asset: NewAsset): SuiteAsset => {
     const stored = { ...asset, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
@@ -656,36 +672,58 @@ export default function App() {
           </div>
         </header>
 
-        <div className="mt-6 flex gap-6">
         <nav
-          aria-label="Apps"
-          className="sticky top-6 flex h-fit w-32 shrink-0 flex-col gap-1 rounded-xl border border-motive-wood bg-motive-wood/20 p-1.5"
+          aria-label="Instant suite switcher"
+          className="sticky top-3 z-20 mt-5 flex flex-wrap items-center gap-2 rounded-2xl border border-motive-velvet bg-gradient-to-r from-motive-maroon via-motive-bg to-motive-maroon p-2 shadow-xl backdrop-blur"
         >
-          {APPS.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              aria-pressed={mode === a.id}
-              aria-label={a.label}
-              title={`${a.label}: ${a.hint}`}
-              onClick={() => setMode(a.id)}
-              className={`flex flex-col items-start rounded-lg px-3 py-2 text-left ${CHROME.focus} ${
-                mode === a.id
-                  ? "bg-motive-velvet text-motive-cream shadow"
-                  : "text-motive-cream/80 hover:bg-motive-wood/50"
-              }`}
-            >
-              <span className="flex items-center gap-2 text-sm font-bold">
-                <span aria-hidden="true" className="text-motive-tangerine">
-                  {a.glyph}
+          {APPS.map((a, idx) => {
+            const active = mode === a.id;
+            return (
+              <button
+                key={a.id}
+                type="button"
+                aria-pressed={active}
+                aria-label={`${a.label} (Alt+${idx + 1})`}
+                title={`${a.label}: ${a.hint} (Alt+${idx + 1})`}
+                onClick={() => setMode(a.id)}
+                className={`group flex min-w-[130px] flex-1 items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition ${CHROME.focus} ${
+                  active
+                    ? "border-motive-tangerine bg-motive-velvet text-motive-cream shadow-md ring-1 ring-motive-tangerine/40"
+                    : "border-motive-wood/60 bg-motive-bg/70 text-motive-cream/85 hover:border-motive-tangerine/70 hover:bg-motive-velvet-deep/60"
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className={`grid size-7 place-items-center rounded-lg text-sm font-bold ${
+                      active
+                        ? "bg-motive-tangerine text-motive-bg"
+                        : "bg-motive-maroon text-motive-tangerine"
+                    }`}
+                  >
+                    {a.glyph}
+                  </span>
+                  <span>
+                    <span className="block text-sm font-bold leading-tight">{a.label}</span>
+                    <span className="block text-[11px] leading-tight text-motive-cream/75">{a.hint}</span>
+                  </span>
                 </span>
-                {a.label}
-              </span>
-              <span className="text-[11px] leading-tight opacity-75">{a.hint}</span>
-            </button>
-          ))}
+                <kbd
+                  className={`hidden rounded border px-1.5 py-0.5 text-[10px] font-semibold sm:inline-block ${
+                    active
+                      ? "border-motive-tangerine/60 bg-motive-velvet-deep text-motive-cream"
+                      : "border-motive-wood bg-motive-maroon/60 text-motive-cream/70"
+                  }`}
+                >
+                  Alt+{idx + 1}
+                </kbd>
+              </button>
+            );
+          })}
         </nav>
-        <main className="min-w-0 flex-1">
+
+        <div className="mt-6">
+        <main className="min-w-0">
         {mode !== "promo" ? (
           <div className="space-y-6">
             {mode === "vector" ? (

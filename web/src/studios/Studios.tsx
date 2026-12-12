@@ -631,6 +631,24 @@ export default function Studios({
       setGroup([]);
       return;
     }
+    if (!mod && tab === "design") {
+      const k = event.key.toLowerCase();
+      if (k === "r") {
+        event.preventDefault();
+        addLayer({ type: "shape", shape: "rect", x: 80, y: 80, w: 300, h: 120, color: "#E07A1F" });
+        return;
+      }
+      if (k === "e") {
+        event.preventDefault();
+        addLayer({ type: "shape", shape: "ellipse", x: 120, y: 120, w: 240, h: 240, color: "#7A1F2B" });
+        return;
+      }
+      if (k === "t") {
+        event.preventDefault();
+        addLayer({ type: "text", text: "NEW TITLE", x: 80, y: 120, size: 96, color: "#F3E6D3" });
+        return;
+      }
+    }
     const layer = doc.layers[selected];
     if (!layer) return;
     const step = event.shiftKey ? 10 : 1;
@@ -659,13 +677,151 @@ export default function Studios({
   const current = doc.layers[selected];
   const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 
+  async function importToolboxImage(file: File | undefined) {
+    if (!file) return;
+    try {
+      const data = dataUrlToBase64(await fileToPngDataUrl(file));
+      addLayer({
+        type: "image",
+        image: data,
+        x: 0,
+        y: 0,
+        w: doc.width,
+        h: Math.round(doc.height / 2),
+        fit: "cover",
+      });
+    } catch (cause) {
+      setError(errorText(cause));
+    }
+  }
+
   const canvas = (
     <div className="space-y-2">
-      <div
-        ref={surface}
-        tabIndex={0}
-        className={`relative w-full touch-none overflow-hidden rounded-lg border border-motive-wood bg-motive-bg select-none [container-type:inline-size] ${CHROME.focus}`}
-        style={{ aspectRatio: `${doc.width} / ${doc.height}` }}
+      {tab === "design" ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-motive-wood bg-motive-maroon/65 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="rounded bg-motive-velvet px-2 py-0.5 font-bold text-motive-cream">
+              Inkscape-style 2D
+            </span>
+            <button
+              type="button"
+              onClick={undo}
+              title="Undo (Ctrl+Z)"
+              className={`rounded border border-motive-wood bg-motive-bg/80 px-2 py-1 font-semibold text-motive-cream hover:border-motive-tangerine ${CHROME.focus}`}
+            >
+              ↶ Undo
+            </button>
+            <button
+              type="button"
+              onClick={redo}
+              title="Redo (Ctrl+Shift+Z)"
+              className={`rounded border border-motive-wood bg-motive-bg/80 px-2 py-1 font-semibold text-motive-cream hover:border-motive-tangerine ${CHROME.focus}`}
+            >
+              ↷ Redo
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const all = doc.layers.map((_, i) => i);
+                setSelected(all.length - 1);
+                setGroup(all.slice(0, -1));
+              }}
+              title="Select all layers (Ctrl+A)"
+              className={`rounded border border-motive-wood bg-motive-bg/80 px-2 py-1 font-semibold text-motive-cream hover:border-motive-tangerine ${CHROME.focus}`}
+            >
+              Select all
+            </button>
+            {selection.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => removeMany(selection)}
+                title="Delete selected (Del)"
+                className={`rounded border border-motive-velvet bg-motive-velvet/70 px-2 py-1 font-semibold text-motive-cream hover:bg-motive-velvet ${CHROME.focus}`}
+              >
+                Delete ({selection.length})
+              </button>
+            ) : null}
+          </div>
+          <span className="text-motive-cream/80">
+            {previewBusy ? "Rendering…" : "Live Rust engine"} · {doc.width}×{doc.height} · {doc.layers.length} layers
+          </span>
+        </div>
+      ) : null}
+
+      <div className="flex gap-2">
+        {tab === "design" ? (
+          <aside
+            aria-label="2D drawing toolbox"
+            className="flex w-11 shrink-0 flex-col items-center gap-1.5 rounded-xl border border-motive-wood bg-motive-maroon/70 p-1.5"
+          >
+            <button
+              type="button"
+              title="Select & transform (click, drag, handles, top rotation knob)"
+              aria-label="Select tool"
+              aria-pressed={true}
+              onClick={() => surface.current?.focus()}
+              className={`grid size-8 place-items-center rounded-lg border border-motive-tangerine bg-motive-velvet text-sm font-bold text-motive-cream ${CHROME.focus}`}
+            >
+              ↖
+            </button>
+            <button
+              type="button"
+              title="Rectangle tool (R)"
+              aria-label="Add rectangle (R)"
+              onClick={() =>
+                addLayer({ type: "shape", shape: "rect", x: 80, y: 80, w: 300, h: 120, color: "#E07A1F" })
+              }
+              className={`grid size-8 place-items-center rounded-lg border border-motive-wood bg-motive-bg/80 text-sm font-bold text-motive-tangerine hover:border-motive-tangerine ${CHROME.focus}`}
+            >
+              ▭
+            </button>
+            <button
+              type="button"
+              title="Ellipse tool (E)"
+              aria-label="Add ellipse (E)"
+              onClick={() =>
+                addLayer({ type: "shape", shape: "ellipse", x: 120, y: 120, w: 240, h: 240, color: "#7A1F2B" })
+              }
+              className={`grid size-8 place-items-center rounded-lg border border-motive-wood bg-motive-bg/80 text-sm font-bold text-motive-tangerine hover:border-motive-tangerine ${CHROME.focus}`}
+            >
+              ◯
+            </button>
+            <button
+              type="button"
+              title="Text tool (T)"
+              aria-label="Add text (T)"
+              onClick={() =>
+                addLayer({ type: "text", text: "NEW TITLE", x: 80, y: 120, size: 96, color: "#F3E6D3" })
+              }
+              className={`grid size-8 place-items-center rounded-lg border border-motive-wood bg-motive-bg/80 text-sm font-bold text-motive-tangerine hover:border-motive-tangerine ${CHROME.focus}`}
+            >
+              T
+            </button>
+            <label
+              title="Import image layer (I)"
+              aria-label="Import image layer"
+              className={`grid size-8 cursor-pointer place-items-center rounded-lg border border-motive-wood bg-motive-bg/80 text-sm font-bold text-motive-tangerine hover:border-motive-tangerine ${CHROME.focus}`}
+            >
+              🖼
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="sr-only"
+                onChange={(e) => {
+                  void importToolboxImage(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </aside>
+        ) : null}
+
+        <div className="min-w-0 flex-1 rounded-xl border border-motive-wood bg-motive-maroon/30 p-3">
+          <div
+            ref={surface}
+            tabIndex={0}
+            className={`relative w-full touch-none overflow-hidden rounded-lg border border-motive-wood bg-motive-bg select-none [container-type:inline-size] ${CHROME.focus}`}
+            style={{ aspectRatio: `${doc.width} / ${doc.height}` }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -768,22 +924,22 @@ export default function Studios({
             }}
           />
         ) : null}
+          </div>
+        </div>
       </div>
-      <div className={`flex flex-wrap items-center gap-3 text-xs ${CHROME.muted}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-motive-wood/80 bg-motive-maroon/55 px-3 py-1.5 text-xs text-motive-cream/85">
         <span>
-          {previewBusy ? "Rendering…" : "Live render from the Rust engine."} {doc.width}×{doc.height}
+          {current ? `Selected: ${describe(current)}` : `${doc.layers.length} layers · Click canvas to select`}
         </span>
         {tab === "design" ? (
-          <>
-            <button type="button" className={`underline ${CHROME.focus}`} onClick={undo}>
-              Undo
-            </button>
-            <button type="button" className={`underline ${CHROME.focus}`} onClick={redo}>
-              Redo
-            </button>
-            <span>Click select · Shift-click or drag a box (Alt over layers) to multi-select · handles resize (Shift keeps ratio) · top knob rotates (Shift snaps) · double-click text to edit · arrows nudge · Ctrl+A</span>
-          </>
-        ) : null}
+          <span>
+            R rect · E ellipse · T text · Drag move · Shift+resize lock · Knob rotate · Double-click text · Arrows nudge
+          </span>
+        ) : (
+          <span>
+            {previewBusy ? "Rendering…" : "Live render from the Rust engine."} {doc.width}×{doc.height}
+          </span>
+        )}
       </div>
     </div>
   );
