@@ -10,8 +10,10 @@ import {
   TIMELINE_SCHEMA,
   TITLE_ALIGNS,
   TITLE_ANIMATIONS,
+  TRANSITIONS,
   clamp,
   isClipMotion,
+  isTransition,
   isTitleAlign,
   isTitleAnimation,
   emptyTimeline,
@@ -38,6 +40,13 @@ const MOTION_LABELS = {
 
 const ALIGN_LABELS = { left: "Left", center: "Centre", right: "Right" } as const;
 const ANIMATION_LABELS = { fade: "Fade", slide: "Slide up", none: "Hard cut" } as const;
+const TRANSITION_LABELS = {
+  cut: "Cut",
+  crossfade: "Crossfade (0.6s)",
+  dip: "Dip to black (0.6s)",
+  "wipe-left": "Wipe left (0.6s)",
+  "wipe-right": "Wipe right (0.6s)",
+} as const;
 
 interface ExportedVideo {
   url: string;
@@ -106,6 +115,11 @@ export default function VideoStudio({ assets, publish }: AppProps) {
   const total = totalDuration(timeline);
   const selectedClip =
     timeline.clips.find((clip) => clip.id === selectedClipId) ?? null;
+  const selectedClipIndex = selectedClip
+    ? timeline.clips.findIndex((clip) => clip.id === selectedClip.id)
+    : -1;
+  const hasNextClip =
+    selectedClipIndex >= 0 && selectedClipIndex < timeline.clips.length - 1;
   const assetById = new Map(assets.map((asset) => [asset.id, asset]));
   const addable = assets.filter(isDrawable);
 
@@ -192,7 +206,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
         name: known.get(clip.assetId)?.name ?? clip.name,
         trim: clamp(clip.trim, 0, 600),
         duration: clamp(clip.duration, 0.2, 60),
-        transition: clip.transition === "crossfade" ? "crossfade" : "cut",
+        transition: isTransition(clip.transition) ? clip.transition : "cut",
         motion: isClipMotion(clip.motion) ? clip.motion : "none",
         grade: {
           exposure: clamp(clip.grade.exposure, -1, 1),
@@ -816,15 +830,21 @@ export default function VideoStudio({ assets, publish }: AppProps) {
                 Transition to next
                 <select
                   value={selectedClip.transition}
+                  disabled={!hasNextClip}
                   onChange={(event) =>
                     updateClip(selectedClip.id, {
-                      transition: event.target.value === "crossfade" ? "crossfade" : "cut",
+                      transition: isTransition(event.target.value)
+                        ? event.target.value
+                        : "cut",
                     })
                   }
                   className={`mt-1 block rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
                 >
-                  <option value="cut">Cut</option>
-                  <option value="crossfade">Crossfade (0.6s)</option>
+                  {TRANSITIONS.map((transition) => (
+                    <option key={transition} value={transition}>
+                      {TRANSITION_LABELS[transition]}
+                    </option>
+                  ))}
                 </select>
               </label>
               <label className="text-xs font-semibold text-motive-tangerine">
@@ -867,6 +887,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
             </div>
             <p className={`text-xs ${CHROME.muted}`}>
               {selectedClip.name} · trim starts at {selectedClip.trim.toFixed(1)}s · {selectedClip.transition}
+              {hasNextClip ? "" : " · this is the last clip, so its transition is unused"}
             </p>
           </div>
         ) : (

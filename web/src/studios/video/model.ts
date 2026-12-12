@@ -18,7 +18,18 @@ export const NEUTRAL_GRADE: ClipGrade = {
   temperature: 0,
 };
 
-export type Transition = "cut" | "crossfade";
+export const TRANSITIONS = [
+  "cut",
+  "crossfade",
+  "dip",
+  "wipe-left",
+  "wipe-right",
+] as const;
+export type Transition = (typeof TRANSITIONS)[number];
+
+export function isTransition(value: unknown): value is Transition {
+  return TRANSITIONS.includes(value as Transition);
+}
 
 export const CLIP_MOTIONS = ["none", "zoom-in", "zoom-out", "pan-left", "pan-right"] as const;
 export type ClipMotion = (typeof CLIP_MOTIONS)[number];
@@ -83,7 +94,7 @@ export interface VideoTimeline {
 
 export const TIMELINE_SCHEMA = [
   "Motive video timeline: {schema, width, height, fps, clips:[{id, assetId, name, trim, duration, transition, grade}], titles:[{id, text, start, duration, size, color, x, y}]}.",
-  "clips play in array order; trim is seconds into the source; duration is seconds; transition is 'cut' or 'crossfade' and joins this clip to the next.",
+  "clips play in array order; trim is seconds into the source; duration is seconds; transition is 'cut', 'crossfade', 'dip', 'wipe-left' or 'wipe-right' and joins this clip to the next.",
   "motion is 'none', 'zoom-in', 'zoom-out', 'pan-left' or 'pan-right'; grade is {exposure, contrast, saturation, temperature} in -1..1.",
   "title x/y are 0..1 canvas fractions, align is 'left', 'center' or 'right', animation is 'fade', 'slide' or 'none'; all times are seconds.",
 ].join("\n");
@@ -207,7 +218,7 @@ export function isTimeline(value: unknown): value is VideoTimeline {
       typeof clip.name === "string" &&
       typeof clip.trim === "number" &&
       typeof clip.duration === "number" &&
-      (clip.transition === "cut" || clip.transition === "crossfade") &&
+      isTransition(clip.transition) &&
       (clip.motion === undefined || isClipMotion(clip.motion)) &&
       !!grade &&
       typeof grade.exposure === "number" &&

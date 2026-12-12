@@ -150,11 +150,50 @@ export function drawTimeline(
       drawn = true;
 
       const next = timeline.clips[index + 1];
-      if (clip.transition === "crossfade" && next) {
-        const fade = Math.min(0.6, clip.duration / 2, next.duration / 2);
-        if (fade > 0 && time > end - fade) {
-          const alpha = Math.min(1, (time - (end - fade)) / fade);
-          drawClip(ctx, next, images, width, height, alpha, 0);
+      const fade = next
+        ? Math.min(0.6, clip.duration / 2, Math.max(0, next.duration) / 2)
+        : 0;
+      if (next && fade > 0 && time > end - fade) {
+        const p = Math.min(1, (time - (end - fade)) / fade);
+        if (clip.transition === "crossfade") {
+          drawClip(ctx, next, images, width, height, p, 0);
+        } else if (clip.transition === "wipe-left") {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(width * (1 - p), 0, width * p, height);
+          ctx.clip();
+          drawClip(ctx, next, images, width, height, 1, 0);
+          ctx.restore();
+        } else if (clip.transition === "wipe-right") {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, 0, width * p, height);
+          ctx.clip();
+          drawClip(ctx, next, images, width, height, 1, 0);
+          ctx.restore();
+        } else if (clip.transition === "dip") {
+          ctx.save();
+          ctx.globalAlpha = p;
+          ctx.fillStyle = "#000000";
+          ctx.fillRect(0, 0, width, height);
+          ctx.restore();
+        }
+      }
+
+      // A dip arrives from black on the first half of the incoming clip.
+      const previous = timeline.clips[index - 1];
+      if (previous?.transition === "dip") {
+        const fadeIn = Math.min(
+          0.6,
+          previous.duration / 2,
+          clip.duration / 2,
+        );
+        if (fadeIn > 0 && time - start < fadeIn) {
+          ctx.save();
+          ctx.globalAlpha = 1 - (time - start) / fadeIn;
+          ctx.fillStyle = "#000000";
+          ctx.fillRect(0, 0, width, height);
+          ctx.restore();
         }
       }
       break;
