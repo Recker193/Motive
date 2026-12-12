@@ -318,7 +318,7 @@ The Rust engine is Motive's local image-processing core. It is **stateless**: it
 | `GET` | `/health` | Liveness | `{"status":"ok","version":"0.1.0"}` |
 | `POST` | `/v1/palette` | Dominant colour palette (`count` 1–8, default 5) | `{"colors":["#1b1f3a", ...]}` |
 | `POST` | `/v1/filter` | Style filter: `neon`, `noir`, `warm`, `posterize` | `{"image":"<base64 png>"}` |
-| `POST` | `/v1/render` | Composite `image` / `shape` (rect) / `text` layers into a PNG | `{"image":"<base64 png>","width":…,"height":…}` |
+| `POST` | `/v1/render` | Composite `image` / `shape` (rect, optional `opacity` / vertical fade `to_opacity`) / `text` layers into a PNG | `{"image":"<base64 png>","width":…,"height":…}` |
 
 Text uses the embedded Bebas Neue font (SIL OFL 1.1). `y` is the top of the text box and `size` is the line height in px.
 

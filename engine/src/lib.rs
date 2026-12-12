@@ -71,6 +71,12 @@ pub enum Layer {
         w: u32,
         h: u32,
         color: String,
+        /// 0.0..=1.0, default 1.0. With `to_opacity`, the rect fades vertically from
+        /// `opacity` (top) to `to_opacity` (bottom): a scrim behind poster titles.
+        #[serde(default)]
+        opacity: Option<f32>,
+        #[serde(default)]
+        to_opacity: Option<f32>,
     },
     Text {
         text: String,
@@ -239,7 +245,8 @@ fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(
             w,
             h,
             color,
-            ..
+            opacity,
+            to_opacity,
         } => {
             if shape != "rect" {
                 return Err(ApiError::new(
@@ -257,7 +264,9 @@ fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(
                 )
                 .with_details(json!({"field": format!("layers[{index}].color"), "value": color}))
             })?;
-            draw_rect(canvas, *x, *y, *w, *h, Rgba([rgb[0], rgb[1], rgb[2], 255]));
+            let top = opacity.unwrap_or(1.0);
+            let bottom = to_opacity.unwrap_or(top);
+            draw_rect(canvas, *x, *y, *w, *h, rgb, top, bottom);
             Ok(())
         }
         Layer::Text {
@@ -471,7 +480,17 @@ pub(crate) fn blend_pixel(dst: Rgba<u8>, src: Rgba<u8>) -> Rgba<u8> {
     ])
 }
 
-fn draw_rect(canvas: &mut RgbaImage, x: i64, y: i64, w: u32, h: u32, color: Rgba<u8>) {
+#[allow(clippy::too_many_arguments)]
+fn draw_rect(
+    canvas: &mut RgbaImage,
+    x: i64,
+    y: i64,
+    w: u32,
+    h: u32,
+    rgb: [u8; 3],
+    top_opacity: f32,
+    bottom_opacity: f32,
+) {
     let canvas_w = canvas.width() as i64;
     let canvas_h = canvas.height() as i64;
     let x0 = x.max(0);
@@ -482,8 +501,26 @@ fn draw_rect(canvas: &mut RgbaImage, x: i64, y: i64, w: u32, h: u32, color: Rgba
         return; // fully off-canvas
     }
     for py in y0..y1 {
+        // Row position within the whole rect (not the clipped part), so clipping never shifts the fade.
+        let t = if h > 1 {
+            (py - y) as f32 / (h - 1) as f32
+        } else {
+            0.0
+        };
+        let alpha = (top_opacity + (bottom_opacity - top_opacity) * t) * 255.0;
+        let color = Rgba([
+            rgb[0],
+            rgb[1],
+            rgb[2],
+            alpha.round().clamp(0.0, 255.0) as u8,
+        ]);
         for px in x0..x1 {
-            canvas.put_pixel(px as u32, py as u32, color);
+            if color[3] == 255 {
+                canvas.put_pixel(px as u32, py as u32, color);
+            } else if color[3] > 0 {
+                let dst = *canvas.get_pixel(px as u32, py as u32);
+                canvas.put_pixel(px as u32, py as u32, blend_pixel(dst, color));
+            }
         }
     }
 }
@@ -541,8 +578,27 @@ fn validate_layer(layer: &Layer, index: usize) -> Result<(), ApiError> {
             Ok(())
         }
         Layer::Shape {
-            shape, w, h, color, ..
+            shape,
+            w,
+            h,
+            color,
+            opacity,
+            to_opacity,
+            ..
         } => {
+            for (name, value) in [("opacity", opacity), ("to_opacity", to_opacity)] {
+                // NaN also fails `contains`, so it is rejected too.
+                if let Some(v) = value.filter(|v| !(0.0..=1.0).contains(v)) {
+                    return Err(ApiError::new(
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        "INVALID_INPUT",
+                        format!("{name} must be between 0 and 1"),
+                    )
+                    .with_details(
+                        json!({"field": format!("layers[{index}].{name}"), "value": v}),
+                    ));
+                }
+            }
             if shape != "rect" {
                 return Err(ApiError::new(
                     StatusCode::UNPROCESSABLE_ENTITY,

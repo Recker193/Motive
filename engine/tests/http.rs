@@ -601,3 +601,62 @@ async fn render_oversize_body_returns_413_json_error() {
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(body["error"]["code"], "PAYLOAD_TOO_LARGE");
 }
+
+#[tokio::test]
+async fn render_rect_opacity_blends_over_background() {
+    // 50% black over white gives mid grey; opaque pixels stay untouched elsewhere.
+    let (status, body) = post_render(json!({
+        "width": 4, "height": 4, "background": "#ffffff",
+        "layers": [{"type":"shape","shape":"rect","x":0,"y":0,"w":2,"h":4,"color":"#000000","opacity":0.5}]
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let img = decode_png_from_body(&body);
+    let px = img.get_pixel(0, 0).0;
+    assert!(
+        (126..=129).contains(&px[0]),
+        "expected ~50% grey, got {px:?}"
+    );
+    assert_eq!(px[3], 255, "canvas stays opaque");
+    assert_eq!(img.get_pixel(3, 0).0, [255, 255, 255, 255]);
+}
+
+#[tokio::test]
+async fn render_rect_fades_vertically_with_to_opacity() {
+    // Scrim: transparent at the top, opaque black at the bottom.
+    let (status, body) = post_render(json!({
+        "width": 2, "height": 11, "background": "#ffffff",
+        "layers": [{"type":"shape","shape":"rect","x":0,"y":0,"w":2,"h":11,
+                    "color":"#000000","opacity":0.0,"to_opacity":1.0}]
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let img = decode_png_from_body(&body);
+    assert_eq!(img.get_pixel(0, 0).0, [255, 255, 255, 255], "top untouched");
+    assert_eq!(img.get_pixel(0, 10).0, [0, 0, 0, 255], "bottom fully dark");
+    let mid = img.get_pixel(0, 5).0[0];
+    assert!((120..=135).contains(&mid), "middle about half, got {mid}");
+    let rows: Vec<u8> = (0..11).map(|y| img.get_pixel(0, y).0[0]).collect();
+    assert!(
+        rows.windows(2).all(|w| w[0] >= w[1]),
+        "fade is monotonic: {rows:?}"
+    );
+}
+
+#[tokio::test]
+async fn render_rejects_out_of_range_opacity() {
+    for (field, value) in [("opacity", 1.5), ("to_opacity", -0.1)] {
+        let mut layer =
+            json!({"type":"shape","shape":"rect","x":0,"y":0,"w":1,"h":1,"color":"#000000"});
+        layer[field] = json!(value);
+        let (status, body) = post_render(json!({
+            "width": 2, "height": 2, "background": "#ffffff", "layers": [layer]
+        }))
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{field}");
+        assert_eq!(
+            body["error"]["details"]["field"],
+            format!("layers[0].{field}")
+        );
+    }
+}

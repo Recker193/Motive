@@ -74,6 +74,10 @@ Notes:
   - Off-canvas placement is clipped (no error).
   - `filter` is optional and applied to the decoded layer **before** it is scaled and composited: `neon`, `noir`, `warm` or `posterize`. Unknown name => `422 INVALID_INPUT` with `details.valid` listing the names.
 - `shape` layer: `shape` must be `rect`; `color` must be `#rrggbb`; off-canvas is clipped.
+  Optional `opacity` (0–1, default 1) blends the rect over what is below. Optional `to_opacity` (0–1)
+  fades it vertically from `opacity` at the top edge to `to_opacity` at the bottom edge, e.g. a title
+  scrim: `{"type":"shape","shape":"rect","x":0,"y":700,"w":1080,"h":650,"color":"#0b0d1a","opacity":0,"to_opacity":0.92}`.
+  Out-of-range values return `422 INVALID_INPUT`.
 - `text` layer: single-line, left-aligned, kerned, alpha-blended, clipped off-canvas (no error).
   - `text`: 1..=200 characters (Unicode scalar values), **no wrapping** — newlines are not special.
   - `x`, `y`: integers; `y` is the **top** of the text box, not the baseline (the baseline sits at `y + ascent`).

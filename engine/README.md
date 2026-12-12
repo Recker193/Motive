@@ -157,7 +157,7 @@ Bad base64 on either route returns `400 INVALID_INPUT`.
 - JSON syntax errors: `400 BAD_JSON`; wrong content type: `415 UNSUPPORTED_MEDIA_TYPE`
 - Image layers: format detected from bytes (PNG/JPEG/WebP only; others `415`), decode limits enforced (max 4096x4096 + alloc guard), resized to `w x h` with fixed Triangle filter, alpha-blended, clipped off-canvas (no error)
 - `image.filter`: optional `neon`/`noir`/`warm`/`posterize`, applied to the layer before scaling; unknown names `422 INVALID_INPUT`
-- `shape` supports `rect` only; off-canvas clipped
+- `shape` supports `rect` only; off-canvas clipped. Optional `opacity` (0–1) and `to_opacity` (0–1, vertical fade from top to bottom) for translucent overlays and title scrims; outside 0–1 → `422`
 - `text`: 1..=200 chars, `size` 8..=512, `#rrggbb`; `y` is the box top; clipped off-canvas; out-of-range values `422 INVALID_INPUT`
 - Deterministic: same request => byte-identical PNG
 
