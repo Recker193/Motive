@@ -1,7 +1,7 @@
 # Motive Engine (Rust local service)
 
 Local, stateless HTTP service used by Motive for image-processing work.  
-**Status:** `POST /v1/render` supports solid background + image/shape compositing (deterministic); text layers and layer `filter` are not wired yet. `POST /v1/palette` and `POST /v1/filter` are implemented.
+**Status:** `POST /v1/render` supports solid background + image/shape/text compositing with per-layer filters (deterministic). `POST /v1/palette` and `POST /v1/filter` are implemented. No stub paths remain.
 
 ## Run
 
@@ -65,6 +65,38 @@ Response:
 {"image":"<base64-png>","width":512,"height":512}
 ```
 
+`image` layers may carry `"filter":"neon"|"noir"|"warm"|"posterize"`, applied to the decoded layer
+before it is scaled and composited.
+
+### Text layers
+
+The renderer draws single-line text with an embedded **Bebas Neue Regular** (SIL OFL 1.1, `assets/fonts/`):
+
+```bash
+curl -s -X POST http://127.0.0.1:8787/v1/render \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "width": 1080,
+    "height": 1350,
+    "background": "#0b0d1a",
+    "layers": [
+      {"type":"shape","shape":"rect","x":80,"y":920,"w":320,"h":14,"color":"#ff3cac"},
+      {"type":"text","text":"MIDNIGHT JAZZ","x":80,"y":760,"size":120,"color":"#f5f5f5"}
+    ]
+  }'
+```
+
+| Field | Rule |
+|---|---|
+| `text` | 1..=200 characters, one line, **no wrapping** |
+| `x`, `y` | integers; `y` is the **top** of the text box (baseline at `y + ascent`) |
+| `size` | 8..=512, the font's **line height in px**; the box is exactly `x..x+width` by `y..y+size` |
+| `color` | `#rrggbb` |
+
+Left-aligned, kerned (Bebas Neue ships no `kern`/GPOS pairs, so advances end up uniform),
+alpha-blended with antialiasing, and clipped off-canvas without an error. Out-of-range values return
+`422 INVALID_INPUT` with `details.field` pointing at the offending layer field.
+
 ## Palette & filter
 
 Both routes take a base64 image. The format is detected from the bytes; only **PNG, JPEG or WebP** are
@@ -124,9 +156,9 @@ Bad base64 on either route returns `400 INVALID_INPUT`.
 - `background` / colors: `#rrggbb` hex (`422 INVALID_INPUT`)
 - JSON syntax errors: `400 BAD_JSON`; wrong content type: `415 UNSUPPORTED_MEDIA_TYPE`
 - Image layers: format detected from bytes (PNG/JPEG/WebP only; others `415`), decode limits enforced (max 4096x4096 + alloc guard), resized to `w x h` with fixed Triangle filter, alpha-blended, clipped off-canvas (no error)
-- `image.filter` is accepted but ignored for now (filter module to be integrated later; do not add `filter.rs` here)
+- `image.filter`: optional `neon`/`noir`/`warm`/`posterize`, applied to the layer before scaling; unknown names `422 INVALID_INPUT`
 - `shape` supports `rect` only; off-canvas clipped
-- `text` layers return `422 NOT_IMPLEMENTED` (planned)
+- `text`: 1..=200 chars, `size` 8..=512, `#rrggbb`; `y` is the box top; clipped off-canvas; out-of-range values `422 INVALID_INPUT`
 - Deterministic: same request => byte-identical PNG
 
 Error shape:
@@ -147,6 +179,8 @@ cargo test
 
 - Stateless: no disk writes, no outbound network.
 - Binds localhost only.
+- Fonts: `assets/fonts/BebasNeue-Regular.ttf` with its `OFL.txt` (SIL OFL 1.1), embedded at compile
+  time via `include_bytes!`; sha256 and source are recorded in `../delivery/DISCLOSURE_LOG.md`.
 - AI-assisted implementation (see `../delivery/DISCLOSURE_LOG.md`).
 
 ## Smoke & bench
@@ -157,8 +191,8 @@ Two scripts and one example verify the engine without touching any source:
   same behaviour: `cargo build --release`, start the binary in the background on
   `MOTIVE_PORT` (default 8787), wait until `/health` answers (max 10 s), call
   `/health`, `/v1/palette`, `/v1/filter` (neon, noir, warm, posterize) and
-  `/v1/render` with a generated 1080x1350 request (one image layer, one rect, and a
-  text layer that is skipped when the endpoint answers `422 NOT_IMPLEMENTED`),
+  `/v1/render` with `fixtures/demo_render.json` (1080x1350: neon-filtered image layer,
+  accent rect, text title — no fallback, so a text regression fails the smoke),
   write `engine/target/smoke/poster.png`, print PASS/FAIL per call, exit non-zero on
   any failure, and always kill the server it started. They use only curl (plus
   base64 on Linux / certutil on Windows); no jq or python.
@@ -171,8 +205,10 @@ Two scripts and one example verify the engine without touching any source:
 
 - `engine/examples/bench.rs` (`cargo run --release --example bench`) calls the library
   router in-process (no HTTP) and prints the median of 20 runs for `/v1/palette` and
-  each `/v1/filter` (neon, noir, warm, posterize) on a 1080x1350 image, and for a
-  full demo `/v1/render` (1080x1350, one image layer + one rect).
+  each `/v1/filter` (neon, noir, warm, posterize) on a 1080x1350 image, for a
+  full demo `/v1/render` (1080x1350, one image layer + one rect), and for the demo
+  fixture itself (image + rect + 120 px title). Measured numbers and the exact machine
+  and power state are recorded in `engine/BENCHMARKS.md`.
 
 ```bash
 cd engine
