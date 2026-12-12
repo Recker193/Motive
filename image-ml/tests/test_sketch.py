@@ -193,3 +193,20 @@ def test_other_shapes_are_not_turned_into_hands():
     ink = np.zeros((200, 200), np.float32)
     cv2.circle(ink, (100, 100), 70, 1.0, 4)
     assert sketch_fix._hand_outline(ink) is None
+
+
+def test_on_a_standing_figure_a_hand_at_the_ground_is_an_unsure_foot():
+    ink = np.zeros((600, 300), np.float32)
+    ink[10:590, 150] = 1
+    chance = np.zeros(len(LABELS))
+    chance[[LABELS.index("hand"), LABELS.index("foot")]] = 0.8, 0.1
+    face = {"part": "face", "box": [100, 10, 80, 100], "confidence": 0.9}
+
+    def names(*others):
+        hands = [{"part": "hand", "box": box, "confidence": 0.8} for box in ([100, 530, 80, 60], [10, 280, 60, 60])]
+        found = [*others, *hands]
+        sketch_fix._feet_on_the_ground(ink, found, [chance] * len(found))
+        return [(item["part"], item["confidence"]) for item in hands]
+
+    assert names(face) == [("foot", 0.1), ("hand", 0.8)]
+    assert names() == [("hand", 0.8), ("hand", 0.8)]  # a lone hand stays a hand

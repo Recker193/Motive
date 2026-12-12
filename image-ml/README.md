@@ -15,12 +15,18 @@ matched finger by finger (Coherent Point Drift) with the closest of 2000
 generated, well-proportioned hands and redrawn a little closer to it, in the
 artist's own line colour and width. The network only reads; it does not draw.
 
-**Measured on 12 December:** the reader is right for 94% of 1,280 drawings it
-never trained on (97% for hands). The correction works on an open hand with five
-fingers and wobbly lines, like the one in `examples/character.png`: 38 of 40
-such test hands were corrected, and the visibly shaky ones ended about a quarter
-closer to the true shape. Very simple doodles are usually left as they were: of
-48 quick hands drawn by real people it changed one.
+**Measured on 12 December:** the reader is right for 95% of 1,920 drawings it
+never trained on (97% for hands, 90% for feet). On 48 whole characters put
+together by a script, with 96 hands and 96 feet, it named 85 hands and 68 feet
+correctly, called one foot a hand and one hand a foot, and missed most of the
+rest. On a standing figure a "hand" at the ground is shown as a foot. Names under
+75% confidence are shown as a question ("foot? not sure").
+
+The correction works on an open hand with five fingers and wobbly lines, like the
+one in `examples/character.png`: 37 of 40 such test hands were corrected, and the
+visibly shaky ones ended about a quarter closer to the true shape. Very simple
+doodles are usually left as they were: of 42 quick hands drawn by real people it
+changed none.
 
 ## Requirements
 
