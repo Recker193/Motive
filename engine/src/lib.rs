@@ -16,8 +16,12 @@ use std::io::Cursor;
 
 pub mod filter;
 pub mod palette;
+mod text;
 
 const MAX_DIMENSION: u32 = 4096;
+const MAX_TEXT_CHARS: usize = 200;
+const MIN_TEXT_SIZE: u32 = 8;
+const MAX_TEXT_SIZE: u32 = 512;
 const MAX_BODY_BYTES: usize = 20 * 1024 * 1024;
 // 4096*4096*4 bytes (RGBA8) max allocation guard for decode-bomb safety.
 const MAX_ALLOC_BYTES: u64 = 64 * 1024 * 1024;
@@ -256,12 +260,24 @@ fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(
             draw_rect(canvas, *x, *y, *w, *h, Rgba([rgb[0], rgb[1], rgb[2], 255]));
             Ok(())
         }
-        Layer::Text { .. } => Err(ApiError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "NOT_IMPLEMENTED",
-            "text layers are not implemented yet (planned next)",
-        )
-        .with_details(json!({"field": format!("layers[{index}].type"), "value": "text"}))),
+        Layer::Text {
+            text,
+            x,
+            y,
+            size,
+            color,
+            ..
+        } => {
+            let rgb = parse_hex_color(color).ok_or_else(|| {
+                ApiError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "INVALID_INPUT",
+                    "text color must be a hex color in #rrggbb format",
+                )
+                .with_details(json!({"field": format!("layers[{index}].color"), "value": color}))
+            })?;
+            text::draw_text(canvas, text, *x, *y, *size as f32, rgb)
+        }
     }
 }
 
@@ -432,16 +448,18 @@ fn blend_rgba(canvas: &mut RgbaImage, src: &RgbaImage, x: i64, y: i64) {
     }
 }
 
-fn blend_pixel(dst: Rgba<u8>, src: Rgba<u8>) -> Rgba<u8> {
-    let sa = src[3] as u16;
-    let da = dst[3] as u16;
+pub(crate) fn blend_pixel(dst: Rgba<u8>, src: Rgba<u8>) -> Rgba<u8> {
+    // u32 math: `d * da * (255 - sa)` reaches 255^3, which overflows u16 for
+    // any partially transparent source (e.g. antialiased text edges).
+    let sa = src[3] as u32;
+    let da = dst[3] as u32;
     let out_a = sa + ((da * (255 - sa) + 127) / 255);
     if out_a == 0 {
         return Rgba([0, 0, 0, 0]);
     }
     let blend_channel = |s: u8, d: u8| -> u8 {
-        let s = s as u16;
-        let d = d as u16;
+        let s = s as u32;
+        let d = d as u32;
         let out = (s * sa + ((d * da * (255 - sa) + 127) / 255) + (out_a / 2)) / out_a;
         out.min(255) as u8
     };
@@ -554,21 +572,22 @@ fn validate_layer(layer: &Layer, index: usize) -> Result<(), ApiError> {
         Layer::Text {
             text, size, color, ..
         } => {
-            if text.is_empty() {
+            let chars = text.chars().count();
+            if chars == 0 || chars > MAX_TEXT_CHARS {
                 return Err(ApiError::new(
                     StatusCode::UNPROCESSABLE_ENTITY,
                     "INVALID_INPUT",
-                    "text layer text must not be empty",
+                    format!("text must be between 1 and {MAX_TEXT_CHARS} characters"),
                 )
-                .with_details(json!({"field": format!("layers[{index}].text")})));
+                .with_details(json!({"field": format!("layers[{index}].text"), "length": chars})));
             }
-            if *size == 0 {
+            if !(MIN_TEXT_SIZE..=MAX_TEXT_SIZE).contains(size) {
                 return Err(ApiError::new(
                     StatusCode::UNPROCESSABLE_ENTITY,
                     "INVALID_INPUT",
-                    "text size must be greater than 0",
+                    format!("text size must be between {MIN_TEXT_SIZE} and {MAX_TEXT_SIZE} px"),
                 )
-                .with_details(json!({"field": format!("layers[{index}].size") })));
+                .with_details(json!({"field": format!("layers[{index}].size"), "value": size})));
             }
             if parse_hex_color(color).is_none() {
                 return Err(ApiError::new(
@@ -602,6 +621,16 @@ mod unit_tests {
     fn parses_valid_hex_color() {
         assert_eq!(parse_hex_color("#1b1f3a"), Some([0x1b, 0x1f, 0x3a]));
         assert_eq!(parse_hex_color("#FFFFFF"), Some([255, 255, 255]));
+    }
+
+    #[test]
+    fn blend_pixel_handles_partial_alpha() {
+        // 50% white over black: half coverage, no overflow, alpha saturates.
+        let out = blend_pixel(Rgba([0, 0, 0, 255]), Rgba([255, 255, 255, 128]));
+        assert_eq!(out.0, [128, 128, 128, 255]);
+        // 50% of an accent colour over the dark canvas.
+        let out = blend_pixel(Rgba([11, 13, 26, 255]), Rgba([255, 60, 172, 128]));
+        assert_eq!(out.0, [133, 37, 99, 255]);
     }
 
     #[test]

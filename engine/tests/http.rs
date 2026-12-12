@@ -321,6 +321,105 @@ async fn render_is_deterministic_for_same_request() {
 }
 
 #[tokio::test]
+async fn render_text_layer_paints_glyph_pixels_in_the_requested_colour() {
+    let (status, body) = post_render(json!({
+        "width": 320,
+        "height": 180,
+        "background": "#000000",
+        "layers": [
+            {"type":"text","text":"MIDNIGHT JAZZ","x":20,"y":60,"size":48,"color":"#ff3cac"}
+        ]
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK, "text layers should render: {body}");
+    let img = decode_png_from_body(&body);
+
+    let mut solid_glyph_pixels = 0usize;
+    for (x, y, px) in img.enumerate_pixels() {
+        if y < 60 {
+            assert_eq!(
+                px.0,
+                [0, 0, 0, 255],
+                "no ink above y, which is the top of the text box (pixel {x},{y})"
+            );
+        }
+        if px.0 == [255, 60, 172, 255] {
+            solid_glyph_pixels += 1;
+        }
+    }
+    assert!(
+        solid_glyph_pixels > 50,
+        "expected covered glyph pixels in the requested colour, got {solid_glyph_pixels}"
+    );
+    assert_eq!(
+        img.get_pixel(0, 179).0,
+        [0, 0, 0, 255],
+        "canvas bottom-left untouched"
+    );
+    assert_eq!(
+        img.get_pixel(319, 0).0,
+        [0, 0, 0, 255],
+        "canvas top-right untouched"
+    );
+}
+
+#[tokio::test]
+async fn render_text_layer_is_deterministic() {
+    let payload = json!({
+        "width": 200,
+        "height": 100,
+        "background": "#0b0d1a",
+        "layers": [
+            {"type":"text","text":"JAZZ","x":10,"y":20,"size":64,"color":"#f5f5f5"}
+        ]
+    });
+    let (s1, b1) = post_render(payload.clone()).await;
+    let (s2, b2) = post_render(payload).await;
+    assert_eq!(s1, StatusCode::OK);
+    assert_eq!(s2, StatusCode::OK);
+    assert_eq!(
+        b1["image"], b2["image"],
+        "text rendering must be reproducible"
+    );
+}
+
+#[tokio::test]
+async fn render_text_layer_rejects_empty_text_and_bad_size() {
+    let cases: [(&str, &str); 5] = [
+        ("empty text", "layers[0].text"),
+        ("201 chars", "layers[0].text"),
+        ("size 7", "layers[0].size"),
+        ("size 513", "layers[0].size"),
+        ("bad colour", "layers[0].color"),
+    ];
+    let long = "W".repeat(201);
+    let payloads = [
+        json!({"type":"text","text":"","x":0,"y":0,"size":32,"color":"#ffffff"}),
+        json!({"type":"text","text": long,"x":0,"y":0,"size":32,"color":"#ffffff"}),
+        json!({"type":"text","text":"A","x":0,"y":0,"size":7,"color":"#ffffff"}),
+        json!({"type":"text","text":"A","x":0,"y":0,"size":513,"color":"#ffffff"}),
+        json!({"type":"text","text":"A","x":0,"y":0,"size":32,"color":"red"}),
+    ];
+
+    for ((label, field), layer) in cases.into_iter().zip(payloads) {
+        let (status, body) = post_render(json!({
+            "width": 64,
+            "height": 64,
+            "background": "#000000",
+            "layers": [layer]
+        }))
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{label} must be 422"
+        );
+        assert_eq!(body["error"]["code"], "INVALID_INPUT", "{label}");
+        assert_eq!(body["error"]["details"]["field"], field, "{label}");
+    }
+}
+
+#[tokio::test]
 async fn render_rejects_bad_base64_image_layer() {
     let (status, body) = post_render(json!({
         "width": 10,
