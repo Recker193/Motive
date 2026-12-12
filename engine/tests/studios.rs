@@ -737,3 +737,19 @@ fn kit_tools_save_combine_and_feed_variants_over_mcp() {
     let _ = std::fs::remove_file(kits);
     let _ = std::fs::remove_dir_all(out);
 }
+
+#[tokio::test]
+async fn template_kit_limits_variant_layouts_and_lists_first() {
+    let (status, body) = post(
+        "/v1/variants",
+        json!({"title": "Hello", "kit": "swiss-minimal", "count": 6, "render": false}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    for v in body["variants"].as_array().unwrap() {
+        let l = v["layout"].as_str().unwrap();
+        assert!(["stack-left", "split", "top-banner"].contains(&l), "{l}");
+    }
+    let kits = engine::call("kits", json!({})).unwrap();
+    assert_eq!(kits["kits"][0]["builtin"], true);
+}

@@ -8,7 +8,7 @@
 //! shortcut: one JSON file behind a process-wide lock, fine for one local engine; move to the
 //! backend database if several engines must share kits.
 
-use std::sync::Mutex;
+use std::{collections::BTreeMap, sync::Mutex};
 
 use axum::{
     Json,
@@ -23,12 +23,150 @@ use crate::{ApiError, map_json_rejection, parse_hex_color, variants::hex};
 const MAX_KITS: usize = 50;
 static LOCK: Mutex<()> = Mutex::new(());
 
+/// How a kit looks beyond colour: which layout archetypes variants may use, and `[lo, hi]`
+/// ranges (exposure, contrast, saturation, temperature, vignette) for the hero photo grade.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub(crate) struct Style {
+    #[serde(default)]
+    pub(crate) layouts: Vec<String>,
+    #[serde(default)]
+    pub(crate) grade: BTreeMap<String, [f32; 2]>,
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub(crate) struct Kit {
     #[serde(default)]
-    id: String,
-    name: String,
-    palette: Vec<String>,
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) palette: Vec<String>,
+    #[serde(default)]
+    pub(crate) style: Option<Style>,
+    /// Shipped template kit: read-only, listed first.
+    #[serde(default, skip_deserializing)]
+    pub(crate) builtin: bool,
+}
+
+type Template = (
+    &'static str,
+    &'static str,
+    [&'static str; 5],
+    &'static [&'static str],
+    &'static [(&'static str, [f32; 2])],
+);
+/// Template kits: colour and style together. Palettes follow the variants rule that every
+/// kit holds a dark and a light colour for readable type.
+const TEMPLATES: &[Template] = &[
+    (
+        "night-market",
+        "Night Market",
+        ["#2B1A12", "#E07A1F", "#7A1F2B", "#F3E6D3", "#6B4226"],
+        &[],
+        &[("temperature", [0.1, 0.35]), ("contrast", [1.1, 1.3])],
+    ),
+    (
+        "swiss-minimal",
+        "Swiss Minimal",
+        ["#FFFFFF", "#111111", "#E63946", "#F1F1F1", "#6B6B6B"],
+        &["stack-left", "split", "top-banner"],
+        &[("saturation", [0.0, 0.3])],
+    ),
+    (
+        "neon-club",
+        "Neon Club",
+        ["#0B0D1A", "#FF3CAC", "#7B2FF7", "#00E5FF", "#F5F5F5"],
+        &["centered", "diagonal", "badge"],
+        &[
+            ("contrast", [1.2, 1.4]),
+            ("saturation", [1.2, 1.5]),
+            ("vignette", [0.4, 0.6]),
+        ],
+    ),
+    (
+        "pastel-spring",
+        "Pastel Spring",
+        ["#FFF4E6", "#FFB5A7", "#CDEAC0", "#A0C4FF", "#5C5470"],
+        &["centered", "badge", "top-banner"],
+        &[
+            ("exposure", [0.1, 0.3]),
+            ("saturation", [0.7, 0.95]),
+            ("vignette", [0.0, 0.1]),
+        ],
+    ),
+    (
+        "retro-sunset",
+        "Retro Sunset",
+        ["#2D1E2F", "#F46036", "#FFB400", "#5B2A86", "#FDF0D5"],
+        &["diagonal", "badge", "split"],
+        &[("temperature", [0.2, 0.5])],
+    ),
+    (
+        "forest-calm",
+        "Forest Calm",
+        ["#14281D", "#2F6B4F", "#A7C957", "#F2E8CF", "#6B705C"],
+        &["stack-left", "top-banner", "centered"],
+        &[("saturation", [0.8, 1.0]), ("temperature", [-0.1, 0.1])],
+    ),
+    (
+        "mono-noir",
+        "Mono Noir",
+        ["#0A0A0A", "#F5F5F5", "#9A9A9A", "#3A3A3A", "#D9D9D9"],
+        &["stack-left", "centered", "split"],
+        &[
+            ("saturation", [0.0, 0.05]),
+            ("contrast", [1.2, 1.4]),
+            ("vignette", [0.4, 0.6]),
+        ],
+    ),
+];
+
+fn builtins() -> Vec<Kit> {
+    TEMPLATES
+        .iter()
+        .map(|&(id, name, pal, layouts, grade)| Kit {
+            id: id.into(),
+            name: name.into(),
+            palette: pal.iter().map(|c| c.to_string()).collect(),
+            style: Some(Style {
+                layouts: layouts.iter().map(|l| l.to_string()).collect(),
+                grade: grade.iter().map(|&(k, r)| (k.to_string(), r)).collect(),
+            }),
+            builtin: true,
+        })
+        .collect()
+}
+
+const GRADE_LIMITS: [(&str, f32, f32); 5] = [
+    ("exposure", -2.0, 2.0),
+    ("contrast", 0.0, 2.0),
+    ("saturation", 0.0, 2.0),
+    ("temperature", -1.0, 1.0),
+    ("vignette", 0.0, 1.0),
+];
+
+fn check_style(style: &Style) -> Result<(), ApiError> {
+    if let Some(l) = style
+        .layouts
+        .iter()
+        .find(|l| !crate::variants::LAYOUTS.contains(&l.as_str()))
+    {
+        return Err(bad(format!(
+            "unknown layout {l:?}; use one of {:?}",
+            crate::variants::LAYOUTS
+        )));
+    }
+    for (k, [lo, hi]) in &style.grade {
+        let Some(&(_, min, max)) = GRADE_LIMITS.iter().find(|g| g.0 == k) else {
+            return Err(bad(format!(
+                "unknown grade key {k:?}; use exposure, contrast, saturation, temperature or vignette"
+            )));
+        };
+        if !(min..=max).contains(lo) || !(min..=max).contains(hi) || lo > hi {
+            return Err(bad(format!(
+                "grade.{k} must be [lo, hi] within {min}..={max}"
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn err(status: StatusCode, code: &'static str, m: impl Into<String>) -> ApiError {
@@ -90,13 +228,13 @@ fn slug(name: &str) -> String {
         .join("-")
 }
 
-/// The palette of a saved kit (used by `/v1/variants`).
-pub(crate) fn palette_of(id: &str) -> Result<Vec<String>, ApiError> {
+/// A kit by id: shipped templates first, then saved kits (used by `/v1/variants`).
+pub(crate) fn get(id: &str) -> Result<Kit, ApiError> {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    load()?
+    builtins()
         .into_iter()
+        .chain(load()?)
         .find(|k| k.id == id)
-        .map(|k| k.palette)
         .ok_or_else(|| {
             err(
                 StatusCode::NOT_FOUND,
@@ -108,7 +246,7 @@ pub(crate) fn palette_of(id: &str) -> Result<Vec<String>, ApiError> {
 
 pub(crate) fn list_json() -> Result<Value, ApiError> {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    Ok(json!({"kits": load()?}))
+    Ok(json!({"kits": builtins().into_iter().chain(load()?).collect::<Vec<_>>()}))
 }
 
 pub(crate) fn save_json(mut kit: Kit) -> Result<Value, ApiError> {
@@ -131,6 +269,16 @@ pub(crate) fn save_json(mut kit: Kit) -> Result<Value, ApiError> {
             "id must be lowercase letters, digits and dashes (max 40)",
         ));
     }
+    if builtins().iter().any(|b| b.id == kit.id) {
+        return Err(bad(format!(
+            "{:?} is a built-in template kit; save a copy under another name",
+            kit.id
+        )));
+    }
+    kit.builtin = false;
+    if let Some(s) = &kit.style {
+        check_style(s)?;
+    }
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut kits = load()?;
     if let Some(i) = kits.iter().position(|k| k.id == kit.id) {
@@ -145,6 +293,9 @@ pub(crate) fn save_json(mut kit: Kit) -> Result<Value, ApiError> {
 }
 
 pub(crate) fn delete_json(id: &str) -> Result<Value, ApiError> {
+    if builtins().iter().any(|b| b.id == id) {
+        return Err(bad("built-in template kits cannot be deleted"));
+    }
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut kits = load()?;
     let before = kits.len();
@@ -297,16 +448,51 @@ mod tests {
             id: String::new(),
             name: name.into(),
             palette: pal.iter().map(|s| s.to_string()).collect(),
+            style: None,
+            builtin: false,
         };
-        let saved = save_json(kit("Night Market!", &["#e07a1f", "#2b1a12"])).unwrap();
-        assert_eq!(saved["id"], "night-market");
+        let saved = save_json(kit("Test Market!", &["#e07a1f", "#2b1a12"])).unwrap();
+        assert_eq!(saved["id"], "test-market");
         assert_eq!(saved["palette"][0], "#E07A1F");
-        assert_eq!(palette_of("night-market").unwrap().len(), 2);
+        assert_eq!(get("test-market").unwrap().palette.len(), 2);
         assert!(save_json(kit("x", &["#e07a1f"])).is_err());
         assert!(save_json(kit("x", &["red", "#000000"])).is_err());
-        assert_eq!(list_json().unwrap()["kits"].as_array().unwrap().len(), 1);
-        delete_json("night-market").unwrap();
-        assert!(delete_json("night-market").is_err());
+        assert_eq!(
+            list_json().unwrap()["kits"].as_array().unwrap().len(),
+            TEMPLATES.len() + 1
+        );
+        assert!(
+            save_json(kit("Swiss Minimal", &["#ffffff", "#000000"])).is_err(),
+            "built-in id is reserved"
+        );
+        assert!(delete_json("neon-club").is_err());
+        let mut styled = kit("Styled", &["#ffffff", "#000000"]);
+        styled.style = Some(Style {
+            layouts: vec!["nope".into()],
+            grade: BTreeMap::new(),
+        });
+        assert!(save_json(styled).is_err());
+        delete_json("test-market").unwrap();
+        assert!(delete_json("test-market").is_err());
         let _ = std::fs::remove_file(file);
+    }
+}
+
+#[cfg(test)]
+mod template_tests {
+    use super::*;
+
+    #[test]
+    fn every_template_is_valid() {
+        for k in builtins() {
+            assert_eq!(k.palette.len(), 5, "{}", k.id);
+            assert!(
+                k.palette.iter().all(|c| parse_hex_color(c).is_some()),
+                "{}",
+                k.id
+            );
+            check_style(k.style.as_ref().unwrap())
+                .unwrap_or_else(|e| panic!("{}: {}", k.id, e.message));
+        }
     }
 }

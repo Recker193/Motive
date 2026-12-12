@@ -212,7 +212,11 @@ The operator registers integrations in `plugins.json` (or the file named by `MOT
 - **Brand kits** (`kits.json`, or `MOTIVE_KITS`; git-ignored): `GET /v1/kits`, `POST /v1/kits {name, palette[, id]}`
   (2–6 colours, upsert), `DELETE /v1/kits/{id}`. `POST /v1/variants` takes `"kit": "<id>"` when `palette` is absent.
   **`POST /v1/kits/combine`** `{base, scheme}` builds a 5-colour palette (monochrome, analogous, complementary,
-  triadic, split) that ends with a dark and a light neutral. MCP: `kit_list`, `kit_save`, `kit_delete`, `palette_combine`.
+  triadic, split) that ends with a dark and a light neutral. A kit may also carry a `style`:
+  `{"layouts": [...], "grade": {"saturation": [lo, hi], ...}}` (layout names from `/v1/variants`; grade keys exposure,
+  contrast, saturation, temperature, vignette). `/v1/variants` with that kit then uses only those layouts and draws the
+  hero grade from those ranges. Seven **template kits** ship built in (`builtin: true`, listed first, read-only; save a
+  copy under another name): night-market, swiss-minimal, neon-club, pastel-spring, retro-sunset, forest-calm, mono-noir. MCP: `kit_list`, `kit_save`, `kit_delete`, `palette_combine`.
 
 ## Validation / limits / behavior
 
