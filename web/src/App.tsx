@@ -51,6 +51,7 @@ import Studios from "./studios/Studios";
 import SceneStudio from "./studios/scene/SceneStudio";
 import VideoStudio from "./studios/video/VideoStudio";
 import PublishStudio from "./publish/PublishStudio";
+import Integrations from "./suite/Integrations";
 import { EditorialFade, LayeredParallaxScene, ScrollProgressBar } from "./components/visual";
 import { AssetShelf } from "./suite/AssetShelf";
 import { Variants, type Hero } from "./suite/Variants";
@@ -915,7 +916,10 @@ export default function App() {
           ) : null}
           {visited.has("settings") ? (
             <div hidden={mode !== "settings"}>
-              <Studios seed={null} only={["agents"]} />
+              <div className="space-y-6">
+                <Studios seed={null} only={["agents"]} />
+                <Integrations />
+              </div>
             </div>
           ) : null}
           {mode === "vector" || mode === "scene" || mode === "video" ? (
