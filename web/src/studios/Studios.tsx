@@ -1051,9 +1051,10 @@ export default function Studios({
         <AutomateTab doc={doc} setDoc={setDoc} canvas={canvas} />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[1fr_1.1fr]">
-          {canvas}
+          {/* Preview stays in view while the controls scroll beside it. */}
+          <div className="lg:sticky lg:top-4 lg:self-start">{canvas}</div>
           {tab === "design" ? (
-            <div className="space-y-4">
+            <div className="space-y-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:pr-2">
             <Copilot
               studio="vector"
               document={doc}
@@ -1190,6 +1191,7 @@ function DesignPanel({
   const [typeNote, setTypeNote] = useState<string | null>(null);
   const [layoutHistory, setLayoutHistory] = useState<EngineRenderRequest[]>([]);
   const [layoutNote, setLayoutNote] = useState<string | null>(null);
+  const [section, setSection] = useState<"layers" | "colour" | "style">("layers");
   const layer = doc.layers[selected];
 
   const palette = uniqueColours(extractedPalette ?? documentColours(doc));
@@ -1356,6 +1358,36 @@ function DesignPanel({
 
   return (
     <div className="space-y-4">
+      <div
+        role="tablist"
+        aria-label="2D editing sections"
+        className="sticky top-0 z-10 -mx-1 flex gap-1 rounded-xl border border-motive-line bg-motive-bg/95 p-1 backdrop-blur"
+      >
+        {(
+          [
+            ["layers", "Layers & layer"],
+            ["colour", "Colour"],
+            ["style", "Style & layout"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={section === id}
+            onClick={() => setSection(id)}
+            className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${CHROME.focus} ${
+              section === id
+                ? "bg-motive-tangerine text-motive-bg"
+                : "text-motive-cream/80 hover:bg-motive-wood/40"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {section === "layers" ? (
+        <>
       <Panel
         title="Layers"
         subtitle="Top of the list is drawn first. Drag on the canvas to move the selected layer."
@@ -1421,7 +1453,7 @@ function DesignPanel({
                 y: 80,
                 w: 300,
                 h: 120,
-                color: "#E07A1F",
+                color: "#B0613F",
               })
             }
           >
@@ -1496,6 +1528,160 @@ function DesignPanel({
         </div>
       </Panel>
 
+      {layer ? (
+        <Panel title={`Layer ${selected + 1}`} subtitle={describe(layer)}>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <NumberField
+              label="x"
+              value={layer.x}
+              onChange={(x) => updateLayer(selected, { x })}
+            />
+            <NumberField
+              label="y"
+              value={layer.y}
+              onChange={(y) => updateLayer(selected, { y })}
+            />
+            <NumberField
+              label="rotation °"
+              value={layer.rotation ?? 0}
+              min={-360}
+              max={360}
+              onChange={(rotation) => updateLayer(selected, { rotation })}
+            />
+            {layer.type === "text" ? (
+              <NumberField
+                label="size"
+                value={layer.size}
+                min={8}
+                max={512}
+                onChange={(size) => updateLayer(selected, { size })}
+              />
+            ) : (
+              <>
+                <NumberField
+                  label="w"
+                  value={layer.w}
+                  min={1}
+                  onChange={(w) => updateLayer(selected, { w })}
+                />
+                <NumberField
+                  label="h"
+                  value={layer.h}
+                  min={1}
+                  onChange={(h) => updateLayer(selected, { h })}
+                />
+              </>
+            )}
+          </div>
+          {layer.type === "text" ? (
+            <div className="mt-3">
+              <TextField
+                id="layer-text"
+                label="Text"
+                hint="Use {{title}}-style placeholders for Automation."
+                value={layer.text}
+                maxLength={200}
+                onChange={(e) =>
+                  updateLayer(selected, { text: e.target.value })
+                }
+              />
+            </div>
+          ) : null}
+          {layer.type !== "image" ? (
+            <label className="mt-3 block text-xs font-semibold text-motive-tangerine">
+              Colour
+              <input
+                type="color"
+                value={
+                  /^#[0-9a-f]{6}$/i.test(layer.color) ? layer.color : "#000000"
+                }
+                onChange={(e) =>
+                  updateLayer(selected, { color: e.target.value })
+                }
+                className="mt-1 h-8 w-full rounded-md border border-motive-wood bg-motive-bg"
+              />
+            </label>
+          ) : null}
+          {layer.type === "shape" ? (
+            <label className="mt-3 block text-xs font-semibold text-motive-tangerine">
+              Shape
+              <select
+                className={`mt-1 w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                value={layer.shape}
+                onChange={(e) => updateLayer(selected, { shape: e.target.value as "rect" | "ellipse" })}
+              >
+                <option value="rect">rectangle</option>
+                <option value="ellipse">ellipse</option>
+              </select>
+            </label>
+          ) : null}
+          {layer.type === "shape" ? (
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <Slider
+                label="Opacity (top)"
+                value={layer.opacity ?? 1}
+                min={0}
+                max={1}
+                step={0.05}
+                onChange={(opacity) => updateLayer(selected, { opacity })}
+              />
+              <Slider
+                label="Opacity (bottom)"
+                value={layer.to_opacity ?? layer.opacity ?? 1}
+                min={0}
+                max={1}
+                step={0.05}
+                onChange={(to_opacity) => updateLayer(selected, { to_opacity })}
+              />
+            </div>
+          ) : null}
+          {layer.type === "shape" ? (
+            <FillControls layer={layer} onChange={(patch) => updateLayer(selected, patch)} />
+          ) : null}
+          {layer.type === "image" ? (
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <label className="block text-xs font-semibold text-motive-tangerine">
+                Filter
+                <select
+                  className={`mt-1 w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  value={layer.filter ?? ""}
+                  onChange={(e) => updateLayer(selected, { filter: e.target.value || undefined })}
+                >
+                  <option value="">none</option>
+                  <option value="neon">neon</option>
+                  <option value="noir">noir</option>
+                  <option value="warm">warm</option>
+                  <option value="posterize">posterize</option>
+                </select>
+              </label>
+              <label className="block text-xs font-semibold text-motive-tangerine">
+                Fit
+                <select
+                  className={`mt-1 w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  value={layer.fit ?? "fill"}
+                  onChange={(e) =>
+                    updateLayer(selected, {
+                      fit: e.target.value as "fill" | "cover",
+                    })
+                  }
+                >
+                  <option value="cover">cover (crop)</option>
+                  <option value="fill">fill (stretch)</option>
+                </select>
+              </label>
+              <Slider
+                label="Zoom"
+                value={layer.zoom ?? 1}
+                min={1}
+                max={4}
+                step={0.05}
+                onChange={(zoom) => updateLayer(selected, { zoom })}
+              />
+            </div>
+          ) : null}
+        </Panel>
+      ) : null}
+
       <Panel title="Canvas">
         <div className="grid grid-cols-2 gap-3">
           <label className="block text-xs font-semibold text-motive-tangerine">
@@ -1542,7 +1728,10 @@ function DesignPanel({
           </label>
         </div>
       </Panel>
-
+        </>
+      ) : null}
+      {section === "colour" ? (
+        <>
       <Panel
         title="Colour system"
         subtitle="Reads the artwork into roles, then checks every text layer against the canvas."
@@ -1646,7 +1835,10 @@ function DesignPanel({
           </p>
         ) : null}
       </Panel>
-
+        </>
+      ) : null}
+      {section === "style" ? (
+        <>
       <Panel
         title="Styles"
         subtitle="Curated looks recolour text, panels, rules and the photo without moving a layer."
@@ -1802,159 +1994,7 @@ function DesignPanel({
           </p>
         ) : null}
       </Panel>
-
-      {layer ? (
-        <Panel title={`Layer ${selected + 1}`} subtitle={describe(layer)}>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <NumberField
-              label="x"
-              value={layer.x}
-              onChange={(x) => updateLayer(selected, { x })}
-            />
-            <NumberField
-              label="y"
-              value={layer.y}
-              onChange={(y) => updateLayer(selected, { y })}
-            />
-            <NumberField
-              label="rotation °"
-              value={layer.rotation ?? 0}
-              min={-360}
-              max={360}
-              onChange={(rotation) => updateLayer(selected, { rotation })}
-            />
-            {layer.type === "text" ? (
-              <NumberField
-                label="size"
-                value={layer.size}
-                min={8}
-                max={512}
-                onChange={(size) => updateLayer(selected, { size })}
-              />
-            ) : (
-              <>
-                <NumberField
-                  label="w"
-                  value={layer.w}
-                  min={1}
-                  onChange={(w) => updateLayer(selected, { w })}
-                />
-                <NumberField
-                  label="h"
-                  value={layer.h}
-                  min={1}
-                  onChange={(h) => updateLayer(selected, { h })}
-                />
-              </>
-            )}
-          </div>
-          {layer.type === "text" ? (
-            <div className="mt-3">
-              <TextField
-                id="layer-text"
-                label="Text"
-                hint="Use {{title}}-style placeholders for Automation."
-                value={layer.text}
-                maxLength={200}
-                onChange={(e) =>
-                  updateLayer(selected, { text: e.target.value })
-                }
-              />
-            </div>
-          ) : null}
-          {layer.type !== "image" ? (
-            <label className="mt-3 block text-xs font-semibold text-motive-tangerine">
-              Colour
-              <input
-                type="color"
-                value={
-                  /^#[0-9a-f]{6}$/i.test(layer.color) ? layer.color : "#000000"
-                }
-                onChange={(e) =>
-                  updateLayer(selected, { color: e.target.value })
-                }
-                className="mt-1 h-8 w-full rounded-md border border-motive-wood bg-motive-bg"
-              />
-            </label>
-          ) : null}
-          {layer.type === "shape" ? (
-            <label className="mt-3 block text-xs font-semibold text-motive-tangerine">
-              Shape
-              <select
-                className={`mt-1 w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
-                value={layer.shape}
-                onChange={(e) => updateLayer(selected, { shape: e.target.value as "rect" | "ellipse" })}
-              >
-                <option value="rect">rectangle</option>
-                <option value="ellipse">ellipse</option>
-              </select>
-            </label>
-          ) : null}
-          {layer.type === "shape" ? (
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <Slider
-                label="Opacity (top)"
-                value={layer.opacity ?? 1}
-                min={0}
-                max={1}
-                step={0.05}
-                onChange={(opacity) => updateLayer(selected, { opacity })}
-              />
-              <Slider
-                label="Opacity (bottom)"
-                value={layer.to_opacity ?? layer.opacity ?? 1}
-                min={0}
-                max={1}
-                step={0.05}
-                onChange={(to_opacity) => updateLayer(selected, { to_opacity })}
-              />
-            </div>
-          ) : null}
-          {layer.type === "shape" ? (
-            <FillControls layer={layer} onChange={(patch) => updateLayer(selected, patch)} />
-          ) : null}
-          {layer.type === "image" ? (
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <label className="block text-xs font-semibold text-motive-tangerine">
-                Filter
-                <select
-                  className={`mt-1 w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
-                  value={layer.filter ?? ""}
-                  onChange={(e) => updateLayer(selected, { filter: e.target.value || undefined })}
-                >
-                  <option value="">none</option>
-                  <option value="neon">neon</option>
-                  <option value="noir">noir</option>
-                  <option value="warm">warm</option>
-                  <option value="posterize">posterize</option>
-                </select>
-              </label>
-              <label className="block text-xs font-semibold text-motive-tangerine">
-                Fit
-                <select
-                  className={`mt-1 w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
-                  value={layer.fit ?? "fill"}
-                  onChange={(e) =>
-                    updateLayer(selected, {
-                      fit: e.target.value as "fill" | "cover",
-                    })
-                  }
-                >
-                  <option value="cover">cover (crop)</option>
-                  <option value="fill">fill (stretch)</option>
-                </select>
-              </label>
-              <Slider
-                label="Zoom"
-                value={layer.zoom ?? 1}
-                min={1}
-                max={4}
-                step={0.05}
-                onChange={(zoom) => updateLayer(selected, { zoom })}
-              />
-            </div>
-          ) : null}
-        </Panel>
+        </>
       ) : null}
     </div>
   );

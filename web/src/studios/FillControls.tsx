@@ -8,14 +8,14 @@ const TEXTURES = ["stripes", "dots", "grid", "checker", "noise"] as const;
 
 /** One-click looks: a gradient and/or texture (and the base colour they start from). */
 export const FILL_LOOKS: { name: string; color: string; gradient?: EngineGradient; texture?: EngineTexture }[] = [
-  { name: "Sunset", color: "#E07A1F", gradient: { to: "#7A1F2B", angle: 90 } },
-  { name: "Velvet glow", color: "#7A1F2B", gradient: { to: "#15100B", kind: "radial" } },
-  { name: "Paper grain", color: "#F3E6D3", texture: { kind: "noise", color: "#2B1A12", opacity: 0.18, scale: 6 } },
-  { name: "Halftone", color: "#2B1A12", texture: { kind: "dots", color: "#E07A1F", opacity: 0.9, scale: 8 } },
-  { name: "Scanlines", color: "#15100B", texture: { kind: "stripes", color: "#F3E6D3", opacity: 0.12, scale: 3, angle: 0 } },
-  { name: "Hazard", color: "#15100B", texture: { kind: "stripes", color: "#FFB61F", opacity: 1, scale: 14, angle: 45 } },
-  { name: "Blueprint", color: "#25456B", texture: { kind: "grid", color: "#9DB8D9", opacity: 0.55, scale: 12 } },
-  { name: "Duotone fade", color: "#6DA383", gradient: { to: "#1D160F", angle: 90 } },
+  { name: "Clay wash", color: "#C98A66", gradient: { to: "#8E4F3A", angle: 90 } },
+  { name: "Dusk fade", color: "#39425E", gradient: { to: "#171B28", angle: 90 } },
+  { name: "Sage light", color: "#D5DBC6", gradient: { to: "#A9B596", kind: "radial" } },
+  { name: "Paper grain", color: "#EDE3D0", texture: { kind: "noise", color: "#2B2A26", opacity: 0.14, scale: 6 } },
+  { name: "Linen", color: "#E4DCCB", texture: { kind: "grid", color: "#B7AC95", opacity: 0.35, scale: 5 } },
+  { name: "Halftone", color: "#2B2622", texture: { kind: "dots", color: "#C9A65B", opacity: 0.7, scale: 8 } },
+  { name: "Scanlines", color: "#16201C", texture: { kind: "stripes", color: "#E6E1D3", opacity: 0.1, scale: 3, angle: 0 } },
+  { name: "Blueprint", color: "#2A4A6B", texture: { kind: "grid", color: "#9DB8D9", opacity: 0.4, scale: 12 } },
 ];
 
 function Range({
