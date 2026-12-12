@@ -295,6 +295,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       [clips[from], clips[to]] = [clips[to], clips[from]];
       return { ...current, clips };
     });
+    logEntry("artist", "Moved a clip");
   }
 
   function splitSelected() {
@@ -412,7 +413,8 @@ export default function VideoStudio({ assets, publish }: AppProps) {
     const title = {
       id: uid(),
       text: "NEW TITLE",
-      start: Math.min(playhead, Math.max(0, total - 2)),
+      start:
+        Math.round(Math.min(playhead, Math.max(0, total - 2)) * 100) / 100,
       duration: 2,
       size: Math.round(timeline.width * 0.075),
       color: "#F3E6D3",
