@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { AssetShelf } from "../../suite/AssetShelf";
 import { Copilot } from "../../suite/Copilot";
 import type { AppProps, SuiteAsset } from "../../suite/types";
-import { Badge, Button, CHROME, Panel } from "../../components/suite-ui";
+import { Badge, Button, CHROME } from "../../components/suite-ui";
 import {
   CLIP_MOTIONS,
   NEUTRAL_GRADE,
@@ -61,6 +61,29 @@ interface LogEntry {
   at: string;
 }
 
+/** Flat dock-style pane used by the Resolve-like layout. */
+function Panel({
+  title,
+  subtitle,
+  aside,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  aside?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-md border border-motive-line bg-motive-card" title={subtitle}>
+      <header className="flex items-center justify-between gap-2 border-b border-motive-line px-2.5 py-1.5">
+        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-motive-muted">{title}</h3>
+        {aside}
+      </header>
+      <div className="p-2.5 text-sm">{children}</div>
+    </section>
+  );
+}
+
 function isDrawable(asset: SuiteAsset): boolean {
   return DRAWABLE.has(asset.kind);
 }
@@ -101,7 +124,8 @@ export default function VideoStudio({ assets, publish }: AppProps) {
   const [timeline, setTimeline] = useState<VideoTimeline>(() =>
     emptyTimeline(1080, 1080),
   );
-  const [page, setPage] = useState<"edit" | "colour">("edit");
+  const [page, setPage] = useState<"edit" | "colour" | "deliver">("edit");
+  const [inspector, setInspector] = useState<"clip" | "titles" | "audio" | "ai">("clip");
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
   const [playhead, setPlayhead] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -780,33 +804,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
   const shownPlayhead = Math.min(playhead, total);
   const progress = total > 0 ? (shownPlayhead / total) * 100 : 0;
 
-  return (
-    <div className="space-y-6">
-      <nav className="flex flex-wrap gap-2" aria-label="Video pages">
-        {(
-          [
-            { id: "edit", label: "Edit", hint: "Timeline and titles" },
-            { id: "colour", label: "Colour", hint: "Per-clip grade" },
-          ] as const
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            aria-pressed={page === item.id}
-            onClick={() => setPage(item.id)}
-            className={`rounded-lg border px-4 py-2 text-left text-sm ${CHROME.focus} ${
-              page === item.id
-                ? "border-motive-tangerine bg-motive-velvet text-motive-cream"
-                : "border-motive-wood text-motive-cream/80 hover:border-motive-tangerine"
-            }`}
-          >
-            <span className="block font-semibold">{item.label}</span>
-            <span className="block text-xs opacity-80">{item.hint}</span>
-          </button>
-        ))}
-      </nav>
-
-      <div className="grid gap-6 lg:grid-cols-[1.05fr_1fr]">
+  const monitorPane = (
         <Panel
           title="Program monitor"
           subtitle={`${timeline.width}×${timeline.height} · ${timeline.fps} fps · canvas preview`}
@@ -857,8 +855,8 @@ export default function VideoStudio({ assets, publish }: AppProps) {
             The canvas draws at full {timeline.width}×{timeline.height}; the browser scales it down.
           </p>
         </Panel>
-
-        {page === "edit" ? (
+  );
+  const poolPane = (
           <Panel
             title="Shelf"
             subtitle="Add an image, GIF, 2D design or 3D render as a clip."
@@ -869,10 +867,11 @@ export default function VideoStudio({ assets, publish }: AppProps) {
                 The shelf has nothing drawable yet. Publish an image from the 2D app, or a render from 3D.
               </p>
             ) : (
-              <AssetShelf assets={addable} onPick={addClip} pickLabel="Add clip" />
+              <AssetShelf assets={addable} onPick={addClip} pickLabel="Add clip" compact />
             )}
           </Panel>
-        ) : (
+  );
+  const colourPane = (
           <Panel
             title="Colour"
             subtitle="Grade the selected clip, then copy the look to the whole timeline."
@@ -942,10 +941,8 @@ export default function VideoStudio({ assets, publish }: AppProps) {
               </div>
             )}
           </Panel>
-        )}
-      </div>
-
-      {page === "edit" ? (
+  );
+  const audioPane = (
         <Panel
           title="Soundtrack"
           subtitle="Place a WAV exported from Music under the timeline. It plays with the preview and is mixed into the WebM export."
@@ -1079,9 +1076,9 @@ export default function VideoStudio({ assets, publish }: AppProps) {
             </div>
           )}
         </Panel>
-      ) : null}
-
-      <div className="grid gap-6 lg:grid-cols-2">
+  );
+  const aiPane = (
+    <div className="space-y-3">
         <Copilot
           studio="video"
           document={timeline}
@@ -1122,10 +1119,9 @@ export default function VideoStudio({ assets, publish }: AppProps) {
             </p>
           )}
         </Panel>
-      </div>
-
-      {page === "edit" ? (
-        <>
+    </div>
+  );
+  const timelinePane = (
       <Panel
         title="Timeline"
         subtitle="One video track, left to right. Select a clip to trim, split, reorder or set its transition."
@@ -1137,6 +1133,38 @@ export default function VideoStudio({ assets, publish }: AppProps) {
           </div>
         }
       >
+        <div className="flex gap-1">
+          {timeline.clips.length > 0 ? (
+            <div className="flex w-9 shrink-0 flex-col font-mono text-[10px] text-motive-muted" aria-hidden="true">
+              <span className="h-6" />
+              <span className="grid h-24 place-items-center rounded border border-motive-line bg-motive-sunken">V1</span>
+              {soundtrack ? <span className="mt-1 grid h-10 place-items-center rounded border border-motive-line bg-motive-sunken">A1</span> : null}
+              <span className="mt-1 grid h-8 place-items-center rounded border border-motive-line bg-motive-sunken">T1</span>
+            </div>
+          ) : null}
+          <div className="min-w-0 flex-1">
+            {timeline.clips.length > 0 ? (
+            <div
+              role="presentation"
+              onClick={(event) => {
+                const r = event.currentTarget.getBoundingClientRect();
+                setPlaying(false);
+                setPlayhead(clamp(((event.clientX - r.left) / r.width) * total, 0, total));
+              }}
+              className="relative mb-1 h-5 cursor-pointer border-b border-motive-line font-mono text-[9px] text-motive-muted"
+              title="Click the ruler to move the playhead"
+            >
+              {Array.from({ length: Math.floor(total) + 1 }, (_, s) => (
+                <span
+                  key={s}
+                  style={{ left: `${total > 0 ? (s / total) * 100 : 0}%` }}
+                  className="absolute bottom-0 border-l border-motive-wood pl-0.5 leading-4"
+                >
+                  {formatTime(s)}
+                </span>
+              ))}
+            </div>
+            ) : null}
         {timeline.clips.length === 0 ? (
           <p className={`text-sm ${CHROME.muted}`}>
             Add a clip from the shelf to start the video track.
@@ -1245,7 +1273,12 @@ export default function VideoStudio({ assets, publish }: AppProps) {
             />
           </div>
         )}
-
+          </div>
+        </div>
+      </Panel>
+  );
+  const clipPane = (
+    <Panel title="Clip inspector">
         {selectedClip ? (
           <div className="mt-4 space-y-3">
             <div className="flex flex-wrap items-end gap-3">
@@ -1346,8 +1379,9 @@ export default function VideoStudio({ assets, publish }: AppProps) {
         ) : (
           <p className={`mt-4 text-sm ${CHROME.muted}`}>Select a clip to edit it.</p>
         )}
-      </Panel>
-
+    </Panel>
+  );
+  const titlesPane = (
       <Panel
         title="Titles track"
         subtitle="Overlay text on the video track. Times are seconds from the start."
@@ -1512,9 +1546,8 @@ export default function VideoStudio({ assets, publish }: AppProps) {
           </div>
         )}
       </Panel>
-        </>
-      ) : null}
-
+  );
+  const exportPane = (
       <Panel
         title="Export"
         subtitle="Render the timeline in realtime to WebM, publish it to the shelf and download it."
@@ -1549,12 +1582,77 @@ export default function VideoStudio({ assets, publish }: AppProps) {
           </p>
         )}
       </Panel>
+  );
 
+  return (
+    <div className="resolve-dark overflow-hidden rounded-xl border border-motive-line bg-motive-line text-motive-cream">
+      <div className="flex items-center justify-between gap-3 bg-motive-sunken px-3 py-1.5 text-[11px] uppercase tracking-wider text-motive-muted">
+        <span className="font-semibold text-motive-cream">Motive Cut</span>
+        <span className="font-mono normal-case">{timeline.width}×{timeline.height} · {timeline.fps} fps · {timeline.clips.length} clips · {formatTime(total)}</span>
+      </div>
+      <div className="grid gap-px lg:grid-cols-[260px_minmax(0,1fr)_340px]">
+        <div className="bg-motive-bg p-2 lg:max-h-[600px] lg:overflow-y-auto">
+          <h2 className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-motive-muted">Media pool</h2>
+          {poolPane}
+        </div>
+        <div className="bg-motive-bg p-2">{monitorPane}</div>
+        <div className="bg-motive-bg p-2 lg:max-h-[600px] lg:overflow-y-auto">
+          {page === "edit" ? (
+            <>
+        <div role="tablist" aria-label="Inspector" className="mb-3 flex gap-px rounded-md border border-motive-line bg-motive-line text-[11px] font-semibold uppercase tracking-wider">
+          {([["clip", "Clip"], ["titles", "Titles"], ["audio", "Audio"], ["ai", "AI"]] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={inspector === id}
+              onClick={() => setInspector(id)}
+              className={`flex-1 px-2 py-1.5 ${CHROME.focus} ${inspector === id ? "bg-motive-velvet text-motive-cream" : "bg-motive-card text-motive-muted hover:text-motive-cream"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+              {inspector === "clip" ? clipPane : null}
+              {inspector === "titles" ? titlesPane : null}
+              {inspector === "audio" ? audioPane : null}
+              {inspector === "ai" ? aiPane : null}
+            </>
+          ) : page === "colour" ? (
+            colourPane
+          ) : (
+            exportPane
+          )}
+        </div>
+      </div>
+      <div className="mt-px bg-motive-bg p-2">{timelinePane}</div>
       {note ? (
         <p role="status" className="rounded-lg border border-motive-wood bg-motive-wood/20 p-3 text-sm">
           {note}
         </p>
       ) : null}
+      <nav aria-label="Video pages" className="flex justify-center gap-px bg-motive-line">
+        {(
+          [
+            { id: "edit", label: "Edit", icon: "✂" },
+            { id: "colour", label: "Colour", icon: "◐" },
+            { id: "deliver", label: "Deliver", icon: "⇪" },
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={page === item.id}
+            onClick={() => setPage(item.id)}
+            className={`flex w-28 flex-col items-center gap-0.5 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider ${CHROME.focus} ${
+              page === item.id ? "bg-motive-sunken text-motive-tangerine" : "bg-motive-card text-motive-muted hover:text-motive-cream"
+            }`}
+          >
+            <span aria-hidden="true" className="text-base leading-none">{item.icon}</span>
+            {item.label}
+          </button>
+        ))}
+      </nav>
     </div>
   );
 }

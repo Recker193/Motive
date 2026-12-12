@@ -6,17 +6,20 @@ export function AssetShelf({
   assets,
   onPick,
   pickLabel = "Use",
+  compact = false,
 }: {
   assets: SuiteAsset[];
   onPick?: (asset: SuiteAsset) => void;
   pickLabel?: string;
+  /** One column, for narrow side docks. */
+  compact?: boolean;
 }) {
   if (!assets.length) {
     return <p className={`text-sm ${CHROME.muted}`}>The shelf is empty. Publish from any app to share work.</p>;
   }
   const byId = new Map(assets.map((a) => [a.id, a]));
   return (
-    <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <ul className={compact ? "grid grid-cols-2 gap-2" : "grid grid-cols-2 gap-3 sm:grid-cols-4"}>
       {assets.map((a) => (
         <li key={a.id} className="rounded-lg border border-motive-wood p-2 text-xs">
           {a.kind === "image" || a.kind === "svg" || a.kind === "gif" ? (
