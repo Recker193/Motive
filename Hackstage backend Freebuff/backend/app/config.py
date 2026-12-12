@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     storage_dir: Path = Path("storage")
     max_upload_size_mb: int = 25
 
+    # The local Rust render engine. It binds 127.0.0.1 only, so this is never a
+    # public address; change the port here if the engine was started elsewhere.
+    engine_url: str = "http://127.0.0.1:8787"
+
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",
