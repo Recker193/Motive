@@ -1,5 +1,10 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
 /**
  * Decorative hero backdrop: a fan of poster sheets in real 3D that drift, tilt toward the
@@ -30,6 +35,15 @@ export default function HeroDepthCanvas({ onUnsupported }: { onUnsupported: () =
     const dark = document.documentElement.dataset.theme === 'dark'
 
     const scene = new THREE.Scene()
+    // Studio-lit reflections for the glossy clearcoat on every sheet.
+    const pmrem = new THREE.PMREMGenerator(renderer)
+    const envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    scene.environment = envMap
+    scene.environmentIntensity = dark ? 0.12 : 0.4
+    const uTime = { value: 0 }
+    const key = new THREE.PointLight(0xffffff, dark ? 2.5 : 3, 14, 1.6)
+    key.position.set(0, 0, 4)
+    scene.add(key)
     const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 50)
     camera.position.set(0, 0, 9)
 
@@ -80,7 +94,32 @@ export default function HeroDepthCanvas({ onUnsupported }: { onUnsupported: () =
     const mats: THREE.Material[] = []
     const COUNT = 5
     for (let i = 0; i < COUNT; i++) {
-      const m = new THREE.MeshBasicMaterial({ map: poster(i), transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+      const m = new THREE.MeshPhysicalMaterial({
+        map: poster(i),
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+        roughness: 0.42,
+        metalness: 0.05,
+        clearcoat: dark ? 0.3 : 0.8,
+        clearcoatRoughness: 0.3,
+        sheen: 0.6,
+        sheenColor: accent,
+      })
+      // Moving diagonal sheen band plus fine film grain, injected into the standard shader.
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.uTime = uTime
+        sh.uniforms.uPhase = { value: i * 1.3 }
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uPhase;\nfloat hash21(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5453);}')
+          .replace(
+            '#include <opaque_fragment>',
+            `float band = smoothstep(0.09, 0.0, abs(fract(vMapUv.x * 0.6 + vMapUv.y * 0.5 - uTime * 0.07 + uPhase) - 0.5) - 0.38);
+             outgoingLight += band * 0.12 * vec3(1.0, 0.93, 0.8);
+             outgoingLight += (hash21(floor(vMapUv * 260.0) + floor(uTime * 12.0)) - 0.5) * 0.05;
+             #include <opaque_fragment>`,
+          )
+      }
       const e = new THREE.LineBasicMaterial({ color: accent, transparent: true, opacity: 0.7 })
       mats.push(m, e)
       const mesh = new THREE.Mesh(geo, m)
@@ -100,7 +139,7 @@ export default function HeroDepthCanvas({ onUnsupported }: { onUnsupported: () =
     }
     const pGeo = new THREE.BufferGeometry()
     pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-    const pMat = new THREE.PointsMaterial({ color: accent, size: 0.05, transparent: true, opacity: 0.6, sizeAttenuation: true })
+    const pMat = new THREE.PointsMaterial({ color: accent, size: 0.07, transparent: true, opacity: 0.85, sizeAttenuation: true, blending: THREE.AdditiveBlending, depthWrite: false })
     const motes = new THREE.Points(pGeo, pMat)
     scene.add(motes)
 
@@ -112,10 +151,19 @@ export default function HeroDepthCanvas({ onUnsupported }: { onUnsupported: () =
     ring.rotation.x = 1.1
     scene.add(ring)
 
+    // Bloom only picks up the brightest bits: accent edges, motes and the sheen band.
+    const composer = new EffectComposer(renderer)
+    composer.addPass(new RenderPass(scene, camera))
+    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.4, 0.5, 0.88)
+    if (dark) composer.addPass(bloom) // on a light page bloom only washes the sheets out
+    composer.addPass(new OutputPass())
+
     const resize = () => {
       const w = host.clientWidth || 1
       const h = host.clientHeight || 1
       renderer.setSize(w, h, false)
+      composer.setPixelRatio(renderer.getPixelRatio())
+      composer.setSize(w, h)
       camera.aspect = w / h
       sheets.visible = ring.visible = w > 700 // narrow screens: only motes, text stays clean
       camera.updateProjectionMatrix()
@@ -139,6 +187,8 @@ export default function HeroDepthCanvas({ onUnsupported }: { onUnsupported: () =
       raf = 0
       if (!visible) return
       const t = clock.getElapsedTime()
+      uTime.value = t
+      key.position.set(cur.x * 4 + 2, -cur.y * 3, 3.5)
       const scroll = Math.min(1, window.scrollY / Math.max(1, host.clientHeight))
       cur.x += (target.x - cur.x) * 0.06
       cur.y += (target.y - cur.y) * 0.06
@@ -148,13 +198,14 @@ export default function HeroDepthCanvas({ onUnsupported }: { onUnsupported: () =
         const k = i - (COUNT - 1) / 2
         const spread = 1 + scroll * 1.4
         c.position.set(k * 0.95 * spread, Math.sin(t * 0.7 + i) * 0.14 + k * 0.28, k * 0.5 * spread - 0.6)
+        ;(c as THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>).material.opacity = 0.97 - Math.abs(k) * 0.07
         c.rotation.z = k * 0.12 + Math.sin(t * 0.5 + i) * 0.015
       })
       ring.rotation.z = t * 0.15
       ring.rotation.y = cur.x * 0.3
       motes.rotation.y = t * 0.02 + cur.x * 0.08
       motes.position.y = scroll * 1.5
-      renderer.render(scene, camera)
+      composer.render()
       raf = requestAnimationFrame(frame)
     }
     const kick = () => { if (!raf && visible) raf = requestAnimationFrame(frame) }
@@ -171,6 +222,9 @@ export default function HeroDepthCanvas({ onUnsupported }: { onUnsupported: () =
       ring.geometry.dispose(); (ring.material as THREE.Material).dispose()
       mats.forEach((m) => m.dispose())
       textures.forEach((t) => t.dispose())
+      composer.dispose()
+      envMap.dispose()
+      pmrem.dispose()
       renderer.dispose()
       renderer.domElement.remove()
     }
