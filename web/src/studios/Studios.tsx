@@ -123,6 +123,11 @@ function describe(layer: EngineLayer): string {
 type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 const HANDLES: Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
+type AlignMode = "left" | "center" | "right" | "top" | "middle" | "bottom";
+type AlignRelative = "selection" | "page";
+type DistributeAxis = "x" | "y";
+const SNAP_GRID = 8;
+
 const rad = (l: EngineLayer) => ((l.rotation ?? 0) * Math.PI) / 180;
 
 /** Rotate a vector clockwise by `a` radians (screen coordinates, y down). */
@@ -343,6 +348,8 @@ export default function Studios({
   const [selected, setSelected] = useState(0);
   // Extra layers selected with Shift-click or a marquee; `selected` is the primary one.
   const [group, setGroup] = useState<number[]>([]);
+  const [snap, setSnap] = useState(false);
+  const [arrangeNote, setArrangeNote] = useState<string | null>(null);
   const selection = [selected, ...group.filter((i) => i !== selected && i < doc.layers.length)];
   type Box = { x0: number; y0: number; x1: number; y1: number };
   const [marquee, setMarqueeState] = useState<Box | null>(null);
@@ -437,6 +444,120 @@ export default function Studios({
       return { ...d, layers };
     });
     selectOne(to);
+  }
+
+  /* ------------------------------------------- arrange: align and space */
+  function alignSelection(mode: AlignMode, relative: AlignRelative) {
+    setDoc((cur) => {
+      const indexes = selection.filter((i) => i < cur.layers.length);
+      if (!indexes.length) return cur;
+      const areas = indexes.map((i) => bounds(cur.layers[i]));
+      const area =
+        relative === "page"
+          ? { x0: 0, y0: 0, x1: cur.width, y1: cur.height }
+          : {
+              x0: Math.min(...areas.map((b) => b.x0)),
+              y0: Math.min(...areas.map((b) => b.y0)),
+              x1: Math.max(...areas.map((b) => b.x1)),
+              y1: Math.max(...areas.map((b) => b.y1)),
+            };
+      return {
+        ...cur,
+        layers: cur.layers.map((layer, i) => {
+          if (!indexes.includes(i)) return layer;
+          const b = bounds(layer);
+          const dx =
+            mode === "left"
+              ? area.x0 - b.x0
+              : mode === "right"
+                ? area.x1 - b.x1
+                : mode === "center"
+                  ? (area.x0 + area.x1) / 2 - (b.x0 + b.x1) / 2
+                  : 0;
+          const dy =
+            mode === "top"
+              ? area.y0 - b.y0
+              : mode === "bottom"
+                ? area.y1 - b.y1
+                : mode === "middle"
+                  ? (area.y0 + area.y1) / 2 - (b.y0 + b.y1) / 2
+                  : 0;
+          return { ...layer, x: layer.x + Math.round(dx), y: layer.y + Math.round(dy) };
+        }),
+      };
+    });
+    setArrangeNote(
+      `Aligned ${selection.length} layer${selection.length === 1 ? "" : "s"} ${mode} to the ${relative}.`,
+    );
+  }
+
+  function distributeSelection(axis: DistributeAxis) {
+    setDoc((cur) => {
+      const indexes = selection.filter((i) => i < cur.layers.length);
+      if (indexes.length < 3) return cur;
+      const items = indexes
+        .map((index) => ({ index, b: bounds(cur.layers[index]) }))
+        .sort((a, b) => (axis === "x" ? a.b.x0 - b.b.x0 : a.b.y0 - b.b.y0));
+      const start = axis === "x" ? items[0].b.x0 : items[0].b.y0;
+      const end =
+        axis === "x"
+          ? items[items.length - 1].b.x1
+          : items[items.length - 1].b.y1;
+      const total = items.reduce(
+        (sum, item) =>
+          sum + (axis === "x" ? item.b.x1 - item.b.x0 : item.b.y1 - item.b.y0),
+        0,
+      );
+      const gap = (end - start - total) / (items.length - 1);
+      const moves = new Map<number, number>();
+      let cursor = start;
+      for (const item of items) {
+        const size = axis === "x" ? item.b.x1 - item.b.x0 : item.b.y1 - item.b.y0;
+        moves.set(item.index, Math.round(cursor - (axis === "x" ? item.b.x0 : item.b.y0)));
+        cursor += size + gap;
+      }
+      return {
+        ...cur,
+        layers: cur.layers.map((layer, i) => {
+          const delta = moves.get(i);
+          if (delta === undefined) return layer;
+          return axis === "x"
+            ? { ...layer, x: layer.x + delta }
+            : { ...layer, y: layer.y + delta };
+        }),
+      };
+    });
+    setArrangeNote(
+      `Made ${axis === "x" ? "horizontal" : "vertical"} gaps equal across ${selection.length} layers.`,
+    );
+  }
+
+  function duplicateSelection() {
+    const indexes = selection.filter((i) => i < doc.layers.length);
+    if (!indexes.length) return;
+    const copies = indexes.map((i) => ({
+      ...doc.layers[i],
+      x: doc.layers[i].x + 24,
+      y: doc.layers[i].y + 24,
+    }));
+    const start = doc.layers.length;
+    setDoc((cur) => ({ ...cur, layers: [...cur.layers, ...copies] }));
+    const picked = copies.map((_, i) => start + i);
+    setSelected(picked[picked.length - 1]);
+    setGroup(picked.slice(0, -1));
+    setArrangeNote(`Duplicated ${copies.length} layer${copies.length === 1 ? "" : "s"}.`);
+  }
+
+  function rotateSelection() {
+    setDoc((cur) => ({
+      ...cur,
+      layers: cur.layers.map((layer, i) =>
+        selection.includes(i)
+          ? { ...layer, rotation: ((((layer.rotation ?? 0) + 90) % 360) + 360) % 360 }
+          : layer,
+      ),
+    }));
+    setArrangeNote("Rotated the selection 90° clockwise.");
   }
 
   /* ------------------------------------------------------ undo / redo */
@@ -551,11 +672,22 @@ export default function Studios({
     const dy = (clientY - d.y) * d.scale;
     const s = d.start;
     if (d.mode === "move") {
+      let moveX = dx;
+      let moveY = dy;
+      if (snap && d.items.length) {
+        const primary = d.items.find((t) => t.i === d.index) ?? d.items[0];
+        moveX =
+          Math.round((primary.x + dx) / SNAP_GRID) * SNAP_GRID - primary.x;
+        moveY =
+          Math.round((primary.y + dy) / SNAP_GRID) * SNAP_GRID - primary.y;
+      }
       setDoc((cur) => ({
         ...cur,
         layers: cur.layers.map((l, i) => {
           const item = d.items.find((t) => t.i === i);
-          return item ? { ...l, x: Math.round(item.x + dx), y: Math.round(item.y + dy) } : l;
+          return item
+            ? { ...l, x: Math.round(item.x + moveX), y: Math.round(item.y + moveY) }
+            : l;
         }),
       }));
       return;
@@ -687,6 +819,11 @@ export default function Studios({
       const all = doc.layers.map((_, i) => i);
       setSelected(all.length - 1);
       setGroup(all.slice(0, -1));
+      return;
+    }
+    if (mod && event.key.toLowerCase() === "d") {
+      event.preventDefault();
+      duplicateSelection();
       return;
     }
     if (event.key === "Escape") {
@@ -1137,6 +1274,13 @@ export default function Studios({
               addLayer={addLayer}
               moveLayer={moveLayer}
               onError={setError}
+              snap={snap}
+              setSnap={setSnap}
+              arrangeNote={arrangeNote}
+              onAlign={alignSelection}
+              onDistribute={distributeSelection}
+              onDuplicate={duplicateSelection}
+              onRotate={rotateSelection}
             />
             </div>
           ) : (
@@ -1166,6 +1310,13 @@ function DesignPanel({
   addLayer,
   moveLayer,
   onError,
+  snap,
+  setSnap,
+  arrangeNote,
+  onAlign,
+  onDistribute,
+  onDuplicate,
+  onRotate,
 }: {
   doc: EngineRenderRequest;
   setDoc: (fn: (d: EngineRenderRequest) => EngineRenderRequest) => void;
@@ -1178,6 +1329,13 @@ function DesignPanel({
   addLayer: (l: EngineLayer) => void;
   moveLayer: (i: number, by: -1 | 1) => void;
   onError: (m: string | null) => void;
+  snap: boolean;
+  setSnap: (value: boolean) => void;
+  arrangeNote: string | null;
+  onAlign: (mode: AlignMode, relative: AlignRelative) => void;
+  onDistribute: (axis: DistributeAxis) => void;
+  onDuplicate: () => void;
+  onRotate: () => void;
 }) {
   const [exporting, setExporting] = useState<"png" | "svg" | null>(null);
   const [extractedPalette, setExtractedPalette] = useState<string[] | null>(null);
@@ -1189,6 +1347,7 @@ function DesignPanel({
   const [typeNote, setTypeNote] = useState<string | null>(null);
   const [layoutHistory, setLayoutHistory] = useState<EngineRenderRequest[]>([]);
   const [layoutNote, setLayoutNote] = useState<string | null>(null);
+  const [alignRelative, setAlignRelative] = useState<AlignRelative>("selection");
   const layer = doc.layers[selected];
 
   const palette = uniqueColours(extractedPalette ?? documentColours(doc));
@@ -1475,6 +1634,90 @@ function DesignPanel({
             </>
           ) : null}
         </div>
+      </Panel>
+
+      <Panel
+        title="Arrange"
+        subtitle="Align and space selected layers. Shift-click or drag a marquee to select more than one."
+      >
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <label className="text-xs font-semibold text-motive-tangerine">
+            Relative to
+            <select
+              value={alignRelative}
+              onChange={(event) =>
+                setAlignRelative(event.target.value === "page" ? "page" : "selection")
+              }
+              className={`mt-1 block rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+            >
+              <option value="selection">Selection</option>
+              <option value="page">Canvas</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-xs font-semibold text-motive-tangerine">
+            <input
+              type="checkbox"
+              checked={snap}
+              onChange={(event) => setSnap(event.target.checked)}
+              className="size-4 accent-motive-tangerine"
+            />
+            Snap drags to {SNAP_GRID} px
+          </label>
+        </div>
+
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <Button variant="secondary" onClick={() => onAlign("left", alignRelative)}>
+            Left
+          </Button>
+          <Button variant="secondary" onClick={() => onAlign("center", alignRelative)}>
+            Centre
+          </Button>
+          <Button variant="secondary" onClick={() => onAlign("right", alignRelative)}>
+            Right
+          </Button>
+          <Button variant="secondary" onClick={() => onAlign("top", alignRelative)}>
+            Top
+          </Button>
+          <Button variant="secondary" onClick={() => onAlign("middle", alignRelative)}>
+            Middle
+          </Button>
+          <Button variant="secondary" onClick={() => onAlign("bottom", alignRelative)}>
+            Bottom
+          </Button>
+        </div>
+
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            disabled={selection.length < 3}
+            onClick={() => onDistribute("x")}
+          >
+            Space horizontally
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={selection.length < 3}
+            onClick={() => onDistribute("y")}
+          >
+            Space vertically
+          </Button>
+          <Button variant="secondary" onClick={onDuplicate} disabled={!doc.layers.length}>
+            Duplicate (Ctrl+D)
+          </Button>
+          <Button variant="secondary" onClick={onRotate} disabled={!doc.layers.length}>
+            Rotate 90°
+          </Button>
+        </div>
+
+        <p className={`mt-2 text-xs ${CHROME.muted}`}>
+          Space is disabled until at least three layers are selected; it keeps
+          the outer two fixed and makes the gaps equal.
+        </p>
+        {arrangeNote ? (
+          <p role="status" className="mt-2 text-xs">
+            {arrangeNote}
+          </p>
+        ) : null}
       </Panel>
 
       <Panel title="Canvas">
