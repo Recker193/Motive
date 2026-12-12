@@ -418,6 +418,42 @@ export async function engineBatch(
   return engineJson<{ images: EngineRenderResponse[] }>("/v1/batch", { template, rows });
 }
 
+/** Seeded poster variants: one brief and a seed give differently composed posters. */
+export interface EngineVariantsRequest {
+  title: string;
+  subtitle?: string;
+  details?: string;
+  palette?: string[];
+  /** Hero photo, base64. */
+  image?: string;
+  seed: number;
+  count: number;
+  width?: number;
+  height?: number;
+}
+
+export interface EngineVariant {
+  index: number;
+  seed: number;
+  layout: string;
+  colors: { background: string; accent: string; ink: string };
+  /** A render request; the hero photo appears as the string `heroPlaceholder`. */
+  document: EngineRenderRequest;
+  /** PNG, base64. */
+  image: string;
+}
+
+export async function engineVariants(
+  payload: EngineVariantsRequest,
+): Promise<{ seed: number; heroPlaceholder: string; variants: EngineVariant[] }> {
+  const out = await engineJson<{
+    seed: number;
+    hero_placeholder: string;
+    variants: EngineVariant[];
+  }>("/v1/variants", { ...payload, render: true });
+  return { seed: out.seed, heroPlaceholder: out.hero_placeholder, variants: out.variants };
+}
+
 /* ------------------------------------------------------------------- AI */
 
 const AI_KEY_STORAGE = "motive.aiKey";

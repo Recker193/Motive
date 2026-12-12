@@ -51,6 +51,7 @@ import Studios from "./studios/Studios";
 import SceneStudio from "./studios/scene/SceneStudio";
 import VideoStudio from "./studios/video/VideoStudio";
 import { AssetShelf } from "./suite/AssetShelf";
+import { Variants, type Hero } from "./suite/Variants";
 import type { AppId, NewAsset, SuiteAsset } from "./suite/types";
 
 const APPS: { id: AppId; label: string; hint: string; glyph: string }[] = [
@@ -284,6 +285,12 @@ export default function App() {
   const [conceptBusy, setConceptBusy] = useState(false);
   const [conceptBy, setConceptBy] = useState<string | null>(null);
   const [mode, setMode] = useState<AppId>("vector");
+  // A document handed to the 2D app (e.g. a poster variant); consumed when 2D mounts.
+  const [openedDoc, setOpenedDoc] = useState<EngineRenderRequest | null>(null);
+  function go(id: AppId) {
+    if (id !== "vector") setOpenedDoc(null);
+    setMode(id);
+  }
 
   useEffect(() => {
     if (!signedIn) return;
@@ -294,7 +301,7 @@ export default function App() {
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
         e.preventDefault();
-        setMode(APPS[idx].id);
+        go(APPS[idx].id);
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -343,6 +350,14 @@ export default function App() {
         })
       : null;
   const activeVersion = versions[currentVersion] ?? null;
+  const heroes: Hero[] = [
+    ...(selectedReference
+      ? [{ id: "reference", name: "Current reference", url: selectedReference.pngDataUrl }]
+      : []),
+    ...shelf
+      .filter((a) => a.kind === "image")
+      .map((a) => ({ id: a.id, name: a.name, url: a.url, assetId: a.id })),
+  ];
   const furthest = versions.length > 0 ? 5 : selectedReference ? 4 : concept ? 3 : project ? 2 : 1;
 
   function fail(cause: unknown) {
@@ -812,7 +827,7 @@ export default function App() {
                 aria-pressed={active}
                 aria-label={`${a.label} (Alt+${idx + 1})`}
                 title={`${a.label}: ${a.hint} (Alt+${idx + 1})`}
-                onClick={() => setMode(a.id)}
+                onClick={() => go(a.id)}
                 className={`group flex min-w-[130px] flex-1 items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition ${CHROME.focus} ${
                   active
                     ? "border-motive-tangerine bg-motive-velvet text-motive-cream shadow-md ring-1 ring-motive-tangerine/40"
@@ -854,7 +869,7 @@ export default function App() {
         {mode !== "promo" ? (
           <div className="space-y-6">
             {mode === "vector" ? (
-              <Studios seed={studioSeed} only={["design"]} publish={publish} />
+              <Studios seed={openedDoc ?? studioSeed} only={["design"]} publish={publish} />
             ) : mode === "scene" ? (
               <SceneStudio assets={shelf} publish={publish} />
             ) : mode === "video" ? (
@@ -878,6 +893,17 @@ export default function App() {
             Brief → concept → reference → poster versions → motion and soundtrack, then batch posts below.
           </p>
         </Panel>
+        <div className="mt-6">
+          <Variants
+            defaults={{ title: concept?.title ?? title, subtitle: "" }}
+            heroes={heroes}
+            publish={publish}
+            onOpen={(doc) => {
+              setOpenedDoc(doc);
+              setMode("vector");
+            }}
+          />
+        </div>
         <div className="mt-6">
           <Stepper steps={STEPS} current={step} furthest={furthest} onSelect={setStep} />
         </div>
