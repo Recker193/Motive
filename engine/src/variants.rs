@@ -301,31 +301,57 @@ struct Ctx {
     layers: Vec<Value>,
 }
 
+fn shape_layer(
+    kind: &str,
+    (x, y, w, h): (f32, f32, f32, f32),
+    color: Rgb,
+    opacity: Option<(f32, f32)>,
+    rotation: Option<f32>,
+) -> Value {
+    let mut layer = Map::new();
+    layer.insert("type".into(), json!("shape"));
+    layer.insert("shape".into(), json!(kind));
+    layer.insert("x".into(), json!(x.round() as i64));
+    layer.insert("y".into(), json!(y.round() as i64));
+    layer.insert("w".into(), json!(w.round().max(1.0) as u32));
+    layer.insert("h".into(), json!(h.round().max(1.0) as u32));
+    layer.insert("color".into(), json!(hex(color)));
+    if let Some((top, bottom)) = opacity {
+        layer.insert("opacity".into(), json!(top));
+        layer.insert("to_opacity".into(), json!(bottom));
+    }
+    if let Some(r) = rotation {
+        layer.insert("rotation".into(), json!((r * 10.0).round() / 10.0));
+    }
+    Value::Object(layer)
+}
+
 impl Ctx {
     fn shape(
         &mut self,
         kind: &str,
-        (x, y, w, h): (f32, f32, f32, f32),
+        b: (f32, f32, f32, f32),
         color: Rgb,
         opacity: Option<(f32, f32)>,
         rotation: Option<f32>,
     ) {
-        let mut layer = Map::new();
-        layer.insert("type".into(), json!("shape"));
-        layer.insert("shape".into(), json!(kind));
-        layer.insert("x".into(), json!(x.round() as i64));
-        layer.insert("y".into(), json!(y.round() as i64));
-        layer.insert("w".into(), json!(w.round().max(1.0) as u32));
-        layer.insert("h".into(), json!(h.round().max(1.0) as u32));
-        layer.insert("color".into(), json!(hex(color)));
-        if let Some((top, bottom)) = opacity {
-            layer.insert("opacity".into(), json!(top));
-            layer.insert("to_opacity".into(), json!(bottom));
-        }
-        if let Some(r) = rotation {
-            layer.insert("rotation".into(), json!((r * 10.0).round() / 10.0));
-        }
-        self.layers.push(Value::Object(layer));
+        let layer = shape_layer(kind, b, color, opacity, rotation);
+        self.layers.push(layer);
+    }
+
+    /// Like `shape`, but placed at layer index `at`: decoration is positioned after the
+    /// type is laid out (so it can stay clear of it) yet drawn underneath it.
+    fn shape_at(
+        &mut self,
+        at: usize,
+        kind: &str,
+        b: (f32, f32, f32, f32),
+        color: Rgb,
+        opacity: Option<(f32, f32)>,
+        rotation: Option<f32>,
+    ) {
+        let layer = shape_layer(kind, b, color, opacity, rotation);
+        self.layers.insert(at.min(self.layers.len()), layer);
     }
 
     fn rect(&mut self, b: (f32, f32, f32, f32), color: Rgb) {
@@ -435,11 +461,8 @@ fn build(ctx: &mut Ctx, layout: usize) -> Result<(), ApiError> {
                     Some((0.0, 0.94)),
                     None,
                 );
-            } else {
-                let d = w * ctx.rng.range(0.7, 0.95);
-                let x = w * ctx.rng.range(0.3, 0.55);
-                ctx.shape("ellipse", (x, -d * 0.25, d, d), accent, None, None);
             }
+            let at = ctx.layers.len();
             let tilt = ctx.rng.chance(0.3).then(|| ctx.rng.range(-3.0, 3.0));
             let start = w * ctx.rng.range(0.19, 0.26);
             let (lines, size) = fit_block(&title, start, w - 2.0 * m, h * 0.42, 3)?;
@@ -448,15 +471,30 @@ fn build(ctx: &mut Ctx, layout: usize) -> Result<(), ApiError> {
             let y = top - title_h;
             ctx.block(&lines, size, (m, w - m), y, Align::Left, ink, tilt);
             ctx.rect((m, y - m * 0.6, w * 0.2, (h * 0.012).max(8.0)), accent);
+            if !ctx.hero {
+                // A big circle bleeding off the top, never reaching the type.
+                let room = y - m * 1.2;
+                let d = (w * ctx.rng.range(0.7, 0.95)).min(room / 0.75);
+                if d > w * 0.25 {
+                    let x = w * ctx.rng.range(0.3, 0.55);
+                    ctx.shape_at(at, "ellipse", (x, -d * 0.25, d, d), accent, None, None);
+                }
+            }
         }
         "centered" => {
             if ctx.hero {
                 ctx.hero((0.0, 0.0, w, h));
                 ctx.shape("rect", (0.0, 0.0, w, h), bg, Some((0.62, 0.62)), None);
             }
-            let d = w * ctx.rng.range(0.66, 0.82);
-            let (cx, cy) = (w / 2.0, h * ctx.rng.range(0.38, 0.46));
-            ctx.shape(
+            let at = ctx.layers.len();
+            // Footer first: the circle must stay above it.
+            let footer_top = ctx.footer((m, w - m), h - m, Align::Center, ink)?;
+            let limit = footer_top - m * 0.4;
+            let d = (w * ctx.rng.range(0.66, 0.82)).min(limit - m * 0.5);
+            let cx = w / 2.0;
+            let cy = (h * ctx.rng.range(0.38, 0.46)).clamp(m * 0.5 + d / 2.0, limit - d / 2.0);
+            ctx.shape_at(
+                at,
                 "ellipse",
                 (cx - d / 2.0, cy - d / 2.0, d, d),
                 accent,
@@ -474,7 +512,6 @@ fn build(ctx: &mut Ctx, layout: usize) -> Result<(), ApiError> {
                 on_accent,
                 None,
             );
-            ctx.footer((m, w - m), h - m, Align::Center, ink)?;
         }
         "top-banner" => {
             let band = h * ctx.rng.range(0.26, 0.34);
@@ -493,21 +530,35 @@ fn build(ctx: &mut Ctx, layout: usize) -> Result<(), ApiError> {
             let photo_h = h * 0.4;
             if ctx.hero {
                 ctx.hero((m, band + m, w - 2.0 * m, photo_h));
-            } else {
-                let d = w * ctx.rng.range(0.4, 0.6);
-                let x = if ctx.rng.chance(0.5) { m } else { w - m - d };
-                let rot = ctx.rng.range(-30.0, 30.0);
-                let squash = ctx.rng.range(0.55, 1.0);
-                ctx.shape(
-                    "ellipse",
-                    (x, band + m * 1.5, d, d * squash),
-                    ink,
-                    Some((0.85, 0.85)),
-                    Some(rot),
-                );
             }
+            let at = ctx.layers.len();
             let top = ctx.footer((m, w - m), h - m, Align::Left, ink)?;
             ctx.rect((m, top - m * 0.3, w - 2.0 * m, 4.0), accent);
+            if !ctx.hero {
+                // A tilted ellipse that fits between the banner and the footer rule.
+                let (y0, y1) = (band + m * 0.6, top - m * 0.8);
+                let (mut ew, mut eh) = (w * ctx.rng.range(0.4, 0.6), w * ctx.rng.range(0.3, 0.5));
+                let rot = ctx.rng.range(-18.0, 18.0);
+                let left = ctx.rng.chance(0.5);
+                let (sin, cos) = rot.to_radians().sin_cos();
+                let half_h =
+                    |ew: f32, eh: f32| ((ew / 2.0 * sin).powi(2) + (eh / 2.0 * cos).powi(2)).sqrt();
+                while half_h(ew, eh) * 2.0 > y1 - y0 && eh > 40.0 {
+                    (ew, eh) = (ew * 0.92, eh * 0.92);
+                }
+                if half_h(ew, eh) * 2.0 <= y1 - y0 {
+                    let x = if left { m } else { w - m - ew };
+                    let cy = (y0 + y1) / 2.0;
+                    ctx.shape_at(
+                        at,
+                        "ellipse",
+                        (x, cy - eh / 2.0, ew, eh),
+                        ink,
+                        Some((0.85, 0.85)),
+                        Some(rot),
+                    );
+                }
+            }
         }
         "diagonal" => {
             if ctx.hero {
@@ -515,8 +566,11 @@ fn build(ctx: &mut Ctx, layout: usize) -> Result<(), ApiError> {
                 ctx.shape("rect", (0.0, 0.0, w, h), bg, Some((0.55, 0.55)), None);
             } else {
                 for _ in 0..2 {
-                    let d = w * ctx.rng.range(0.12, 0.28);
-                    let (x, y) = (ctx.rng.range(0.0, w - d), ctx.rng.range(0.0, h - d));
+                    let d = w * ctx.rng.range(0.1, 0.22);
+                    let (x, y) = (
+                        ctx.rng.range(0.0, w - d),
+                        ctx.rng.range(0.0, (h * 0.4 - d).max(1.0)),
+                    );
                     let c = if ctx.rng.chance(0.5) { accent } else { ink };
                     ctx.shape("ellipse", (x, y, d, d), c, Some((0.9, 0.9)), None);
                 }
@@ -553,24 +607,30 @@ fn build(ctx: &mut Ctx, layout: usize) -> Result<(), ApiError> {
                     None,
                 );
             }
-            let d = w * ctx.rng.range(0.55, 0.8);
-            let x = w - d * ctx.rng.range(0.55, 0.8);
-            let y = -d * ctx.rng.range(0.15, 0.35);
-            ctx.shape("ellipse", (x, y, d, d), accent, None, None);
-            let dot = w * ctx.rng.range(0.04, 0.08);
-            ctx.shape(
-                "ellipse",
-                (x - dot * 1.5, y + d * 0.7, dot, dot),
-                ink,
-                None,
-                None,
-            );
+            let at = ctx.layers.len();
             let start = w * ctx.rng.range(0.18, 0.25);
             let (lines, size) = fit_block(&title, start, w - 2.0 * m, h * 0.4, 3)?;
             let top = ctx.footer((m, w - m), h - m, Align::Right, ink)?;
             let y = top - m * 0.9 - block_height(lines.len(), size);
             ctx.rect((m, top - m * 0.5, w - 2.0 * m, 4.0), ink);
             ctx.block(&lines, size, (m, w - m), y, Align::Right, ink, None);
+            // The badge hangs off the top-right corner and stays above the type.
+            let sink = ctx.rng.range(0.15, 0.35);
+            let d = (w * ctx.rng.range(0.55, 0.8)).min((y - m * 0.6) / (1.0 - sink));
+            if d > w * 0.2 {
+                let x = w - d * ctx.rng.range(0.55, 0.8);
+                let top_y = -d * sink;
+                ctx.shape_at(at, "ellipse", (x, top_y, d, d), accent, None, None);
+                let dot = w * ctx.rng.range(0.04, 0.08);
+                ctx.shape_at(
+                    at + 1,
+                    "ellipse",
+                    (x - dot * 1.5, top_y + d * 0.7, dot, dot),
+                    ink,
+                    None,
+                    None,
+                );
+            }
         }
         _ => {
             // split: a vertical title on a coloured panel, content on the right.
@@ -772,6 +832,107 @@ mod tests {
                 contrast(roles.on_accent, roles.accent) >= 4.5,
                 "seed {seed}"
             );
+        }
+    }
+
+    fn layer_hex(layer: &Value) -> Rgb {
+        parse_hex_color(layer["color"].as_str().unwrap()).unwrap()
+    }
+
+    /// Axis-aligned extent of a (possibly rotated) layer box: (x0, y0, x1, y1).
+    fn extent(layer: &Value, w: f32, h: f32) -> (f32, f32, f32, f32) {
+        let (x, y) = (
+            layer["x"].as_f64().unwrap() as f32,
+            layer["y"].as_f64().unwrap() as f32,
+        );
+        let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+        let (sin, cos) = layer["rotation"]
+            .as_f64()
+            .unwrap_or(0.0)
+            .to_radians()
+            .sin_cos();
+        let (sin, cos) = (sin as f32, cos as f32);
+        let ex = (w / 2.0 * cos).abs() + (h / 2.0 * sin).abs();
+        let ey = (w / 2.0 * sin).abs() + (h / 2.0 * cos).abs();
+        (cx - ex, cy - ey, cx + ex, cy + ey)
+    }
+
+    /// Does a shape (rect or ellipse, maybe rotated) cover any of a grid of points in a box?
+    fn covers(shape: &Value, (x0, y0, x1, y1): (f32, f32, f32, f32)) -> bool {
+        let f = |k: &str| shape[k].as_f64().unwrap() as f32;
+        let (sw, sh) = (f("w"), f("h"));
+        let (cx, cy) = (f("x") + sw / 2.0, f("y") + sh / 2.0);
+        let (sin, cos) = shape["rotation"]
+            .as_f64()
+            .unwrap_or(0.0)
+            .to_radians()
+            .sin_cos();
+        let (sin, cos) = (sin as f32, cos as f32);
+        let ellipse = shape["shape"] == "ellipse";
+        (0..=12).any(|i| {
+            (0..=4).any(|j| {
+                let px = x0 + (x1 - x0) * i as f32 / 12.0 - cx;
+                let py = y0 + (y1 - y0) * j as f32 / 4.0 - cy;
+                // Back into the shape's own frame.
+                let (lx, ly) = (px * cos + py * sin, -px * sin + py * cos);
+                if ellipse {
+                    (lx / (sw / 2.0)).powi(2) + (ly / (sh / 2.0)).powi(2) <= 1.0
+                } else {
+                    lx.abs() <= sw / 2.0 && ly.abs() <= sh / 2.0
+                }
+            })
+        })
+    }
+
+    #[test]
+    fn type_stays_on_canvas_and_never_sits_on_a_low_contrast_shape() {
+        for (cw, ch) in [(1080u32, 1350u32), (1080, 1080), (1080, 1920)] {
+            for seed in 0..40u64 {
+                let req = VariantsRequest {
+                    title: "Night Market on the Old Bridge".into(),
+                    subtitle: Some("Street food, vinyl & live jazz".into()),
+                    details: Some("Fri 14 Nov · Old Town · Free entry".into()),
+                    width: cw,
+                    height: ch,
+                    palette: None,
+                    image: None,
+                    seed,
+                    count: 6,
+                    render: false,
+                };
+                for v in run(&req).unwrap().variants {
+                    let layers = v.document["layers"].as_array().unwrap();
+                    for (i, t) in layers
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, l)| l["type"] == "text" && l.get("rotation").is_none())
+                    {
+                        let size = t["size"].as_f64().unwrap() as f32;
+                        let tw = width(t["text"].as_str().unwrap(), size).unwrap();
+                        let (x0, y0, x1, y1) = extent(t, tw, size);
+                        let at = format!("{cw}x{ch} seed {seed} {} text {:?}", v.layout, t["text"]);
+                        assert!(
+                            x0 >= 0.0 && x1 <= cw as f32 && y0 >= 0.0 && y1 <= ch as f32,
+                            "off canvas: {at} ({x0},{y0})-({x1},{y1})"
+                        );
+                        for under in layers[..i].iter().filter(|l| {
+                            l["type"] == "shape"
+                                && l.get("to_opacity").is_none()
+                                && l["opacity"].as_f64().unwrap_or(1.0) >= 0.5
+                        }) {
+                            let overlaps = covers(under, (x0, y0, x1, y1));
+                            if overlaps {
+                                let c = contrast(layer_hex(under), layer_hex(t));
+                                assert!(
+                                    c >= 3.0,
+                                    "{at} sits on a {} shape (contrast {c:.2})",
+                                    under["color"]
+                                );
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
