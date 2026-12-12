@@ -553,9 +553,14 @@ export default function SceneStudio({ publish }: AppProps) {
             }
           >
             {!connected ? (
-              <p className={`text-sm ${CHROME.muted}`}>
-                In Blender: enable the Motive Bridge add-on, click Start, paste the token here.
-              </p>
+              <div className="space-y-2 rounded-lg border border-motive-line bg-motive-bg/60 p-3 text-sm">
+                <p className="font-semibold text-motive-tangerine">Connect Blender checklist</p>
+                <ol className={`list-decimal space-y-1 pl-5 text-xs ${CHROME.muted}`}>
+                  <li>Install and enable <span className="font-semibold text-motive-cream">blender/motive_bridge.py</span> in Blender 4.x.</li>
+                  <li>Open the 3D Viewport N-panel → <span className="font-semibold text-motive-cream">Motive</span> → click <span className="font-semibold text-motive-cream">Start Bridge</span>.</li>
+                  <li>Click <span className="font-semibold text-motive-cream">Copy Token</span>, paste it above, and press <span className="font-semibold text-motive-cream">Connect</span>.</li>
+                </ol>
+              </div>
             ) : scene && scene.objects.length > 0 ? (
               <ul className="space-y-2" aria-label="Blender scene objects">
                 {scene.objects.map((obj) => {

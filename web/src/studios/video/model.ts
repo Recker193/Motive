@@ -93,6 +93,10 @@ export interface SoundtrackClip {
   /** Seconds of the source to play. */
   duration: number;
   volume: number;
+  /** Seconds to ramp audio in from silence. */
+  fadeIn?: number;
+  /** Seconds to ramp audio out to silence. */
+  fadeOut?: number;
 }
 
 export interface VideoTimeline {
@@ -111,7 +115,7 @@ export const TIMELINE_SCHEMA = [
   "clips play in array order; trim is seconds into the source; duration is seconds; transition is 'cut', 'crossfade', 'dip', 'wipe-left' or 'wipe-right' and joins this clip to the next.",
   "motion is 'none', 'zoom-in', 'zoom-out', 'pan-left' or 'pan-right'; grade is {exposure, contrast, saturation, temperature} in -1..1.",
   "title x/y are 0..1 canvas fractions, align is 'left', 'center' or 'right', animation is 'fade', 'slide' or 'none'; all times are seconds.",
-  "soundtrack is optional: {assetId, name, start, trim, duration, volume}; it places an audio shelf asset under the video with start/trim/duration in seconds and volume 0..1.",
+  "soundtrack is optional: {assetId, name, start, trim, duration, volume, fadeIn?, fadeOut?}; it places an audio shelf asset under the video with start/trim/duration/fadeIn/fadeOut in seconds and volume 0..1.",
 ].join("\n");
 
 export function emptyTimeline(width = 1080, height = 1080): VideoTimeline {

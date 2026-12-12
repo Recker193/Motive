@@ -133,10 +133,92 @@ export default function VideoStudio({ assets, publish }: AppProps) {
   const soundtrackAsset = soundtrack
     ? assetById.get(soundtrack.assetId) ?? null
     : null;
+  const [waveform, setWaveform] = useState<{ url: string; peaks: number[] } | null>(null);
+  const waveformPeaks =
+    soundtrackAsset?.url && waveform?.url === soundtrackAsset.url ? waveform.peaks : [];
+
+  useEffect(() => {
+    const url = soundtrackAsset?.url;
+    if (!url) return;
+    let cancelled = false;
+    const AudioCtor =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtor) return;
+    const ctx = new AudioCtor();
+    void (async () => {
+      try {
+        const res = await fetch(url);
+        const buf = await res.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(buf);
+        if (cancelled) return;
+        const data = decoded.getChannelData(0);
+        const bars = 120;
+        const block = Math.max(1, Math.floor(data.length / bars));
+        const peaks: number[] = [];
+        for (let i = 0; i < bars; i++) {
+          let max = 0;
+          const start = i * block;
+          const end = Math.min(data.length, start + block);
+          for (let j = start; j < end; j++) {
+            const abs = Math.abs(data[j]);
+            if (abs > max) max = abs;
+          }
+          peaks.push(max);
+        }
+        const top = Math.max(0.01, ...peaks);
+        setWaveform({ url, peaks: peaks.map((p) => p / top) });
+      } catch {
+        if (!cancelled) setWaveform(null);
+      } finally {
+        void ctx.close();
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [soundtrackAsset?.url]);
 
   useEffect(() => {
     playheadRef.current = playhead;
   }, [playhead]);
+
+  const shortcutsRef = useRef({
+    togglePlay: () => undefined as void,
+    splitSelected: () => undefined as void,
+    deleteSelected: () => undefined as void,
+  });
+  useEffect(() => {
+    shortcutsRef.current = {
+      togglePlay,
+      splitSelected,
+      deleteSelected: () => {
+        if (selectedClip) removeClip(selectedClip.id);
+      },
+    };
+  });
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) {
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.code === "Space") {
+        event.preventDefault();
+        shortcutsRef.current.togglePlay();
+      } else if (event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        shortcutsRef.current.splitSelected();
+      } else if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        shortcutsRef.current.deleteSelected();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // Preload every drawable shelf asset once, so edits and scrubs draw immediately.
   useEffect(() => {
@@ -182,6 +264,15 @@ export default function VideoStudio({ assets, publish }: AppProps) {
         return;
       }
       const target = soundtrack.trim + local;
+      const baseVol = clamp(soundtrack.volume, 0, 1);
+      const fadeIn = Math.max(0, soundtrack.fadeIn ?? 0);
+      const fadeOut = Math.max(0, soundtrack.fadeOut ?? 0);
+      let gainFactor = 1;
+      if (fadeIn > 0 && local < fadeIn) gainFactor = Math.min(gainFactor, local / fadeIn);
+      if (fadeOut > 0 && local > soundtrack.duration - fadeOut) {
+        gainFactor = Math.min(gainFactor, Math.max(0, (soundtrack.duration - local) / fadeOut));
+      }
+      audio.volume = clamp(baseVol * gainFactor, 0, 1);
       if (Math.abs(audio.currentTime - target) > 0.2) audio.currentTime = target;
       if (audio.paused) void audio.play().catch(() => undefined);
     }
@@ -478,6 +569,17 @@ export default function VideoStudio({ assets, publish }: AppProps) {
     let stream: MediaStream | null = null;
     let audioContext: AudioContext | null = null;
     let exportAudio: HTMLAudioElement | null = null;
+    let bufferSource: AudioBufferSourceNode | null = null;
+    let scheduledBuffer: {
+      source: AudioBufferSourceNode;
+      gain: GainNode;
+      start: number;
+      trim: number;
+      duration: number;
+      volume: number;
+      fadeIn: number;
+      fadeOut: number;
+    } | null = null;
     try {
       stream = canvas.captureStream(timeline.fps);
       const sound = timeline.soundtrack;
@@ -488,16 +590,38 @@ export default function VideoStudio({ assets, publish }: AppProps) {
           (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
         if (AudioCtor) {
           audioContext = new AudioCtor();
-          // Never await resume(): browsers can leave it pending when autoplay is
-          // blocked, which would stall the recorder before it starts.
           void audioContext.resume().catch(() => undefined);
-          exportAudio = new Audio(soundAsset.url);
-          exportAudio.preload = "auto";
-          const source = audioContext.createMediaElementSource(exportAudio);
-          const gain = audioContext.createGain();
-          gain.gain.value = sound.volume;
           const destination = audioContext.createMediaStreamDestination();
-          source.connect(gain).connect(destination);
+          try {
+            const resp = await fetch(soundAsset.url);
+            const raw = await resp.arrayBuffer();
+            const decoded = await audioContext.decodeAudioData(raw);
+            const src = audioContext.createBufferSource();
+            src.buffer = decoded;
+            const gain = audioContext.createGain();
+            gain.gain.value = clamp(sound.volume, 0, 1);
+            src.connect(gain).connect(destination);
+            bufferSource = src;
+            const maxPlayable = Math.max(0, decoded.duration - Math.max(0, sound.trim));
+            scheduledBuffer = {
+              source: src,
+              gain,
+              start: Math.max(0, sound.start),
+              trim: Math.max(0, sound.trim),
+              duration: Math.min(maxPlayable, Math.max(0.05, sound.duration)),
+              volume: clamp(sound.volume, 0, 1),
+              fadeIn: Math.max(0, sound.fadeIn ?? 0),
+              fadeOut: Math.max(0, sound.fadeOut ?? 0),
+            };
+          } catch {
+            // Fallback to HTMLAudioElement if decodeAudioData fails.
+            exportAudio = new Audio(soundAsset.url);
+            exportAudio.preload = "auto";
+            const source = audioContext.createMediaElementSource(exportAudio);
+            const gain = audioContext.createGain();
+            gain.gain.value = sound.volume;
+            source.connect(gain).connect(destination);
+          }
           const audioTrack = destination.stream.getAudioTracks()[0];
           if (audioTrack) stream.addTrack(audioTrack);
         }
@@ -524,6 +648,21 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       });
 
       recorder.start(100);
+      if (scheduledBuffer && audioContext && scheduledBuffer.duration > 0) {
+        const t0 = audioContext.currentTime + scheduledBuffer.start;
+        const tEnd = t0 + scheduledBuffer.duration;
+        const g = scheduledBuffer.gain.gain;
+        const vol = scheduledBuffer.volume;
+        g.setValueAtTime(scheduledBuffer.fadeIn > 0 ? 0.0001 : vol, t0);
+        if (scheduledBuffer.fadeIn > 0) {
+          g.linearRampToValueAtTime(vol, Math.min(tEnd, t0 + scheduledBuffer.fadeIn));
+        }
+        if (scheduledBuffer.fadeOut > 0 && tEnd - scheduledBuffer.fadeOut > t0) {
+          g.setValueAtTime(vol, tEnd - scheduledBuffer.fadeOut);
+          g.linearRampToValueAtTime(0.0001, tEnd);
+        }
+        scheduledBuffer.source.start(t0, scheduledBuffer.trim, scheduledBuffer.duration);
+      }
       const started = performance.now();
       await new Promise<void>((resolve) => {
         const tick = () => {
@@ -584,6 +723,11 @@ export default function VideoStudio({ assets, publish }: AppProps) {
           : "Export failed.",
       );
     } finally {
+      try {
+        bufferSource?.stop();
+      } catch {
+        // already stopped
+      }
       exportAudio?.pause();
       if (audioContext) void audioContext.close();
       stream?.getTracks().forEach((track) => track.stop());
@@ -894,6 +1038,36 @@ export default function VideoStudio({ assets, publish }: AppProps) {
                         className="mt-2 w-full accent-motive-tangerine"
                       />
                     </label>
+                    <label className="text-xs font-semibold text-motive-tangerine">
+                      Fade in (s)
+                      <input
+                        aria-label="Soundtrack fade in"
+                        type="number"
+                        min={0}
+                        max={30}
+                        step={0.1}
+                        value={soundtrack.fadeIn ?? 0}
+                        onChange={(event) =>
+                          updateSoundtrack({ fadeIn: clamp(Number(event.target.value), 0, 30) })
+                        }
+                        className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                      />
+                    </label>
+                    <label className="text-xs font-semibold text-motive-tangerine">
+                      Fade out (s)
+                      <input
+                        aria-label="Soundtrack fade out"
+                        type="number"
+                        min={0}
+                        max={30}
+                        step={0.1}
+                        value={soundtrack.fadeOut ?? 0}
+                        onChange={(event) =>
+                          updateSoundtrack({ fadeOut: clamp(Number(event.target.value), 0, 30) })
+                        }
+                        className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                      />
+                    </label>
                   </div>
                   <Button variant="secondary" onClick={removeSoundtrack}>
                     Remove soundtrack
@@ -988,10 +1162,15 @@ export default function VideoStudio({ assets, publish }: AppProps) {
                     }`}
                   >
                     {asset ? (
-                      <img
-                        src={asset.url}
-                        alt=""
-                        className="absolute inset-0 h-full w-full object-cover opacity-60"
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          backgroundImage: `url("${asset.url}")`,
+                          backgroundRepeat: "repeat-x",
+                          backgroundSize: "auto 100%",
+                          backgroundPosition: "left center",
+                        }}
+                        className="absolute inset-0 opacity-75"
                       />
                     ) : null}
                     <span className="absolute inset-x-0 bottom-0 bg-motive-bg/80 px-1 py-0.5 text-[10px]">
@@ -1003,18 +1182,42 @@ export default function VideoStudio({ assets, publish }: AppProps) {
             </div>
 
             {soundtrack ? (
-              <div className="relative mt-1 h-8 overflow-hidden rounded-lg border border-motive-wood bg-motive-bg">
-                <span className={`absolute left-2 top-0.5 text-[10px] ${CHROME.muted}`}>Audio</span>
-                <span
+              <div className="relative mt-1 h-10 overflow-hidden rounded-lg border border-motive-wood bg-motive-bg">
+                <span className={`absolute left-2 top-0.5 z-10 text-[10px] ${CHROME.muted}`}>Audio</span>
+                <div
                   title={soundtrack.name}
                   style={{
                     left: `${total > 0 ? (soundtrack.start / total) * 100 : 0}%`,
                     width: `${total > 0 ? Math.max(4, (soundtrack.duration / total) * 100) : 100}%`,
                   }}
-                  className="absolute bottom-0.5 top-0.5 truncate rounded bg-motive-tangerine/25 px-1 text-[10px] leading-6 text-motive-cream"
+                  className="absolute bottom-0.5 top-0.5 overflow-hidden rounded border border-motive-tangerine/50 bg-motive-tangerine/15 px-1 text-[10px] text-motive-cream"
                 >
-                  {soundtrack.name}
-                </span>
+                  {waveformPeaks.length > 0 ? (
+                    <svg
+                      viewBox={`0 0 ${waveformPeaks.length} 24`}
+                      preserveAspectRatio="none"
+                      aria-hidden="true"
+                      className="absolute inset-0 h-full w-full opacity-75"
+                    >
+                      {waveformPeaks.map((peak, i) => {
+                        const h = Math.max(2, peak * 22);
+                        return (
+                          <rect
+                            key={i}
+                            x={i + 0.1}
+                            y={(24 - h) / 2}
+                            width={0.75}
+                            height={h}
+                            className="fill-motive-tangerine"
+                          />
+                        );
+                      })}
+                    </svg>
+                  ) : null}
+                  <span className="relative z-10 truncate leading-8 drop-shadow">
+                    {soundtrack.name}
+                  </span>
+                </div>
               </div>
             ) : null}
 

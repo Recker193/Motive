@@ -92,6 +92,7 @@ Use "AI-generated" when the output was used mostly as produced; "AI-assisted" wh
 | `web/src/suite/Integrations.tsx` Settings: other AI provider keys (browser-only) and MCP setup snippets for coding agents | AI-assisted | Claude Code (Claude Sonnet 5.5) | Pending human review (PRSro) | N/A (code) | feat/enhancements | 2026-12-12 |
 | `engine/src/paint.rs`, `web/src/studios/FillControls.tsx` shape gradients and textures (PNG and SVG), image filter select, `fake_bridge` test double kept outside the repo | AI-assisted | Claude Code (Claude Sonnet 5.5) | Pending human review (PRSro) | N/A (code) | feat/combined | 2026-12-12 |
 | npm: `@fontsource-variable/fraunces`, `@fontsource-variable/manrope`, `@fontsource/ibm-plex-mono` (bundled fonts, same families as the frontend design) | Third-party, OFL-1.1 | npm | Licence checked in package.json | N/A | feat/enhancements | 2026-12-12 |
+| Video/Sound/3D polish: AudioBuffer-scheduled WebM export with fade in/out, repeating filmstrip clip thumbnails, decoded SVG audio waveform, Video keyboard shortcuts (Space/S/Delete), and Connect Blender checklist (`web/src/studios/video/model.ts`, `VideoStudio.tsx`, `web/src/studios/scene/SceneStudio.tsx`, `web/src/SuiteApp.tsx` MusicStudio wiring) | AI-assisted | Antigravity (Gemini 4 Hydrogen) | Pending human review | N/A (code) | feat/engine-bridge | 2026-12-12 |
 
 ## F. Pre-event material (ideas, sketches, research, process documents)
 
