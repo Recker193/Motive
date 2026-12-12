@@ -29,11 +29,26 @@ export class ApiError extends Error {
   }
 }
 
-/** Bearer token lives in memory only — never in localStorage. */
+/**
+ * Bearer token: in memory, mirrored to sessionStorage (this tab only, never localStorage) under
+ * the same key the account pages use, so one sign-in covers the whole app including /app/suite.
+ */
+const TOKEN_KEY = "motive:auth-token:v1";
 let authToken: string | null = null;
+try {
+  authToken = sessionStorage.getItem(TOKEN_KEY);
+} catch {
+  // storage blocked: the token stays in memory only
+}
 
 export function setAuthToken(token: string | null): void {
   authToken = token;
+  try {
+    if (token) sessionStorage.setItem(TOKEN_KEY, token);
+    else sessionStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // storage blocked: memory only
+  }
 }
 
 export function getAuthToken(): string | null {
@@ -284,6 +299,11 @@ export async function login(username: string, password: string): Promise<LoginRe
   });
   setAuthToken(response.access_token);
   return response;
+}
+
+/** Validates the stored token; rejects when it is missing, expired or revoked. */
+export async function currentUser(): Promise<{ username?: string }> {
+  return apiJson<{ username?: string }>("/auth/me", { method: "GET" });
 }
 
 export async function createProject(input: {

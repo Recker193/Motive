@@ -11,8 +11,11 @@ import {
   generateConcept,
   generateImage,
   generateMusic,
+  currentUser,
+  getAuthToken,
   login,
   probeServices,
+  setAuthToken,
   uploadAsset,
   type EngineAnimateRequest,
   type EngineRenderRequest,
@@ -290,6 +293,19 @@ export default function SuiteApp({
 }) {
   /* ---------------------------------------------------------- session */
   const [signedIn, setSignedIn] = useState(false);
+  // One sign-in for the whole app: if this tab already has a session, validate it instead of asking again.
+  const [restoring, setRestoring] = useState(() => Boolean(getAuthToken()));
+  useEffect(() => {
+    if (!getAuthToken()) return;
+    let live = true;
+    currentUser()
+      .then(() => live && setSignedIn(true))
+      .catch(() => setAuthToken(null))
+      .finally(() => live && setRestoring(false));
+    return () => {
+      live = false;
+    };
+  }, []);
   const [username, setUsername] = useState("demo");
   const [password, setPassword] = useState("demo1234");
   const [signingIn, setSigningIn] = useState(false);
@@ -752,6 +768,15 @@ export default function SuiteApp({
   }
 
   /* ------------------------------------------------------------ views */
+  if (!signedIn && restoring) {
+    return (
+      <div className={embedded ? "" : CHROME.page}>
+        <p role="status" className={`px-6 py-14 text-sm ${CHROME.muted}`}>
+          Opening your studio…
+        </p>
+      </div>
+    );
+  }
   if (!signedIn) {
     return (
       <div className={embedded ? "" : CHROME.page}>
