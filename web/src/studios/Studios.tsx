@@ -14,24 +14,19 @@ import {
   generateConcept,
   getAiKey,
   setAiKey,
-  uploadAsset,
-  uploadTextAsset,
   type AiConcept,
   type EngineAnimateBlock,
   type EngineGrade,
   type EngineLayer,
   type EngineRenderRequest,
-  type Project,
 } from "../lib/api";
-import {
-  base64ToBytes,
-  fileToPngDataUrl,
-  dataUrlToBase64,
-} from "../lib/raster";
-import { FILTERS, downloadDataUrl, type StudioChild } from "../lib/lineage";
+import { fileToPngDataUrl, dataUrlToBase64 } from "../lib/raster";
+import { FILTERS, downloadDataUrl } from "../lib/lineage";
 import { Badge, Button, CHROME, Panel, TextField } from "../components/ui";
+import { Copilot } from "../suite/Copilot";
+import type { AppProps } from "../suite/types";
 
-type Tab = "design" | "color" | "automate" | "agents";
+export type Tab = "design" | "color" | "automate" | "agents";
 
 const TABS: { id: Tab; label: string; hint: string }[] = [
   { id: "design", label: "Design", hint: "Layers, vector export" },
@@ -253,20 +248,48 @@ function Slider({
   );
 }
 
+const LAYER_TYPES = new Set(["shape", "text", "image"]);
+
+/** Shape check for an AI-edited document before it replaces the artist's. */
+export function isRenderRequest(v: unknown): v is EngineRenderRequest {
+  if (!v || typeof v !== "object") return false;
+  const d = v as Record<string, unknown>;
+  return (
+    typeof d.width === "number" &&
+    typeof d.height === "number" &&
+    typeof d.background === "string" &&
+    Array.isArray(d.layers) &&
+    d.layers.every(
+      (l) =>
+        l &&
+        typeof l === "object" &&
+        LAYER_TYPES.has((l as { type?: string }).type ?? "") &&
+        typeof (l as { x?: unknown }).x === "number" &&
+        typeof (l as { y?: unknown }).y === "number",
+    )
+  );
+}
+
+interface LogEntry {
+  by: "artist" | "ai";
+  text: string;
+  at: string;
+}
+
 export default function Studios({
   seed,
-  project,
-  posterAssetId,
-  versionIndex,
-  onSaved,
+  only,
+  publish,
 }: {
   seed: EngineRenderRequest | null;
-  project: Project | null;
-  posterAssetId: number | null;
-  versionIndex: number | null;
-  onSaved: (child: StudioChild) => void;
+  /** Which studio tabs this app shows (the suite splits them into separate apps). */
+  only?: Tab[];
+  publish?: AppProps["publish"];
 }) {
-  const [tab, setTab] = useState<Tab>("design");
+  const tabs = only ? TABS.filter((t) => only.includes(t.id)) : TABS;
+  const [tab, setTab] = useState<Tab>(tabs[0]?.id ?? "design");
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const [beforeAi, setBeforeAi] = useState<EngineRenderRequest | null>(null);
   const [doc, setDoc] = useState<EngineRenderRequest>(seed ?? EMPTY_DOC);
   const [selected, setSelected] = useState(0);
   const [preview, setPreview] = useState<string | null>(null);
@@ -406,16 +429,8 @@ export default function Studios({
 
   return (
     <div className="space-y-6">
-      {!project ? (
-        <p
-          role="status"
-          className="rounded-lg border border-motive-wood bg-motive-wood/20 p-3 text-sm"
-        >
-          Start a project in Workflow to save.
-        </p>
-      ) : null}
       <nav className="flex flex-wrap gap-2" aria-label="Studios">
-        {TABS.map((t) => (
+        {(tabs.length > 1 ? tabs : []).map((t) => (
           <button
             key={t.id}
             type="button"
@@ -452,19 +467,84 @@ export default function Studios({
       {tab === "agents" ? (
         <AgentsTab />
       ) : tab === "automate" ? (
-        <AutomateTab
-          doc={doc}
-          setDoc={setDoc}
-          canvas={canvas}
-          project={project}
-          posterAssetId={posterAssetId}
-          versionIndex={versionIndex}
-          onSaved={onSaved}
-        />
+        <AutomateTab doc={doc} setDoc={setDoc} canvas={canvas} />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[1fr_1.1fr]">
           {canvas}
           {tab === "design" ? (
+            <div className="space-y-4">
+            <Copilot
+              studio="vector"
+              document={doc}
+              validate={isRenderRequest}
+              suggestions={[
+                "Add a bold title and a tangerine accent bar",
+                "Make it feel like a velvet jazz-club poster",
+                "Tidy the layout to a clean grid",
+              ]}
+              onApply={(next, summary) => {
+                setBeforeAi(doc);
+                setDoc(next);
+                setSelected(0);
+                setLog((l) => [...l, { by: "ai", text: summary, at: new Date().toLocaleTimeString() }]);
+              }}
+            />
+            <Panel
+              title="Collaboration log"
+              subtitle="Who changed what. The AI never overwrites without an undo."
+              aside={
+                <div className="flex gap-2">
+                  {beforeAi ? (
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        setDoc(beforeAi);
+                        setBeforeAi(null);
+                        setLog((l) => [...l, { by: "artist", text: "Undid the AI edit", at: new Date().toLocaleTimeString() }]);
+                      }}
+                    >
+                      Undo AI edit
+                    </Button>
+                  ) : null}
+                  {publish ? (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        void engineRender(doc)
+                          .then((r) => {
+                            const aiTouched = log.some((e) => e.by === "ai");
+                            publish({
+                              name: `2D design ${new Date().toLocaleTimeString()}`,
+                              kind: "image",
+                              url: `data:image/png;base64,${r.image}`,
+                              origin: aiTouched ? "ai" : "artist",
+                              app: "vector",
+                            });
+                            setLog((l) => [...l, { by: "artist", text: "Published to the shelf", at: new Date().toLocaleTimeString() }]);
+                          })
+                          .catch((cause) => setError(errorText(cause)));
+                      }}
+                    >
+                      Publish to shelf
+                    </Button>
+                  ) : null}
+                </div>
+              }
+            >
+              {log.length ? (
+                <ol className="space-y-1 text-sm">
+                  {log.map((e, i) => (
+                    <li key={i} className="flex gap-2">
+                      <Badge tone={e.by === "ai" ? "accent" : "neutral"}>{e.by}</Badge>
+                      <span className="flex-1">{e.text}</span>
+                      <span className={CHROME.muted}>{e.at}</span>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className={`text-sm ${CHROME.muted}`}>Edit by hand or ask the AI; both show up here.</p>
+              )}
+            </Panel>
             <DesignPanel
               doc={doc}
               setDoc={setDoc}
@@ -475,20 +555,13 @@ export default function Studios({
               removeLayer={removeLayer}
               moveLayer={moveLayer}
               onError={setError}
-              project={project}
-              posterAssetId={posterAssetId}
-              versionIndex={versionIndex}
-              onSaved={onSaved}
             />
+            </div>
           ) : (
             <ColorMotionPanel
               doc={doc}
               updateLayer={updateLayer}
               onError={setError}
-              project={project}
-              posterAssetId={posterAssetId}
-              versionIndex={versionIndex}
-              onSaved={onSaved}
             />
           )}
         </div>
@@ -509,10 +582,6 @@ function DesignPanel({
   removeLayer,
   moveLayer,
   onError,
-  project,
-  posterAssetId,
-  versionIndex,
-  onSaved,
 }: {
   doc: EngineRenderRequest;
   setDoc: (fn: (d: EngineRenderRequest) => EngineRenderRequest) => void;
@@ -523,14 +592,8 @@ function DesignPanel({
   removeLayer: (i: number) => void;
   moveLayer: (i: number, by: -1 | 1) => void;
   onError: (m: string | null) => void;
-  project: Project | null;
-  posterAssetId: number | null;
-  versionIndex: number | null;
-  onSaved: (child: StudioChild) => void;
 }) {
   const [exporting, setExporting] = useState<"png" | "svg" | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const layer = doc.layers[selected];
 
   async function exportAs(kind: "png" | "svg") {
@@ -553,54 +616,6 @@ function DesignPanel({
       onError(errorText(cause));
     } finally {
       setExporting(null);
-    }
-  }
-
-  async function saveToProject() {
-    if (!project || posterAssetId === null) return;
-    setSaving(true);
-    setSavedMessage(null);
-    try {
-      const png = await engineRender(doc);
-      const file = new File(
-        [base64ToBytes(png.image)],
-        `design-v${versionIndex ?? "x"}.png`,
-        { type: "image/png" },
-      );
-      const pngAsset = await uploadAsset(
-        project.id,
-        file,
-        "engine",
-        posterAssetId,
-      );
-      onSaved({
-        assetId: pngAsset.id,
-        filename: pngAsset.filename,
-        studio: "Design",
-        origin: "engine",
-        parentAssetId: posterAssetId,
-      });
-
-      const svg = (await engineSvg(doc)).svg;
-      const svgAsset = await uploadTextAsset(project.id, {
-        filename: `design-v${versionIndex ?? "x"}.svg`,
-        content: svg,
-        parentAssetId: posterAssetId,
-      });
-      onSaved({
-        assetId: svgAsset.id,
-        filename: svgAsset.filename,
-        studio: "Design",
-        origin: "engine",
-        parentAssetId: posterAssetId,
-      });
-      setSavedMessage(
-        `PNG saved as asset #${pngAsset.id}. SVG stored as text in asset #${svgAsset.id} (the upload API does not accept .svg).`,
-      );
-    } catch (cause) {
-      onError(errorText(cause));
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -728,40 +743,6 @@ function DesignPanel({
             </>
           ) : null}
         </div>
-      </Panel>
-
-      <Panel
-        title="Project"
-        subtitle={
-          versionIndex === null
-            ? "Render a poster in Workflow first so the studio output has a parent version."
-            : `Saves under version ${versionIndex}, next to the poster it came from.`
-        }
-      >
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            busy={saving}
-            busyLabel="Saving"
-            disabled={!project || posterAssetId === null}
-            onClick={() => void saveToProject()}
-          >
-            Save to project
-          </Button>
-          {!project ? (
-            <span className={`text-xs ${CHROME.muted}`}>
-              Start a project in Workflow to save.
-            </span>
-          ) : posterAssetId === null ? (
-            <span className={`text-xs ${CHROME.muted}`}>
-              Re-render the poster in Workflow so it has a saved asset.
-            </span>
-          ) : null}
-        </div>
-        {savedMessage ? (
-          <p className="mt-3 text-sm" role="status">
-            {savedMessage}
-          </p>
-        ) : null}
       </Panel>
 
       <Panel title="Canvas">
@@ -945,23 +926,13 @@ function ColorMotionPanel({
   doc,
   updateLayer,
   onError,
-  project,
-  posterAssetId,
-  versionIndex,
-  onSaved,
 }: {
   doc: EngineRenderRequest;
   updateLayer: (i: number, patch: Partial<EngineLayer>) => void;
   onError: (m: string | null) => void;
-  project: Project | null;
-  posterAssetId: number | null;
-  versionIndex: number | null;
-  onSaved: (child: StudioChild) => void;
 }) {
   const [gif, setGif] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const imageIndexes = doc.layers.flatMap((l, i) =>
     l.type === "image" ? [i] : [],
   );
@@ -972,70 +943,6 @@ function ColorMotionPanel({
   function setGrade(patch: Partial<EngineGrade>) {
     for (const i of imageIndexes)
       updateLayer(i, { grade: { ...grade, ...patch } });
-  }
-
-  async function saveToProject() {
-    if (!project || posterAssetId === null) return;
-    setSaving(true);
-    setSavedMessage(null);
-    try {
-      const graded = await engineRender(doc);
-      const pngFile = new File(
-        [base64ToBytes(graded.image)],
-        `graded-v${versionIndex ?? "x"}.png`,
-        { type: "image/png" },
-      );
-      const pngAsset = await uploadAsset(
-        project.id,
-        pngFile,
-        "engine",
-        posterAssetId,
-      );
-      onSaved({
-        assetId: pngAsset.id,
-        filename: pngAsset.filename,
-        studio: "Colour & Motion",
-        origin: "engine",
-        parentAssetId: posterAssetId,
-      });
-
-      let gifBase64 = gif?.split(",")[1] ?? null;
-      if (!gifBase64) {
-        const k = Math.min(1, 720 / Math.max(doc.width, doc.height));
-        const motion = await engineAnimate({
-          render: scaleRequest(doc, k),
-          frames: 24,
-          fps: 12,
-        });
-        gifBase64 = motion.image;
-        setGif(`data:image/gif;base64,${motion.image}`);
-      }
-      const gifFile = new File(
-        [base64ToBytes(gifBase64)],
-        `motion-v${versionIndex ?? "x"}.gif`,
-        { type: "image/gif" },
-      );
-      const gifAsset = await uploadAsset(
-        project.id,
-        gifFile,
-        "engine",
-        posterAssetId,
-      );
-      onSaved({
-        assetId: gifAsset.id,
-        filename: gifAsset.filename,
-        studio: "Colour & Motion",
-        origin: "engine",
-        parentAssetId: posterAssetId,
-      });
-      setSavedMessage(
-        `Graded PNG saved as asset #${pngAsset.id}; GIF saved as asset #${gifAsset.id}.`,
-      );
-    } catch (cause) {
-      onError(errorText(cause));
-    } finally {
-      setSaving(false);
-    }
   }
 
   async function renderGif() {
@@ -1253,40 +1160,6 @@ function ColorMotionPanel({
           </div>
         ) : null}
       </Panel>
-
-      <Panel
-        title="Project"
-        subtitle={
-          versionIndex === null
-            ? "Render a poster in Workflow first so the studio output has a parent version."
-            : `Saves the graded PNG and the GIF under version ${versionIndex}.`
-        }
-      >
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            busy={saving}
-            busyLabel="Saving"
-            disabled={!project || posterAssetId === null}
-            onClick={() => void saveToProject()}
-          >
-            Save to project
-          </Button>
-          {!project ? (
-            <span className={`text-xs ${CHROME.muted}`}>
-              Start a project in Workflow to save.
-            </span>
-          ) : posterAssetId === null ? (
-            <span className={`text-xs ${CHROME.muted}`}>
-              Re-render the poster in Workflow so it has a saved asset.
-            </span>
-          ) : null}
-        </div>
-        {savedMessage ? (
-          <p className="mt-3 text-sm" role="status">
-            {savedMessage}
-          </p>
-        ) : null}
-      </Panel>
     </div>
   );
 }
@@ -1303,23 +1176,14 @@ function AutomateTab({
   doc,
   setDoc,
   canvas,
-  project,
-  posterAssetId,
-  versionIndex,
-  onSaved,
 }: {
   doc: EngineRenderRequest;
   setDoc: (fn: (d: EngineRenderRequest) => EngineRenderRequest) => void;
   canvas: React.ReactNode;
-  project: Project | null;
-  posterAssetId: number | null;
-  versionIndex: number | null;
-  onSaved: (child: StudioChild) => void;
 }) {
   const [csv, setCsv] = useState(SAMPLE_ROWS);
   const [results, setResults] = useState<{ url: string; label: string }[]>([]);
   const [busy, setBusy] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const rows = parseRows(csv);
   const placeholders = JSON.stringify(doc).match(/\{\{\w+\}\}/g) ?? [];
@@ -1341,44 +1205,6 @@ function AutomateTab({
       });
       return { ...d, layers };
     });
-  }
-
-  async function saveToProject() {
-    if (!project || posterAssetId === null || results.length === 0) return;
-    setSaving(true);
-    setMessage(null);
-    try {
-      let saved = 0;
-      for (const [index, result] of results.entries()) {
-        const base64 = result.url.split(",")[1] ?? "";
-        const file = new File(
-          [base64ToBytes(base64)],
-          `automation-v${versionIndex ?? "x"}-${index + 1}.png`,
-          { type: "image/png" },
-        );
-        const asset = await uploadAsset(
-          project.id,
-          file,
-          "engine",
-          posterAssetId,
-        );
-        onSaved({
-          assetId: asset.id,
-          filename: asset.filename,
-          studio: "Automation",
-          origin: "engine",
-          parentAssetId: posterAssetId,
-        });
-        saved += 1;
-      }
-      setMessage(
-        `Saved ${saved} posts under version ${versionIndex ?? "?"}: one parent, ${saved} children.`,
-      );
-    } catch (cause) {
-      setMessage(errorText(cause));
-    } finally {
-      setSaving(false);
-    }
   }
 
   async function run() {
@@ -1451,37 +1277,18 @@ function AutomateTab({
           <Panel
             title="Output"
             aside={
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    results.forEach((r, i) =>
-                      downloadDataUrl(r.url, `motive-${i + 1}.png`),
-                    )
-                  }
-                >
-                  Download all
-                </Button>
-                <Button
-                  busy={saving}
-                  busyLabel="Saving"
-                  disabled={!project || posterAssetId === null}
-                  onClick={() => void saveToProject()}
-                >
-                  Save to project
-                </Button>
-              </div>
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  results.forEach((r, i) =>
+                    downloadDataUrl(r.url, `motive-${i + 1}.png`),
+                  )
+                }
+              >
+                Download all
+              </Button>
             }
           >
-            {!project ? (
-              <p className={`mb-3 text-xs ${CHROME.muted}`}>
-                Start a project in Workflow to save.
-              </p>
-            ) : posterAssetId === null ? (
-              <p className={`mb-3 text-xs ${CHROME.muted}`}>
-                Re-render the poster in Workflow so the generated posts have a parent.
-              </p>
-            ) : null}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {results.map((r, i) => (
                 <figure key={i} className="space-y-1">

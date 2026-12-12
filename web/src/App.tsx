@@ -18,12 +18,7 @@ import {
   type Project,
 } from "./lib/api";
 import { conceptFromBrief, conceptToPrompt, type Concept } from "./lib/mockConcept";
-import {
-  base64ToBytes,
-  blobToPngDataUrl,
-  dataUrlToBase64,
-  fileToPngDataUrl,
-} from "./lib/raster";
+import { blobToPngDataUrl, dataUrlToBase64, fileToPngDataUrl } from "./lib/raster";
 import {
   FILTERS,
   buildLineage,
@@ -31,7 +26,6 @@ import {
   downloadJson,
   withoutPayloads,
   type FilterName,
-  type StudioChild,
   type Version,
 } from "./lib/lineage";
 import {
@@ -47,6 +41,18 @@ import {
 } from "./components/ui";
 import { PageFooter, Wordmark } from "./components/Brand";
 import Studios from "./studios/Studios";
+import SceneStudio from "./studios/scene/SceneStudio";
+import VideoStudio from "./studios/video/VideoStudio";
+import { AssetShelf } from "./suite/AssetShelf";
+import type { AppId, NewAsset, SuiteAsset } from "./suite/types";
+
+const APPS: { id: AppId; label: string }[] = [
+  { id: "vector", label: "2D" },
+  { id: "scene", label: "3D" },
+  { id: "video", label: "Video" },
+  { id: "promo", label: "Promo" },
+  { id: "settings", label: "Settings" },
+];
 
 const STEPS: readonly StepInfo[] = [
   { id: 1, label: "Idea" },
@@ -82,14 +88,6 @@ interface Soundtrack {
   prompt: string;
   origin: "ai";
   url: string;
-}
-
-function originTone(
-  origin: StudioChild["origin"],
-): "neutral" | "mock" | "accent" {
-  if (origin === "ai") return "mock";
-  if (origin === "engine") return "accent";
-  return "neutral";
 }
 
 function errorMessage(error: unknown): string {
@@ -195,7 +193,13 @@ export default function App() {
   const [concept, setConcept] = useState<Concept | null>(null);
   const [conceptBusy, setConceptBusy] = useState(false);
   const [conceptBy, setConceptBy] = useState<string | null>(null);
-  const [mode, setMode] = useState<"workflow" | "studios">("workflow");
+  const [mode, setMode] = useState<AppId>("vector");
+  const [shelf, setShelf] = useState<SuiteAsset[]>([]);
+  const publish = (asset: NewAsset): SuiteAsset => {
+    const stored = { ...asset, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
+    setShelf((current) => [...current, stored]);
+    return stored;
+  };
   const [references, setReferences] = useState<Reference[]>([]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [generatingRef, setGeneratingRef] = useState(false);
@@ -212,7 +216,6 @@ export default function App() {
   const [animating, setAnimating] = useState(false);
   const [soundtrack, setSoundtrack] = useState<Soundtrack | null>(null);
   const [soundtrackBusy, setSoundtrackBusy] = useState(false);
-  const [studioChildren, setStudioChildren] = useState<StudioChild[]>([]);
 
   /* ------------------------------------------------------------ chrome */
   const [error, setError] = useState<string | null>(null);
@@ -434,32 +437,11 @@ export default function App() {
     try {
       const request = buildRequest(selectedReference, posterTitle, posterFilter, posterAccent);
       const response = await engineRender(request);
-      const index = versions.length + 1;
-      // Store the poster so studios can hang their outputs off this version.
-      let assetId: number | null = null;
-      if (project) {
-        try {
-          const file = new File([base64ToBytes(response.image)], `poster-v${index}.png`, {
-            type: "image/png",
-          });
-          const asset = await uploadAsset(
-            project.id,
-            file,
-            "engine",
-            selectedReference.assetId,
-          );
-          assetId = asset.id;
-        } catch (cause) {
-          // The render is still useful in the browser; the lineage is not saved.
-          fail(cause);
-        }
-      }
       const version: Version = {
-        index,
+        index: versions.length + 1,
         title: posterTitle,
         filter: posterFilter,
         accent: posterAccent,
-        assetId,
         pngDataUrl: `data:image/png;base64,${response.image}`,
         request: withoutPayloads(request),
         createdAt: new Date().toISOString(),
@@ -472,14 +454,6 @@ export default function App() {
     } finally {
       setRendering(false);
     }
-  }
-
-  function handleStudioSaved(child: StudioChild) {
-    setStudioChildren((current) =>
-      current.some((item) => item.assetId === child.assetId)
-        ? current
-        : [...current, child],
-    );
   }
 
   function restoreVersion(index: number) {
@@ -525,15 +499,13 @@ export default function App() {
       let assetId: number | null = null;
       let filename = "motion.gif";
       try {
-        const file = new File([base64ToBytes(response.image)], "motion.gif", {
-          type: "image/gif",
-        });
-        const asset = await uploadAsset(
-          project.id,
-          file,
-          "engine",
-          activeVersion.assetId,
-        );
+        const binary = atob(response.image);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index += 1) {
+          bytes[index] = binary.charCodeAt(index);
+        }
+        const file = new File([bytes], "motion.gif", { type: "image/gif" });
+        const asset = await uploadAsset(project.id, file, "engine");
         assetId = asset.id;
         filename = asset.filename;
       } catch (cause) {
@@ -590,7 +562,6 @@ export default function App() {
           filename: selectedReference.filename,
         },
         versions,
-        children: studioChildren,
         motion,
         soundtrack,
       }),
@@ -677,21 +648,21 @@ export default function App() {
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-motive-wood/60 pb-6">
           <Wordmark compact />
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <div className="flex rounded-lg border border-motive-wood p-0.5" role="group" aria-label="Mode">
-              {(["workflow", "studios"] as const).map((m) => (
+            <nav className="flex rounded-lg border border-motive-wood p-0.5" aria-label="Apps">
+              {APPS.map((a) => (
                 <button
-                  key={m}
+                  key={a.id}
                   type="button"
-                  aria-pressed={mode === m}
-                  onClick={() => setMode(m)}
-                  className={`rounded-md px-3 py-1 font-semibold capitalize ${CHROME.focus} ${
-                    mode === m ? "bg-motive-tangerine text-motive-bg" : "text-motive-cream/80"
+                  aria-pressed={mode === a.id}
+                  onClick={() => setMode(a.id)}
+                  className={`rounded-md px-3 py-1 font-semibold ${CHROME.focus} ${
+                    mode === a.id ? "bg-motive-tangerine text-motive-bg" : "text-motive-cream/80"
                   }`}
                 >
-                  {m}
+                  {a.label}
                 </button>
               ))}
-            </div>
+            </nav>
             {conceptBy ? (
               <Badge tone={conceptBy.startsWith("AI") ? "accent" : "mock"}>{conceptBy}</Badge>
             ) : null}
@@ -700,18 +671,33 @@ export default function App() {
           </div>
         </header>
 
-        {mode === "studios" ? (
-          <div className="mt-6">
-            <Studios
-              seed={studioSeed}
-              project={project}
-              posterAssetId={activeVersion?.assetId ?? null}
-              versionIndex={activeVersion?.index ?? null}
-              onSaved={handleStudioSaved}
-            />
+        {mode !== "promo" ? (
+          <div className="mt-6 space-y-6">
+            {mode === "vector" ? (
+              <Studios seed={studioSeed} only={["design"]} publish={publish} />
+            ) : mode === "scene" ? (
+              <SceneStudio assets={shelf} publish={publish} />
+            ) : mode === "video" ? (
+              <VideoStudio assets={shelf} publish={publish} />
+            ) : (
+              <Studios seed={null} only={["agents"]} />
+            )}
+            {mode !== "settings" ? (
+              <Panel title="Shelf" subtitle="Work shared between the apps, with who made it and what it came from.">
+                <AssetShelf assets={shelf} />
+              </Panel>
+            ) : null}
           </div>
         ) : (
           <>
+        <Panel
+          title="Promo"
+          subtitle="The promotional layer: turn the project into posts from a reference prompt (AI with your key, or the labelled offline concept)."
+        >
+          <p className={`text-sm ${CHROME.muted}`}>
+            Brief → concept → reference → poster versions → motion and soundtrack, then batch posts below.
+          </p>
+        </Panel>
         <div className="mt-6">
           <Stepper steps={STEPS} current={step} furthest={furthest} onSelect={setStep} />
         </div>
@@ -1169,7 +1155,6 @@ export default function App() {
                           filename: selectedReference.filename,
                         },
                         versions,
-                        children: studioChildren,
                         motion,
                         soundtrack,
                       }),
@@ -1211,72 +1196,11 @@ export default function App() {
                   1080×1350 · {activeVersion.filter} · v{activeVersion.index}
                 </p>
               ) : null}
-              {studioChildren.length > 0 ? (
-                <p className={`mt-1 text-xs ${CHROME.muted}`}>
-                  {studioChildren.length} studio output
-                  {studioChildren.length === 1 ? "" : "s"} saved with lineage.
-                </p>
-              ) : null}
             </section>
-
-            <div className="mt-6">
-              <Panel
-                title="Lineage"
-                subtitle="Studio output hangs off the version it came from."
-              >
-                {versions.length === 0 ? (
-                  <p className={`text-sm ${CHROME.muted}`}>No versions yet.</p>
-                ) : (
-                  <ul className="space-y-4">
-                    {versions.map((version) => {
-                      const children = studioChildren.filter(
-                        (child) =>
-                          version.assetId !== null &&
-                          child.parentAssetId === version.assetId,
-                      );
-                      return (
-                        <li key={version.index}>
-                          <p className="text-sm font-semibold">
-                            v{version.index} · {version.title}
-                          </p>
-                          <p className={`text-xs ${CHROME.muted}`}>
-                            poster asset{" "}
-                            {version.assetId === null
-                              ? "not stored"
-                              : `#${version.assetId}`}
-                          </p>
-                          {children.length === 0 ? (
-                            <p className={`mt-1 text-xs ${CHROME.muted}`}>
-                              No studio output for this version yet.
-                            </p>
-                          ) : (
-                            <ul className="mt-2 space-y-1">
-                              {children.map((child) => (
-                                <li
-                                  key={child.assetId}
-                                  className="flex flex-wrap items-center gap-2 text-xs"
-                                >
-                                  <Badge tone={originTone(child.origin)}>
-                                    {child.origin}
-                                  </Badge>
-                                  <span className="font-semibold">
-                                    {child.studio}
-                                  </span>
-                                  <span className={CHROME.muted}>
-                                    {child.filename} · asset #{child.assetId}
-                                  </span>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </Panel>
-            </div>
           </aside>
+        </div>
+        <div className="mt-6">
+          <Studios seed={studioSeed} only={["automate"]} publish={publish} />
         </div>
           </>
         )}
