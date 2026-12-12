@@ -175,6 +175,16 @@ Request:
 - Measured: 24 frames at 540×675 with a photo, a scrim, a title and an accent in about 0.56 s, 225 KiB.
 - Fixture: `engine/fixtures/demo_animate.json` (used by the smoke scripts).
 
+## Studios on the same layers: grade, SVG, batch, MCP
+
+- **Colour grade**: image layers take `"grade": {exposure, contrast, saturation, temperature, vignette}`.
+- **`POST /v1/svg`**: the layer stack as an editable SVG (vector rects, outlined text, embedded images).
+- **`POST /v1/batch`**: `{template, rows}` → one PNG per row, `{{key}}` placeholders filled from each row.
+- **`motive-mcp`**: the same tools for agents over MCP stdio.
+  `claude mcp add motive -- "$PWD/target/release/motive-mcp"` (or use the repo's `.mcp.json`).
+
+Shapes and limits: `docs/CONTRACT.md`. Tests: `tests/studios.rs` (includes a stdio MCP round trip).
+
 ## Validation / limits / behavior
 
 - Body limit: **20 MB** (`413 PAYLOAD_TOO_LARGE`, JSON error shape)
