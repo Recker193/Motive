@@ -1,6 +1,6 @@
 # Motive Contract (slice)
 
-Status: hackathon slice contract (engine section only). This is the source of truth for the UI ↔ backend ↔ engine boundary for the implemented endpoints.
+Status: hackathon slice contract (engine + backend bridge). This is the source of truth for the UI ↔ backend ↔ engine boundary for the implemented endpoints.
 
 ## Shared rules
 
@@ -139,3 +139,46 @@ Request:
 `#0b0d1a`, a 16x16 embedded image layer at `540x675` with `"filter":"neon"`, an accent rect in `#ff3cac`
 and the title `MIDNIGHT JAZZ` at size 120 in `#f5f5f5`. It is a regular request body: `--data-binary @engine/fixtures/demo_render.json`.
 Any change to the contract above must keep this fixture rendering with `200`.
+
+## Backend bridge
+
+The Python backend wraps the engine for anything that must become a stored asset.
+Both routes require a bearer token and the project's owner; an `asset_id` must
+belong to the project in the URL (otherwise `404 asset_not_found`).
+
+### `POST /api/v1/projects/{id}/render`
+
+The body is exactly the `/v1/render` body above. One addition: an image layer may
+name a project asset (`"asset_id": 12`) instead of embedding `"image"`. The
+backend reads the file, base64-encodes it and sends it to the engine with the
+`asset_id` removed; every other field (`fit`, `opacity`, `to_opacity`, `filter`,
+`width`, ...) is forwarded untouched.
+
+On success the response is `201` with the normal `AssetRead` shape for the new
+PNG: `source` `generated`, `origin` `engine`, `parent_asset_id` set to the first
+image layer's asset (or `null` for an inline-only render).
+
+An SVG reference returns `422 asset_not_raster` before the engine is called; the
+engine only decodes PNG, JPEG and WebP, and rasterising an SVG needs a new
+dependency the slice does not add.
+
+### `POST /api/v1/projects/{id}/palette`
+
+```json
+{"asset_id": 12, "count": 5}
+```
+
+`count` is 1–8 (default 5), matching the engine. The response is
+`{"colors": ["#0b0d1a", ...]}`. The engine is not called for an SVG asset
+(same `422 asset_not_raster`).
+
+### Error mapping
+
+| Situation | API response |
+|---|---|
+| Engine `{"error":{"code","message"}}` with 4xx | Same status, `{"detail": message, "code": lowercase(code)}` |
+| Engine 5xx | `502 engine_error` |
+| Engine unreachable or timed out | `503 engine_unavailable` |
+| `asset_id` in another project / another owner | `404 asset_not_found` |
+| `asset_id` not an image (audio/video) | `422 asset_not_image` |
+| SVG reference | `422 asset_not_raster` |

@@ -141,8 +141,8 @@ Motive uses a **lane-based modular architecture**: three components, one contrac
 |   - lineage view, export      |                              |  - SQLite + local storage      |
 +---------------+---------------+                              +---------------+----------------+
                 |  /engine/v1/... -> :8787                                     | (planned) /render,
-                |  shortcut: direct call until the backend                     |  /concept call the engine
-                |  exposes /render                                             v
+                |  (the UI still calls /engine/v1 directly for                     |  /concept planned
+                |   render, palette and animate)                               v
                 |                                              +--------------------------------+
                 +--------------------------------------------> |  Rust Creative Engine (engine/)|
                                                                |  127.0.0.1:8787                |
@@ -290,6 +290,7 @@ The Vite dev server proxies `/api` → `127.0.0.1:8000` and `/engine` → `127.0
 | Variable | Default | Component | Purpose |
 |---|---|---|---|
 | `MOTIVE_PORT` | `8787` | Rust engine | Engine listen port (always bound to `127.0.0.1`) |
+| `ENGINE_URL` | `http://127.0.0.1:8787` | Python backend | Render engine base URL used by `/projects/{id}/render` and `/palette` |
 | `JWT_SECRET_KEY` | random per start | Python backend | Signs login tokens; set it in `.env`, never commit it |
 | `DATABASE_URL` | `sqlite:///backend/hackstage.db` | Python backend | Switch to PostgreSQL at scale |
 | `CORS_ORIGINS` | `http://localhost:5173` | Python backend | Allowed browser origins |
@@ -388,7 +389,8 @@ All routes use the `/api/v1` prefix. List routes take `?limit=20&offset=0` (max 
 | `GET` | `/assets/{id}/file` | Asset file | Built |
 | `POST` | `/generate/image` (`/music`, `/video`) | Mock generation into a project | Built |
 | `POST` | `/projects/{id}/concept` | Brief → concept card (real LLM, cached) | **Planned** |
-| `POST` | `/projects/{id}/render` | Layer stack → engine → new asset with lineage | **Planned** (UI calls the engine directly until then) |
+| `POST` | `/projects/{id}/render` | Layer stack → engine → new asset with lineage | Built |
+| `POST` | `/projects/{id}/palette` | Palette extraction from one project image | Built |
 | — | `/posts`, `/feed`, likes | Social feed | Built, **not part of the demo** |
 
 ## Quality, testing, and demo guardrails
