@@ -1,10 +1,857 @@
-export default function App() {
+import { useState } from "react";
+import {
+  ApiError,
+  ENGINE_BASE_URL,
+  createProject,
+  enginePalette,
+  engineRender,
+  fetchAssetBlob,
+  generateImage,
+  login,
+  probeServices,
+  uploadAsset,
+  type EngineRenderRequest,
+  type Project,
+} from "./lib/api";
+import { conceptFromBrief, conceptToPrompt, type Concept } from "./lib/mockConcept";
+import { blobToPngDataUrl, dataUrlToBase64, fileToPngDataUrl } from "./lib/raster";
+import {
+  FILTERS,
+  buildLineage,
+  downloadDataUrl,
+  downloadJson,
+  withoutPayloads,
+  type FilterName,
+  type Version,
+} from "./lib/lineage";
+import {
+  Badge,
+  Button,
+  CHROME,
+  ErrorBanner,
+  Panel,
+  Spinner,
+  Stepper,
+  TextField,
+  type StepInfo,
+} from "./components/ui";
+import { PageFooter, Wordmark } from "./components/Brand";
+
+const STEPS: readonly StepInfo[] = [
+  { id: 1, label: "Idea" },
+  { id: 2, label: "Concept" },
+  { id: 3, label: "References" },
+  { id: 4, label: "Artwork" },
+  { id: 5, label: "Refine & export" },
+];
+
+const DEFAULT_BRIEF = "launch poster for a neon night market in Bucharest";
+
+interface Reference {
+  key: string;
+  assetId: number;
+  origin: "ai" | "upload";
+  filename: string;
+  pngDataUrl: string;
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    return `${error.message} (${error.code})`;
+  }
+  return error instanceof Error ? error.message : "Unexpected error.";
+}
+
+/** Bebas Neue advances roughly 0.45em per glyph; keep the title inside x=80..1000. */
+function fitTitleSize(title: string): number {
+  const length = Math.max(1, title.trim().length);
+  return Math.max(40, Math.min(120, Math.floor(920 / (0.45 * length))));
+}
+
+function slug(input: string): string {
   return (
-    <main className="min-h-screen bg-[#8B5A2B] p-8">
-      <h1 className="text-[#FFAD00]">Motive</h1>
-      <p className="text-white">
-        Frontend foundation scaffold. Application shell arrives in the next issue.
-      </p>
-    </main>
-  )
+    input
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 40) || "motive-poster"
+  );
+}
+
+export default function App() {
+  /* ---------------------------------------------------------- session */
+  const [signedIn, setSignedIn] = useState(false);
+  const [username, setUsername] = useState("demo");
+  const [password, setPassword] = useState("demo1234");
+  const [signingIn, setSigningIn] = useState(false);
+
+  /* ------------------------------------------------------------- flow */
+  const [step, setStep] = useState(1);
+  const [brief, setBrief] = useState(DEFAULT_BRIEF);
+  const [project, setProject] = useState<Project | null>(null);
+  const [concept, setConcept] = useState<Concept | null>(null);
+  const [conceptBusy, setConceptBusy] = useState(false);
+  const [references, setReferences] = useState<Reference[]>([]);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [generatingRef, setGeneratingRef] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [palette, setPalette] = useState<string[] | null>(null);
+  const [paletteBusy, setPaletteBusy] = useState(false);
+  const [title, setTitle] = useState("");
+  const [filter, setFilter] = useState<FilterName>("neon");
+  const [accent, setAccent] = useState("#FF7A45");
+  const [versions, setVersions] = useState<Version[]>([]);
+  const [currentVersion, setCurrentVersion] = useState(0);
+  const [rendering, setRendering] = useState(false);
+
+  /* ------------------------------------------------------------ chrome */
+  const [error, setError] = useState<string | null>(null);
+  const [probe, setProbe] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  const selectedReference = references.find((item) => item.key === selectedKey) ?? null;
+  const activeVersion = versions[currentVersion] ?? null;
+  const furthest = versions.length > 0 ? 5 : selectedReference ? 4 : concept ? 3 : project ? 2 : 1;
+
+  function fail(cause: unknown) {
+    setError(errorMessage(cause));
+  }
+
+  async function checkServices() {
+    setChecking(true);
+    try {
+      const result = await probeServices();
+      setProbe(
+        `backend 8000: ${result.api ? "reachable" : "down"} · engine 8787: ${
+          result.engine ? "reachable" : "down"
+        }${result.engine ? "" : ` — check ${ENGINE_BASE_URL}/health`}`,
+      );
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  /* ---------------------------------------------------------- actions */
+  async function handleLogin() {
+    setSigningIn(true);
+    setError(null);
+    try {
+      await login(username, password);
+      setSignedIn(true);
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      setSigningIn(false);
+    }
+  }
+
+  async function handleCreateProject() {
+    setError(null);
+    setConceptBusy(true);
+    try {
+      const created = await createProject({
+        title: brief.trim().slice(0, 60) || "Untitled poster",
+        description: brief.trim(),
+        type: "image",
+      });
+      setProject(created);
+      setConcept(conceptFromBrief(brief));
+      setStep(2);
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      setConceptBusy(false);
+    }
+  }
+
+  function updateConcept(patch: Partial<Concept>) {
+    setConcept((current) => (current ? { ...current, ...patch } : current));
+  }
+
+  function updateMood(index: 0 | 1 | 2, value: string) {
+    setConcept((current) => {
+      if (!current) return current;
+      const moodWords = [...current.moodWords] as [string, string, string];
+      moodWords[index] = value;
+      return { ...current, moodWords };
+    });
+  }
+
+  async function handleGenerateReference() {
+    if (!project || !concept) return;
+    setError(null);
+    setGeneratingRef(true);
+    try {
+      const asset = await generateImage(project.id, conceptToPrompt(concept));
+      const png = await blobToPngDataUrl(await fetchAssetBlob(asset.id), asset.filename);
+      const reference: Reference = {
+        key: `asset-${asset.id}`,
+        assetId: asset.id,
+        origin: "ai",
+        filename: asset.filename,
+        pngDataUrl: png,
+      };
+      setReferences((current) => [...current, reference]);
+      setSelectedKey(reference.key);
+      setPalette(null);
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      setGeneratingRef(false);
+    }
+  }
+
+  async function handleUpload(file: File) {
+    if (!project) return;
+    setError(null);
+    setUploading(true);
+    try {
+      const png = await fileToPngDataUrl(file);
+      const asset = await uploadAsset(project.id, file);
+      const reference: Reference = {
+        key: `asset-${asset.id}`,
+        assetId: asset.id,
+        origin: "upload",
+        filename: asset.filename,
+        pngDataUrl: png,
+      };
+      setReferences((current) => [...current, reference]);
+      setSelectedKey(reference.key);
+      setPalette(null);
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleMakeArtwork() {
+    if (!concept || !selectedReference) return;
+    setError(null);
+    setPaletteBusy(true);
+    try {
+      const colors = await enginePalette(dataUrlToBase64(selectedReference.pngDataUrl), 5);
+      const nextAccent = colors[1] ?? colors[0] ?? "#FF7A45";
+      setPalette(colors);
+      setAccent(nextAccent);
+      setTitle(concept.title);
+      setStep(4);
+      await renderArtwork(concept.title, "neon", nextAccent);
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      setPaletteBusy(false);
+    }
+  }
+
+  function buildRequest(
+    reference: Reference,
+    posterTitle: string,
+    posterFilter: FilterName,
+    posterAccent: string,
+  ): EngineRenderRequest {
+    const size = fitTitleSize(posterTitle);
+    return {
+      width: 1080,
+      height: 1350,
+      background: "#0B0D1A",
+      layers: [
+        {
+          type: "image",
+          image: dataUrlToBase64(reference.pngDataUrl),
+          x: 0,
+          y: 0,
+          w: 1080,
+          h: 760,
+          filter: posterFilter,
+        },
+        { type: "text", text: posterTitle, x: 80, y: 800, size, color: "#FFF7E6" },
+        {
+          type: "shape",
+          shape: "rect",
+          x: 80,
+          y: 800 + size + 28,
+          w: 320,
+          h: 14,
+          color: posterAccent,
+        },
+      ],
+    };
+  }
+
+  async function renderArtwork(
+    posterTitle: string,
+    posterFilter: FilterName,
+    posterAccent: string,
+  ) {
+    if (!selectedReference) return;
+    setError(null);
+    setRendering(true);
+    try {
+      const request = buildRequest(selectedReference, posterTitle, posterFilter, posterAccent);
+      const response = await engineRender(request);
+      const version: Version = {
+        index: versions.length + 1,
+        title: posterTitle,
+        filter: posterFilter,
+        accent: posterAccent,
+        pngDataUrl: `data:image/png;base64,${response.image}`,
+        request: withoutPayloads(request),
+        createdAt: new Date().toISOString(),
+      };
+      setVersions((current) => [...current, version]);
+      setCurrentVersion(versions.length);
+      setStep(5);
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      setRendering(false);
+    }
+  }
+
+  function restoreVersion(index: number) {
+    const version = versions[index];
+    if (!version) return;
+    setCurrentVersion(index);
+    setTitle(version.title);
+    setFilter(version.filter);
+    setAccent(version.accent);
+  }
+
+  function handleExport() {
+    if (!activeVersion || !selectedReference || !concept || !project) return;
+    const base = slug(activeVersion.title);
+    downloadDataUrl(activeVersion.pngDataUrl, `${base}.png`);
+    downloadJson(
+      buildLineage({
+        brief,
+        project,
+        concept,
+        reference: {
+          assetId: selectedReference.assetId,
+          origin: selectedReference.origin,
+          filename: selectedReference.filename,
+        },
+        versions,
+      }),
+      "motive-lineage.json",
+    );
+  }
+
+  /* ------------------------------------------------------------ views */
+  if (!signedIn) {
+    return (
+      <div className={CHROME.page}>
+        <div className="mx-auto flex max-w-5xl flex-col gap-8 px-6 py-14">
+          <Wordmark />
+          <div className="grid gap-8 md:grid-cols-[1.1fr_1fr]">
+            <div>
+              <h1 className="text-4xl font-black leading-tight text-[#FFF7E6]">
+                From one sentence to a finished poster.
+              </h1>
+              <p className={`mt-4 max-w-prose ${CHROME.muted}`}>
+                Motive turns a brief into a concept, references, a rendered 1080×1350 poster and an
+                exportable lineage file. Five steps, one screen, nothing hidden.
+              </p>
+              <ol className="mt-6 space-y-2 text-sm">
+                {STEPS.map((item) => (
+                  <li key={item.id} className="flex items-center gap-3">
+                    <span className="grid size-6 place-items-center rounded-full bg-[#8B5A2B]/40 text-xs font-bold text-[#FFAD00]">
+                      {item.id}
+                    </span>
+                    <span>{item.label}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <section className={CHROME.panel}>
+              <h2 className="text-lg font-bold text-[#FFAD00]">Sign in</h2>
+              <p className={`mt-1 mb-4 text-sm ${CHROME.muted}`}>
+                The demo user is seeded by the backend. The token is kept in memory only.
+              </p>
+              <form
+                className="space-y-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void handleLogin();
+                }}
+              >
+                <TextField
+                  id="username"
+                  label="Username"
+                  autoComplete="username"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                />
+                <TextField
+                  id="password"
+                  label="Password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+                <Button type="submit" busy={signingIn} busyLabel="Signing in">
+                  Sign in
+                </Button>
+              </form>
+              {error ? (
+                <ErrorBanner
+                  message={error}
+                  onCheckServices={() => void checkServices()}
+                  checking={checking}
+                  probe={probe}
+                />
+              ) : null}
+            </section>
+          </div>
+          <PageFooter />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={CHROME.page}>
+      <div className="mx-auto max-w-6xl px-6 py-8">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#8B5A2B]/60 pb-6">
+          <Wordmark compact />
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <Badge tone="mock">demo backend</Badge>
+            <span className={CHROME.muted}>{project ? project.title : "no project yet"}</span>
+          </div>
+        </header>
+
+        <div className="mt-6">
+          <Stepper steps={STEPS} current={step} furthest={furthest} onSelect={setStep} />
+        </div>
+
+        {error ? (
+          <ErrorBanner
+            message={error}
+            onCheckServices={() => void checkServices()}
+            checking={checking}
+            probe={probe}
+          />
+        ) : null}
+
+        <div className="mt-6 grid gap-6 lg:grid-cols-[1.35fr_1fr]">
+          <div className="space-y-6">
+            {step === 1 ? (
+              <Panel
+                title="1 · Idea"
+                subtitle="One sentence is enough. It becomes the project record and the seed of the concept."
+              >
+                <label htmlFor="brief" className="block text-sm font-semibold text-[#FFAD00]">
+                  Brief
+                </label>
+                <textarea
+                  id="brief"
+                  rows={4}
+                  value={brief}
+                  onChange={(event) => setBrief(event.target.value)}
+                  className={`mt-1 w-full rounded-lg border border-[#8B5A2B] bg-[#2A1B12] px-3 py-2 text-sm text-[#FFF7E6] ${CHROME.focus}`}
+                />
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <Button
+                    onClick={() => void handleCreateProject()}
+                    busy={conceptBusy}
+                    busyLabel="Creating project"
+                    disabled={brief.trim().length === 0}
+                  >
+                    Create project & concept
+                  </Button>
+                  {project ? (
+                    <span className="text-sm text-[#E8D5B7]/80">
+                      Project #{project.id} created
+                    </span>
+                  ) : null}
+                </div>
+              </Panel>
+            ) : null}
+
+            {step === 2 && concept ? (
+              <Panel
+                title="2 · Concept"
+                subtitle="Every field is editable. This text is the prompt for the reference generator."
+                aside={<Badge tone="mock">AI concept (mock)</Badge>}
+              >
+                <div className="space-y-4">
+                  <TextField
+                    id="concept-title"
+                    label="Title"
+                    value={concept.title}
+                    onChange={(event) => updateConcept({ title: event.target.value })}
+                  />
+                  <fieldset>
+                    <legend className="text-sm font-semibold text-[#FFAD00]">Mood words</legend>
+                    <div className="mt-1 grid gap-2 sm:grid-cols-3">
+                      {([0, 1, 2] as const).map((index) => (
+                        <TextField
+                          key={index}
+                          id={`mood-${index}`}
+                          label={`Mood ${index + 1}`}
+                          value={concept.moodWords[index]}
+                          onChange={(event) => updateMood(index, event.target.value)}
+                        />
+                      ))}
+                    </div>
+                  </fieldset>
+                  <div>
+                    <label
+                      htmlFor="concept-composition"
+                      className="block text-sm font-semibold text-[#FFAD00]"
+                    >
+                      Composition
+                    </label>
+                    <textarea
+                      id="concept-composition"
+                      rows={2}
+                      value={concept.composition}
+                      onChange={(event) => updateConcept({ composition: event.target.value })}
+                      className={`mt-1 w-full rounded-lg border border-[#8B5A2B] bg-[#2A1B12] px-3 py-2 text-sm ${CHROME.focus}`}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="concept-colour"
+                      className="block text-sm font-semibold text-[#FFAD00]"
+                    >
+                      Colour direction
+                    </label>
+                    <textarea
+                      id="concept-colour"
+                      rows={2}
+                      value={concept.colorDirection}
+                      onChange={(event) => updateConcept({ colorDirection: event.target.value })}
+                      className={`mt-1 w-full rounded-lg border border-[#8B5A2B] bg-[#2A1B12] px-3 py-2 text-sm ${CHROME.focus}`}
+                    />
+                  </div>
+                  <p className={`text-xs ${CHROME.muted}`}>
+                    Prompt sent to the generator: {conceptToPrompt(concept)}
+                  </p>
+                  <Button onClick={() => setStep(3)}>Continue to references</Button>
+                </div>
+              </Panel>
+            ) : null}
+
+            {step === 3 ? (
+              <Panel
+                title="3 · References"
+                subtitle="Generate from the concept, or upload a PNG/JPEG. Pick the one the artwork is built from."
+                aside={<Badge tone="mock">AI mock / uploaded</Badge>}
+              >
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button
+                    onClick={() => void handleGenerateReference()}
+                    busy={generatingRef}
+                    busyLabel="Generating"
+                    disabled={!concept}
+                  >
+                    Generate reference
+                  </Button>
+                  <label
+                    className={`cursor-pointer rounded-lg bg-[#8B5A2B] px-4 py-2 text-sm font-semibold text-[#FFF7E6] ${CHROME.focus}`}
+                  >
+                    {uploading ? <Spinner label="Uploading" /> : null}
+                    <span className="ml-2">Upload PNG / JPEG</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg"
+                      className="sr-only"
+                      disabled={uploading}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        if (file) void handleUpload(file);
+                      }}
+                    />
+                  </label>
+                </div>
+
+                {references.length === 0 ? (
+                  <p className={`mt-4 text-sm ${CHROME.muted}`}>
+                    No references yet — nothing downstream can be built without one.
+                  </p>
+                ) : (
+                  <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {references.map((reference) => {
+                      const selected = reference.key === selectedKey;
+                      return (
+                        <li key={reference.key}>
+                          <label
+                            className={`block cursor-pointer rounded-lg border p-2 transition ${
+                              selected
+                                ? "border-[#FFAD00] ring-2 ring-[#FFAD00]/40"
+                                : "border-[#8B5A2B]"
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="reference"
+                              value={reference.key}
+                              checked={selected}
+                              onChange={() => {
+                                setSelectedKey(reference.key);
+                                setPalette(null);
+                              }}
+                              className="sr-only"
+                            />
+                            <img
+                              src={reference.pngDataUrl}
+                              alt={`${reference.origin === "ai" ? "AI mock" : "Uploaded"} reference ${reference.filename}`}
+                              className="aspect-square w-full rounded object-cover"
+                            />
+                            <span className="mt-2 flex flex-wrap items-center gap-1 text-xs">
+                              <Badge tone={reference.origin === "ai" ? "mock" : "neutral"}>
+                                {reference.origin === "ai" ? "AI mock" : "uploaded"}
+                              </Badge>
+                              <span className={CHROME.muted}>from: concept</span>
+                            </span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+
+                <div className="mt-5 flex flex-wrap gap-3">
+                  <Button
+                    onClick={() => void handleMakeArtwork()}
+                    busy={paletteBusy}
+                    busyLabel="Building artwork"
+                    disabled={!selectedReference}
+                  >
+                    Render artwork
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() => void handleGenerateReference()}
+                    busy={generatingRef}
+                  >
+                    Generate another
+                  </Button>
+                </div>
+                {paletteBusy ? (
+                  <p className={`mt-3 text-xs ${CHROME.muted}`}>
+                    Extracting the palette from the selected reference…
+                  </p>
+                ) : null}
+              </Panel>
+            ) : null}
+
+            {step === 4 ? (
+              <Panel
+                title="4 · Artwork"
+                subtitle="1080×1350: reference image, palette accent rule, concept title as a text layer."
+                aside={palette ? <Badge tone="accent">palette</Badge> : null}
+              >
+                {palette ? (
+                  <div className="mb-4 flex flex-wrap gap-2">
+                    {palette.map((colour, index) => (
+                      <span
+                        key={`${colour}-${index}`}
+                        className="flex items-center gap-2 rounded-md border border-[#8B5A2B] px-2 py-1 text-xs"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="inline-block size-4 rounded-sm"
+                          style={{ backgroundColor: colour }}
+                        />
+                        <span>
+                          {index === 1 ? "accent · " : ""}
+                          {colour}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+                {rendering ? (
+                  <p className="flex items-center gap-2 text-sm">
+                    <Spinner label="Rendering" /> Rendering on the Rust engine…
+                  </p>
+                ) : (
+                  <p className={`text-sm ${CHROME.muted}`}>
+                    The artwork uses “{title || concept?.title}” with the neon filter.
+                  </p>
+                )}
+                <div className="mt-4 flex flex-wrap gap-3">
+                  <Button
+                    onClick={() => {
+                      setStep(5);
+                      if (!activeVersion) {
+                        void renderArtwork(title || concept?.title || "", filter, accent);
+                      }
+                    }}
+                    busy={rendering}
+                    busyLabel="Rendering"
+                  >
+                    Continue to refine
+                  </Button>
+                </div>
+              </Panel>
+            ) : null}
+
+            {step === 5 && concept && selectedReference && project ? (
+              <>
+                <Panel
+                  title="5 · Refine & export"
+                  subtitle="Edit the title, change the filter or pick another palette colour, then re-render. Every render is a version."
+                >
+                  <div className="space-y-4">
+                    <TextField
+                      id="export-title"
+                      label="Poster title"
+                      value={title}
+                      onChange={(event) => setTitle(event.target.value)}
+                    />
+                    <fieldset>
+                      <legend className="text-sm font-semibold text-[#FFAD00]">Filter</legend>
+                      <div className="mt-2 flex flex-wrap gap-3">
+                        {FILTERS.map((name) => (
+                          <label key={name} className="flex items-center gap-2 text-sm">
+                            <input
+                              type="radio"
+                              name="filter"
+                              value={name}
+                              checked={filter === name}
+                              onChange={() => setFilter(name)}
+                              className="size-4 accent-[#FFAD00]"
+                            />
+                            <span className="capitalize">{name}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                    <fieldset>
+                      <legend className="text-sm font-semibold text-[#FFAD00]">Accent</legend>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        {(palette ?? [accent]).map((colour, index) => (
+                          <button
+                            key={`${colour}-${index}`}
+                            type="button"
+                            onClick={() => setAccent(colour)}
+                            aria-pressed={accent === colour}
+                            aria-label={`Use accent ${colour}`}
+                            className={`size-8 rounded-full border-2 ${CHROME.focus} ${
+                              accent === colour ? "border-[#FFF7E6]" : "border-transparent"
+                            }`}
+                            style={{ backgroundColor: colour }}
+                          />
+                        ))}
+                        <span className={`text-xs ${CHROME.muted}`}>{accent}</span>
+                      </div>
+                    </fieldset>
+                    <div className="flex flex-wrap gap-3">
+                      <Button
+                        onClick={() => void renderArtwork(title, filter, accent)}
+                        busy={rendering}
+                        busyLabel="Re-rendering"
+                      >
+                        Re-render
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        onClick={() => restoreVersion(currentVersion - 1)}
+                        disabled={currentVersion === 0 || rendering}
+                      >
+                        Undo version
+                      </Button>
+                      <Button variant="secondary" onClick={handleExport} disabled={!activeVersion}>
+                        Export PNG + lineage
+                      </Button>
+                    </div>
+                  </div>
+                </Panel>
+
+                <Panel title="Versions" subtitle="Newest last. Undo steps back through the list.">
+                  {versions.length === 0 ? (
+                    <p className={`text-sm ${CHROME.muted}`}>No renders yet.</p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {versions.map((version, index) => (
+                        <li key={version.index}>
+                          <button
+                            type="button"
+                            onClick={() => restoreVersion(index)}
+                            aria-current={index === currentVersion ? "true" : undefined}
+                            className={`flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm ${CHROME.focus} ${
+                              index === currentVersion
+                                ? "border-[#FFAD00] bg-[#FFAD00]/10"
+                                : "border-[#8B5A2B] hover:bg-[#8B5A2B]/20"
+                            }`}
+                          >
+                            <span className="font-semibold">
+                              v{version.index} · {version.title}
+                            </span>
+                            <span className={CHROME.muted}>
+                              {version.filter} · {version.accent}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Panel>
+
+                <Panel title="Lineage" subtitle="Written next to the PNG as motive-lineage.json.">
+                  <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#2A1B12] p-3 text-xs">
+                    {JSON.stringify(
+                      buildLineage({
+                        brief,
+                        project,
+                        concept,
+                        reference: {
+                          assetId: selectedReference.assetId,
+                          origin: selectedReference.origin,
+                          filename: selectedReference.filename,
+                        },
+                        versions,
+                      }),
+                      null,
+                      2,
+                    )}
+                  </pre>
+                </Panel>
+              </>
+            ) : null}
+          </div>
+
+          <aside className="lg:sticky lg:top-6 lg:self-start">
+            <section className={CHROME.panel}>
+              <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-[#FFAD00]">
+                {activeVersion ? "Poster" : selectedReference ? "Selected reference" : "Preview"}
+              </h2>
+              <div className="overflow-hidden rounded-lg border border-[#8B5A2B] bg-[#0B0D1A]">
+                {activeVersion ? (
+                  <img
+                    src={activeVersion.pngDataUrl}
+                    alt={`Rendered poster: ${activeVersion.title}`}
+                    className="block h-auto w-full"
+                  />
+                ) : selectedReference ? (
+                  <img
+                    src={selectedReference.pngDataUrl}
+                    alt="Selected reference"
+                    className="block h-auto w-full"
+                  />
+                ) : (
+                  <p className={`p-6 text-sm ${CHROME.muted}`}>
+                    Artwork shows up here once a reference is rendered.
+                  </p>
+                )}
+              </div>
+              {activeVersion ? (
+                <p className={`mt-3 text-xs ${CHROME.muted}`}>
+                  1080×1350 · {activeVersion.filter} · v{activeVersion.index}
+                </p>
+              ) : null}
+            </section>
+          </aside>
+        </div>
+
+        <PageFooter />
+      </div>
+    </div>
+  );
 }
