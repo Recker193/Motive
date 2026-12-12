@@ -1,0 +1,141 @@
+# Motive Contract (slice)
+
+Status: hackathon slice contract (engine section only). This is the source of truth for the UI ↔ backend ↔ engine boundary for the implemented endpoints.
+
+## Shared rules
+
+- Transport: HTTP + JSON.
+- Engine binds localhost only (`127.0.0.1:${MOTIVE_PORT:-8787}`).
+- Images are base64-encoded PNG bytes in JSON fields (e.g. `image`).
+- Max request body: 20 MB.
+- Max image/canvas dimension: 4096x4096.
+- Error shape (all endpoints):
+
+```json
+{
+  "error": {
+    "code": "INVALID_INPUT",
+    "message": "Human-readable message",
+    "details": {}
+  }
+}
+```
+
+Common error codes/statuses (engine):
+- `400 BAD_JSON` — malformed JSON
+- `413 PAYLOAD_TOO_LARGE` — body exceeds 20 MB
+- `415 UNSUPPORTED_MEDIA_TYPE` — missing/wrong content type, or unsupported image format (supported: PNG, JPEG, WebP)
+- `422 INVALID_INPUT` — schema/value validation failure (bad dimensions, bad hex color, bad text length/size, bad base64, decode limit, etc.)
+- `422 NOT_IMPLEMENTED` — reserved for a structurally valid request whose feature is not implemented; **no endpoint returns it in this slice** (text layers used to, and now render)
+- `500 RENDER_ERROR` — internal render/encode failure (including a failed embedded-font load)
+
+## Engine
+
+### `GET /health`
+
+Request: no body.
+
+Response `200`:
+
+```json
+{"status":"ok","version":"0.1.0"}
+```
+
+`version` comes from the engine package version (`CARGO_PKG_VERSION`).
+
+### `POST /v1/render` (implemented: solid background + image/shape/text compositing, per-layer filters)
+
+Composites layers in order over a solid background and returns a PNG.
+
+Request `application/json`:
+
+```json
+{
+  "width": 512,
+  "height": 512,
+  "background": "#1b1f3a",
+  "layers": [
+    {"type":"image","image":"<base64 png/jpeg/webp>","x":0,"y":0,"w":256,"h":256,"filter":"neon"},
+    {"type":"shape","shape":"rect","x":20,"y":20,"w":200,"h":100,"color":"#ff3366"},
+    {"type":"text","text":"Motive","x":40,"y":80,"size":48,"color":"#ffffff"}
+  ]
+}
+```
+
+Notes:
+- `width`/`height`: integers `1..=4096`.
+- `background`: `#rrggbb`.
+- `layers` are drawn in order.
+- `image` layer:
+  - `image` is base64 of PNG/JPEG/WebP bytes (format detected from bytes; others => `415`).
+  - Decode limits enforced before/while decoding (max 4096x4096, alloc guard). Oversize/limit failures => `422 INVALID_INPUT`.
+  - Image is resized to `w x h` using a fixed Triangle filter (deterministic).
+  - Alpha-blended over canvas.
+  - Off-canvas placement is clipped (no error).
+  - `filter` is optional and applied to the decoded layer **before** it is scaled and composited: `neon`, `noir`, `warm` or `posterize`. Unknown name => `422 INVALID_INPUT` with `details.valid` listing the names.
+- `image` layer: optional `fit`: `"fill"` (default, stretch to `w`×`h`) or `"cover"` (keep the aspect ratio,
+  crop the centre; use this for photos). Anything else returns `422 INVALID_INPUT`.
+- `shape` layer: `shape` must be `rect`; `color` must be `#rrggbb`; off-canvas is clipped.
+  Optional `opacity` (0–1, default 1) blends the rect over what is below. Optional `to_opacity` (0–1)
+  fades it vertically from `opacity` at the top edge to `to_opacity` at the bottom edge, e.g. a title
+  scrim: `{"type":"shape","shape":"rect","x":0,"y":700,"w":1080,"h":650,"color":"#0b0d1a","opacity":0,"to_opacity":0.92}`.
+  Out-of-range values return `422 INVALID_INPUT`.
+- `text` layer: single-line, left-aligned, kerned, alpha-blended, clipped off-canvas (no error).
+  - `text`: 1..=200 characters (Unicode scalar values), **no wrapping** — newlines are not special.
+  - `x`, `y`: integers; `y` is the **top** of the text box, not the baseline (the baseline sits at `y + ascent`).
+  - `size`: integer `8..=512`, the font's **line height in pixels**; the box is exactly `x .. x + width` by `y .. y + size`.
+  - `color`: `#rrggbb`.
+  - Font: embedded Bebas Neue Regular, SIL OFL 1.1 (see `engine/assets/fonts/`). Bebas Neue ships no
+    `kern`/GPOS pairs, so advances are uniform even though kerning is applied per pair.
+  - Out-of-range `text`/`size`/`color` => `422 INVALID_INPUT` with `details.field` (`layers[i].text`,
+    `layers[i].size`, `layers[i].color`).
+
+Response `200`:
+
+```json
+{
+  "image": "<base64 png>",
+  "width": 512,
+  "height": 512
+}
+```
+
+The output is deterministic for the same request (same bytes).
+
+### `POST /v1/filter`, `POST /v1/palette`
+
+Implemented (`engine/src/filter.rs`, `engine/src/palette.rs`); see `engine/README.md` for the request and
+response shapes. Both share the image decoder described above (PNG/JPEG/WebP, 4096x4096 and alloc limits).
+
+### `POST /v1/animate` (motion stage)
+
+Renders the same layer stack as `/v1/render` over several frames and returns a looping GIF. It is the
+"poster comes alive" step: the motion version is derived from the still, so it belongs to the same lineage.
+
+Request:
+
+```json
+{
+  "render": { "width": 540, "height": 675, "background": "#0b0d1a", "layers": [ ... ] },
+  "frames": 24,
+  "fps": 12
+}
+```
+
+- `frames` 2–48 (default 24), `fps` 1–30 (default 12); `render.width`/`height` at most 720 (GIF encoding cost).
+- Any layer may carry `"animate": {"dx", "dy", "scale", "opacity", "start", "end"}`. At `start` (a 0–1
+  fraction of the timeline) the layer is offset by `dx`/`dy`, scaled by `scale` (0.1–4) and, for shapes only,
+  has its opacity multiplied by `opacity` (0–1). It eases out (cubic) to its normal state by `end`.
+- Image layers with `scale` ≥ 1 zoom inside their own box (a push-in) and never paint outside it.
+- The last frame is identical to the `/v1/render` result for the same `render` body.
+- Response: `{"image": "<base64 gif>", "width", "height", "frames", "fps"}`.
+- Image layers also accept `zoom` (1–4, default 1) in `/v1/render`: zoom into the centre inside the box.
+- Measured: 24 frames at 540×675 with a photo, a scrim, a title and an accent in about 0.56 s, 225 KiB.
+- Fixture: `engine/fixtures/demo_animate.json` (used by the smoke scripts).
+
+### Reference fixture
+
+`engine/fixtures/demo_render.json` is the poster used by the smoke scripts and the bench: 1080x1350 on
+`#0b0d1a`, a 16x16 embedded image layer at `540x675` with `"filter":"neon"`, an accent rect in `#ff3cac`
+and the title `MIDNIGHT JAZZ` at size 120 in `#f5f5f5`. It is a regular request body: `--data-binary @engine/fixtures/demo_render.json`.
+Any change to the contract above must keep this fixture rendering with `200`.

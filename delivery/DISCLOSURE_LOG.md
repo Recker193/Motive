@@ -1,0 +1,72 @@
+# Disclosure Log — Motive
+
+Version 7.0 template. Keep current as work happens (skill `disclosure-logging`). The final project description must disclose libraries, open-source components, datasets, AI tools, and which parts were AI-generated or AI-assisted (Fact, Art. 5.2, per summary; verify against the Romanian text).
+
+Rules: one row per item; add the row in the same PR that introduces the item; "Unknown" licence means the item is not used until resolved; no secrets, credentials or private-path content in this file.
+
+## A. Libraries and open-source components
+
+| Name | Version | Source (registry/URL) | Licence | How used | Added in PR | Added by | Date/time |
+|---|---|---|---|---|---|---|---|
+| axum | 0.8.9 | https://crates.io/crates/axum/0.8.9 | MIT | HTTP server/routing for engine `/health` and `/v1/render` | feat/rust-local-app (pending PR) | Rust engine lane (AI-assisted) | 2026-12-12 |
+| tokio | 1.54.2 | https://crates.io/crates/tokio/1.54.2 | MIT | Async runtime for engine server | feat/rust-local-app (pending PR) | Rust engine lane (AI-assisted) | 2026-12-12 |
+| serde | 1.0.230 | https://crates.io/crates/serde/1.0.230 | MIT OR Apache-2.0 | Request/response serialization structs | feat/rust-local-app (pending PR) | Rust engine lane (AI-assisted) | 2026-12-12 |
+| serde_json | 1.0.157 | https://crates.io/crates/serde_json/1.0.157 | MIT OR Apache-2.0 | JSON parsing/encoding and error payloads | feat/rust-local-app (pending PR) | Rust engine lane (AI-assisted) | 2026-12-12 |
+| image | 0.25.10 | https://crates.io/crates/image/0.25.10 | MIT OR Apache-2.0 | PNG render/encode for stub `/v1/render` (png/jpeg/webp decode features only) | feat/rust-local-app (pending PR) | Rust engine lane (AI-assisted) | 2026-12-12 |
+| base64 | 0.23.1 | https://crates.io/crates/base64/0.23.1 | MIT OR Apache-2.0 | Base64 encoding of rendered PNG in JSON response | feat/rust-local-app (pending PR) | Rust engine lane (AI-assisted) | 2026-12-12 |
+| tower | 0.5.3 (dev-dependency) | https://crates.io/crates/tower/0.5.3 | MIT | Test-only `ServiceExt::oneshot` for in-process router tests (no real port) | feat/rust-local-app (pending PR) | Rust engine lane (AI-assisted) | 2026-12-12 |
+| http-body-util | 0.1.5 (dev-dependency) | https://crates.io/crates/http-body-util/0.1.5 | MIT | Test-only response body collection in integration tests | feat/rust-local-app (pending PR) | Rust engine lane (AI-assisted) | 2026-12-12 |
+| ab_glyph | 0.2.33 | https://crates.io/crates/ab_glyph/0.2.33 | Apache-2.0 | Loads the embedded font, lays out glyphs and rasterises text layers in `/v1/render` (no imageproc/rusttype) | feat/rust-palette-filter (pending PR) | Rust engine lane (AI-assisted) | 2026-12-12 |
+| ab_glyph_rasterizer | 0.1.10 (transitive of ab_glyph) | https://crates.io/crates/ab_glyph_rasterizer/0.1.10 | Apache-2.0 | Antialiased glyph rasterisation, pulled in by ab_glyph | feat/rust-palette-filter (pending PR) | Rust engine lane (AI-assisted) | 2026-12-12 |
+| owned_ttf_parser | 0.25.3 (transitive of ab_glyph) | https://crates.io/crates/owned_ttf_parser/0.25.3 | Apache-2.0 | Owned TrueType face wrapper used by ab_glyph | feat/rust-palette-filter (pending PR) | Rust engine lane (AI-assisted) | 2026-12-12 |
+| ttf-parser | 0.25.1 (transitive of ab_glyph) | https://crates.io/crates/ttf-parser/0.25.1 | MIT OR Apache-2.0 | TrueType table parsing used by owned_ttf_parser | feat/rust-palette-filter (pending PR) | Rust engine lane (AI-assisted) | 2026-12-12 |
+| gif | 0.14.2 (via image feature `gif`) | https://crates.io/crates/gif/0.14.2 | MIT OR Apache-2.0 | GIF encoding for `/v1/animate` | feat/rust-local-app | Claude Code (AI-assisted) | 2026-12-12 |
+| color_quant | 1.1.0 (via image feature `gif`) | https://crates.io/crates/color_quant/1.1.0 | MIT | Palette quantisation for GIF frames | feat/rust-local-app | Claude Code (AI-assisted) | 2026-12-12 |
+| weezl | 0.1.12 (via image feature `gif`) | https://crates.io/crates/weezl/0.1.12 | MIT OR Apache-2.0 | LZW compression inside GIF | feat/rust-local-app | Claude Code (AI-assisted) | 2026-12-12 |
+
+## B. Datasets
+
+| Name | Source | Licence / terms | What part is used | Personal data? (yes/no) | Added in PR | Added by | Date/time |
+|---|---|---|---|---|---|---|---|
+
+## C. Third-party assets (images, audio, video, fonts, icons, models)
+
+| Asset | Source | Licence | Attribution required? | Where used | Added in PR | Added by | Date/time |
+|---|---|---|---|---|---|---|---|
+| Bebas Neue Regular (`BebasNeue-Regular.ttf`, 61,400 bytes, sha256 `08e4623805102d819f58601e46e345648846075e363b2ceb23313c2d1c83ec73`) — Dharma Type / Ryoichi Tsunekawa | https://github.com/google/fonts/tree/main/ofl/bebasneue (`https://raw.githubusercontent.com/google/fonts/main/ofl/bebasneue/BebasNeue-Regular.ttf`), upstream https://github.com/googlefonts/Bebas-Neue | SIL Open Font License 1.1 (`OFL.txt` stored beside the font, sha256 `72082f6cb4d04be2ecf7cc7d9e1e7d73787f0af8a5a278a47cade70c16b78341`, Copyright © 2010 Dharma Type) | No attribution required by the OFL; the copyright and licence notice is kept in `engine/assets/fonts/OFL.txt` and the font is not sold on its own | Text layers in `/v1/render` (embedded via `include_bytes!`) and the demo poster title | feat/rust-palette-filter (pending PR) | Rust engine lane (AI-assisted) | 2026-12-12 |
+
+## D. AI tools used
+
+| Tool | Version/model (if shown) | Account owner (team member) | Used for | Terms checked? (yes/no) |
+|---|---|---|---|---|
+| OpenCode (AI coding agent) | session model: big-pickle (provider opencode) | Team member account (local session) | AI-assisted Rust engine scaffold, endpoint stub, tests, and docs | To verify |
+| Codebuff (AI coding agent) | DeepSeek V4.1 Flash | Team member account (local session) | AI-assisted text layers, alpha-blending fix, layer tests, demo fixture, benchmark record and contract/README updates | To verify |
+| Claude Code (AI coding assistant) | Claude Opus 5.5 / Claude Sonnet 5.5 | PRSro (own account) | Project README and idea framing, agent prompts, branch integration/merges, end-to-end checks, engine shape opacity/fade | To verify |
+
+## E. AI-generated and AI-assisted parts
+
+Use "AI-generated" when the output was used mostly as produced; "AI-assisted" when a person wrote or substantially reworked it with AI help.
+
+| Part (file, module, asset, text) | Generated / Assisted | Tool | Human reviewer | Labelled in product/slides/video? | PR | Date/time |
+|---|---|---|---|---|---|---|
+| `engine/` (Cargo project, `src/lib.rs`, `src/main.rs`, `tests/http.rs`, `README.md`) initial stub | AI-assisted | OpenCode (big-pickle) | Pending human review | N/A (code) | feat/rust-local-app (pending PR) | 2026-12-12 |
+| `engine/` render compositing (image+shape), `docs/CONTRACT.md` engine section | AI-assisted | OpenCode (big-pickle) | Pending human review | N/A (code) | feat/rust-local-app (pending PR) | 2026-12-12 |
+| `engine/src/filter.rs`, `engine/src/palette.rs`, `/v1/filter` + `/v1/palette` routes, `tests/palette_filter.rs`, engine README section | AI-assisted | OpenCode (big-pickle) | Pending human review | N/A (code) | feat/rust-palette-filter → feat/rust-local-app (pending PR) | 2026-12-12 |
+| `engine/scripts/smoke.sh`, `engine/scripts/smoke.ps1`, `engine/examples/bench.rs`, and the "Smoke & bench" section of `engine/README.md` | AI-assisted | OpenCode (big-pickle) | Pending human review | N/A (code) | feat/rust-palette-filter (pending PR) | 2026-12-12 |
+| `engine/src/text.rs` (text layout, kerning, rasterisation and blending onto the canvas) plus the `Layer::Text` arm and validation in `engine/src/lib.rs` | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | N/A (code) | feat/rust-palette-filter (pending PR) | 2026-12-12 |
+| `engine/src/lib.rs` shape `opacity`/`to_opacity` (translucent rect, vertical fade scrim), 3 tests, docs | AI-assisted | Claude Code (Claude Opus 5.5) | Reviewed by PRSro (pending) | N/A (code) | feat/rust-local-app | 2026-12-12 |
+| `engine/src/lib.rs` image layer `fit: cover` (aspect-safe centre crop), 3 tests, docs | AI-assisted | Claude Code (Claude Opus 5.5) | Reviewed by PRSro (pending) | N/A (code) | feat/rust-local-app | 2026-12-12 |
+| `engine/src/animate.rs` motion stage `/v1/animate` (GIF), image `zoom`, `compose()` refactor, `tests/animate.rs`, `fixtures/demo_animate.json`, smoke checks, smoke.ps1 `Test-Path` fix, docs | AI-assisted | Claude Code (Claude Opus 5.5) | Reviewed by PRSro (pending) | N/A (code) | feat/rust-local-app | 2026-12-12 |
+| `blend_pixel` fix in `engine/src/lib.rs`: the `u16` channel arithmetic overflowed for any partially transparent source (antialiased text edges); now `u32`, with a 50 %-coverage unit test | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | N/A (code) | feat/rust-palette-filter (pending PR) | 2026-12-12 |
+| New tests: five `text` unit tests (ink inside the declared box, exact glyph colour, determinism, y-is-top, off-canvas clipping), three text endpoint tests (glyph colour with no ink above `y`, deterministic bytes, 422 for empty/201-char text, size 7/513 and bad colour), the JPEG and WebP layer tests, the 5000x5000-header rejection test and the demo-fixture render test | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | N/A (code) | feat/rust-palette-filter (pending PR) | 2026-12-12 |
+
+## F. Pre-event material (ideas, sketches, research, process documents)
+
+Allowed as ideas, sketches and research (Fact, Art. 5.2). List what was used; do not include excluded paths.
+
+| Item | Type | Created before event? | In delivery repository? (yes/no) | Notes |
+|---|---|---|---|---|
+
+## G. Disclosure text (draft for submission)
+
+> Motive was built during HACKSTAGE 2026 by [team]. It uses the following libraries and open-source components: axum 0.8.9 (MIT), tokio 1.54.2 (MIT), serde 1.0.230 (MIT OR Apache-2.0), serde_json 1.0.157 (MIT OR Apache-2.0), image 0.25.10 (MIT OR Apache-2.0), base64 0.23.1 (MIT OR Apache-2.0), tower 0.5.3 (MIT, dev-only), http-body-util 0.1.5 (MIT, dev-only), ab_glyph 0.2.33 (Apache-2.0) with ab_glyph_rasterizer 0.1.10 (Apache-2.0), owned_ttf_parser 0.25.3 (Apache-2.0) and ttf-parser 0.25.1 (MIT OR Apache-2.0). Datasets: none. Third-party assets: the Bebas Neue Regular typeface by Dharma Type / Ryoichi Tsunekawa, SIL Open Font License 1.1, taken from google/fonts (ofl/bebasneue); its copyright and licence notice ships in `engine/assets/fonts/OFL.txt`. AI tools: OpenCode (model big-pickle) and Codebuff (DeepSeek V4.1 Flash). AI-generated parts: none declared. AI-assisted parts: initial Rust engine stub (`engine/`), render compositing, filter/palette routes, text layers (`engine/src/text.rs`), the alpha-blending fix, the tests, the demo fixture, the smoke/bench scripts, the benchmarks record and the docs. Pre-event ideas and research: to be completed.
