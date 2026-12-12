@@ -8,8 +8,8 @@ use serde::Serialize;
 use std::fmt::Write as _;
 
 use crate::{
-    ApiError, Layer, RenderRequest, encode_png_base64, image_layer_pixels, map_json_rejection,
-    text, validate_render_request,
+    ApiError, Layer, RenderRequest, encode_png_base64, image_layer_pixels, layer_box,
+    map_json_rejection, text, validate_render_request,
 };
 
 #[derive(Debug, Serialize)]
@@ -49,15 +49,24 @@ pub(crate) fn run(req: &RenderRequest) -> Result<SvgResponse, ApiError> {
         esc(&req.background)
     );
     for (i, layer) in req.layers.iter().enumerate() {
+        let degrees = crate::layer_rotation(layer);
+        let tf = if degrees.rem_euclid(360.0) != 0.0 {
+            let (bx, by, bw, bh) = layer_box(layer)?;
+            let (cx, cy) = (bx as f32 + bw as f32 / 2.0, by as f32 + bh as f32 / 2.0);
+            format!(r#" transform="rotate({degrees} {cx} {cy})""#)
+        } else {
+            String::new()
+        };
         match layer {
             Layer::Image { x, y, w, h, .. } => {
                 let png = encode_png_base64(&image_layer_pixels(layer, i)?)?;
                 let _ = write!(
                     out,
-                    r#"<image id="layer{i}" x="{x}" y="{y}" width="{w}" height="{h}" preserveAspectRatio="none" href="data:image/png;base64,{png}"/>"#
+                    r#"<image id="layer{i}"{tf} x="{x}" y="{y}" width="{w}" height="{h}" preserveAspectRatio="none" href="data:image/png;base64,{png}"/>"#
                 );
             }
             Layer::Shape {
+                shape,
                 x,
                 y,
                 w,
@@ -70,15 +79,19 @@ pub(crate) fn run(req: &RenderRequest) -> Result<SvgResponse, ApiError> {
                 let top = opacity.unwrap_or(1.0);
                 let bottom = to_opacity.unwrap_or(top);
                 let c = esc(color);
+                let geometry = if shape == "ellipse" {
+                    let (rx, ry) = (*w as f32 / 2.0, *h as f32 / 2.0);
+                    let (cx, cy) = (*x as f32 + rx, *y as f32 + ry);
+                    format!(r#"<ellipse id="layer{i}"{tf} cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}""#)
+                } else {
+                    format!(r#"<rect id="layer{i}"{tf} x="{x}" y="{y}" width="{w}" height="{h}""#)
+                };
                 if top == bottom {
-                    let _ = write!(
-                        out,
-                        r#"<rect id="layer{i}" x="{x}" y="{y}" width="{w}" height="{h}" fill="{c}" fill-opacity="{top}"/>"#
-                    );
+                    let _ = write!(out, r#"{geometry} fill="{c}" fill-opacity="{top}"/>"#);
                 } else {
                     let _ = write!(
                         out,
-                        r#"<linearGradient id="fade{i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{c}" stop-opacity="{top}"/><stop offset="1" stop-color="{c}" stop-opacity="{bottom}"/></linearGradient><rect id="layer{i}" x="{x}" y="{y}" width="{w}" height="{h}" fill="url(#fade{i})"/>"#
+                        r#"<linearGradient id="fade{i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{c}" stop-opacity="{top}"/><stop offset="1" stop-color="{c}" stop-opacity="{bottom}"/></linearGradient>{geometry} fill="url(#fade{i})"/>"#
                     );
                 }
             }
@@ -93,7 +106,7 @@ pub(crate) fn run(req: &RenderRequest) -> Result<SvgResponse, ApiError> {
                 let d = text::svg_path(t, *x, *y, *size as f32)?;
                 let _ = write!(
                     out,
-                    r#"<path id="layer{i}" aria-label="{}" fill="{}" d="{d}"/>"#,
+                    r#"<path id="layer{i}"{tf} aria-label="{}" fill="{}" d="{d}"/>"#,
                     esc(t),
                     esc(color)
                 );
