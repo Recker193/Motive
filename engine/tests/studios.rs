@@ -183,6 +183,9 @@ fn mcp_server_lists_tools_and_renders_to_a_file() {
             "plugin_list",
             "plugin_send",
             "blender_status",
+            "blender_spatial",
+            "blender_place",
+            "blender_frame",
             "blender_scene",
             "blender_ops",
             "blender_render",
@@ -455,7 +458,11 @@ fn fake_bridge(connections: usize) -> (u16, Seen, std::thread::JoinHandle<()>) {
                     200,
                     json!({"blender": "4.2.0", "scene": "Scene", "auth_required": true}),
                 ),
-                "/v1/scene" => (200, json!({"objects": [{"name": "Cube", "motive": true}]})),
+                "/v1/scene" => (
+                    200,
+                    json!({"objects": [{"name": "Cube", "type": "MESH", "kind": "cube", "motive": true,
+                        "location": [0.0, 0.0, 1.0], "rotation_deg": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0]}]}),
+                ),
                 "/v1/ops" if body.contains("Foreign") => {
                     (403, json!({"error": "not owned by Motive"}))
                 }
@@ -752,4 +759,62 @@ async fn template_kit_limits_variant_layouts_and_lists_first() {
     }
     let kits = engine::call("kits", json!({})).unwrap();
     assert_eq!(kits["kits"][0]["builtin"], true);
+}
+
+#[test]
+fn spatial_tools_read_the_live_scene_and_return_ready_ops() {
+    let (port, _seen, bridge) = fake_bridge(3);
+    let mut mcp = Mcp::start(&[
+        ("MOTIVE_BLENDER_PORT", port.to_string()),
+        ("MOTIVE_BLENDER_TOKEN", "tok".into()),
+    ]);
+    let text = |v: &Value| {
+        v["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+
+    let spatial = mcp.call("blender_spatial", json!({}));
+    assert_eq!(spatial["result"]["isError"], false, "{spatial}");
+    let t = text(&spatial);
+    assert!(
+        t.contains("\"extent_known\":true") && t.contains("Ground at z=0.00"),
+        "{t}"
+    );
+
+    let place = mcp.call("blender_place", json!({"kind": "sphere", "scale": [0.5, 0.5, 0.5], "relation": "on_top_of", "target": "Cube"}));
+    let p: Value = serde_json::from_str(&text(&place)).unwrap();
+    assert_eq!(p["location"], json!([0.0, 0.0, 2.5]), "{p}");
+    assert_eq!(p["op"]["op"], "add_primitive");
+
+    let frame = mcp.call(
+        "blender_frame",
+        json!({"azimuth_deg": -90.0, "elevation_deg": 0.0}),
+    );
+    let f: Value = serde_json::from_str(&text(&frame)).unwrap();
+    assert_eq!(f["op"]["op"], "set_camera");
+    assert_eq!(
+        f["rotation_deg"][2], 0.0,
+        "camera on -Y looks along +Y: {f}"
+    );
+
+    drop(mcp);
+    bridge.join().unwrap();
+}
+
+#[tokio::test]
+async fn spatial_route_validates_input() {
+    let (status, body) = post(
+        "/v1/spatial",
+        json!({"scene": {"objects": []}, "fov_deg": 500}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    let (status, body) = post(
+        "/v1/spatial/place",
+        json!({"scene": {"objects": []}, "relation": "on_top_of"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
 }

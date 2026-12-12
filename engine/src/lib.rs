@@ -24,6 +24,7 @@ mod kits;
 pub mod palette;
 mod plugins;
 mod resize;
+mod spatial;
 mod svg;
 mod text;
 mod variants;
@@ -51,6 +52,9 @@ pub fn app() -> Router {
         .route("/v1/kits", get(kits::list).post(kits::create))
         .route("/v1/kits/combine", post(kits::combine))
         .route("/v1/kits/{id}", delete(kits::remove))
+        .route("/v1/spatial", post(spatial::handle))
+        .route("/v1/spatial/place", post(spatial::handle_place))
+        .route("/v1/spatial/frame", post(spatial::handle_frame))
         .route("/v1/plugins", get(plugins::list))
         .route("/v1/plugins/{id}/send", post(plugins::send))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
@@ -262,6 +266,9 @@ pub fn call(endpoint: &str, body: Value) -> Result<Value, (u16, Value)> {
         "kit_save" => parse(body).and_then(kits::save_json),
         "kit_delete" => kits::delete_json(body["id"].as_str().unwrap_or_default()),
         "combine" => parse(body).and_then(|r| kits::combine_json(&r)),
+        "spatial" => parse(body).and_then(|r| spatial::analyse(&r)),
+        "spatial_place" => parse(body).and_then(|r| spatial::place(&r)),
+        "spatial_frame" => parse(body).and_then(|r| spatial::frame(&r)),
         "plugins" => plugins::list_json(),
         "plugin_send" => {
             let id = body["plugin"].as_str().unwrap_or_default().to_string();

@@ -59,6 +59,15 @@ fn tools() -> Value {
             "plugin": {"type": "string"}, "render": render}}},
         {"name": "blender_status", "description": "Is the user's Blender running the Motive Bridge add-on? Returns Blender version, file and scene. Needs no token.",
          "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "blender_spatial", "description": "Understand the live Blender scene in space: real sizes and bounds, which objects touch, overlap or sit on top of others, floating and out-of-view objects (each with a fix), what the camera sees and where each object appears on screen (left/right/upper/lower). Call this before editing, and again after, to verify. Needs MOTIVE_BLENDER_TOKEN.",
+         "inputSchema": {"type": "object", "properties": {"fov_deg": {"type": "number", "description": "Camera horizontal field of view; default 39.6 (50 mm lens)"}, "aspect": {"type": "number", "description": "Render width/height; default 16/9"}}}},
+        {"name": "blender_place", "description": "Compute WHERE to put something without guessing coordinates: on top of an object, next to it (+x/-x/+y/-y) with a gap, toward the camera, or on the ground. Give name (existing object) or kind+scale (new primitive). Returns the location and a ready op for blender_ops.",
+         "inputSchema": {"type": "object", "required": ["relation"], "properties": {
+            "name": {"type": "string"}, "kind": {"type": "string", "enum": ["cube", "sphere", "plane", "cylinder", "cone"]}, "scale": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+            "relation": {"type": "string", "enum": ["on_top_of", "next_to", "toward_camera", "on_ground"]}, "target": {"type": "string"},
+            "direction": {"type": "string", "enum": ["+x", "-x", "+y", "-y"]}, "gap": {"type": "number"}}}},
+        {"name": "blender_frame", "description": "Compute a camera position and rotation that frames objects (all solid objects by default) from an azimuth and elevation, with margin. Returns a ready set_camera op for blender_ops.",
+         "inputSchema": {"type": "object", "properties": {"names": {"type": "array", "items": {"type": "string"}}, "azimuth_deg": {"type": "number"}, "elevation_deg": {"type": "number"}, "fov_deg": {"type": "number"}, "aspect": {"type": "number"}, "margin": {"type": "number"}}}},
         {"name": "blender_scene", "description": "List the objects in the user's live Blender scene (name, type, transform, colour, and motive=true for objects Motive created). Needs MOTIVE_BLENDER_TOKEN.",
          "inputSchema": {"type": "object", "properties": {}}},
         {"name": "blender_ops", "description": "Edit the live Blender scene as ONE undo step. Ops: add_primitive{kind: cube|sphere|plane|cylinder|cone, name?, location?, rotation_deg?, scale?, color?}, set_transform{name, location?, rotation_deg?, scale?}, set_color{name, color:'#rrggbb'}, add_light{kind: point|sun|area, location, energy, color?}, delete{name}, select{names}, set_world_color{color}, set_camera{location, rotation_deg}. Only objects Motive created (motive=1) can be changed or deleted; the user's own objects are refused (403). Max 200 ops per call.",
@@ -126,6 +135,23 @@ fn b64(v: &Value) -> Result<Vec<u8>, String> {
 fn blender_tool(name: &str, args: &Value) -> Result<Vec<Value>, String> {
     let bridge = engine::blender::Bridge::from_env()?;
     let text = |s: String| json!({"type": "text", "text": s});
+    if let Some(endpoint) = match name {
+        "blender_spatial" => Some("spatial"),
+        "blender_place" => Some("spatial_place"),
+        "blender_frame" => Some("spatial_frame"),
+        _ => None,
+    } {
+        // The geometry is computed by the engine (`engine::spatial`) from the live scene.
+        let (status, scene) = bridge.request("GET", "/v1/scene", None, true)?;
+        if status >= 400 {
+            return Err(format!("Blender bridge error {status}: {scene}"));
+        }
+        let mut body = args.clone();
+        body["scene"] = scene;
+        let out = engine::call(endpoint, body)
+            .map_err(|(status, body)| format!("engine error {status}: {body}"))?;
+        return Ok(vec![text(out.to_string())]);
+    }
     let (status, body) = match name {
         "blender_status" => bridge.request("GET", "/v1/status", None, false)?,
         "blender_scene" => bridge.request("GET", "/v1/scene", None, true)?,

@@ -218,6 +218,25 @@ The operator registers integrations in `plugins.json` (or the file named by `MOT
   hero grade from those ranges. Seven **template kits** ship built in (`builtin: true`, listed first, read-only; save a
   copy under another name): night-market, swiss-minimal, neon-club, pastel-spring, retro-sunset, forest-calm, mono-noir. MCP: `kit_list`, `kit_save`, `kit_delete`, `palette_combine`.
 
+## 3D spatial understanding
+
+An agent driving Blender through `blender_scene` only gets names and transforms. `engine/src/spatial.rs` turns that
+into geometry (pure computation, no Blender needed), served as routes and as MCP tools that read the live scene:
+
+- **`blender_spatial`** / `POST /v1/spatial {scene, fov_deg?, aspect?}`: real bounds and sizes per object (rotation- and
+  scale-aware), `on_top_of` / `touching` / `overlapping` relations, nearest neighbour per object, ground level, and
+  **issues with fixes**: `floating`, `interpenetrating`, `out_of_view`. With a camera, each object also gets whether it is in
+  view, its depth, and where it appears (`upper left`, `centre`, `behind the camera`). A `summary` sentence is included.
+- **`blender_place`** / `POST /v1/spatial/place`: where to put something instead of guessing coordinates. `relation`:
+  `on_top_of`, `next_to` (`direction` +x/-x/+y/-y, `gap`), `toward_camera`, `on_ground`. Give `name` (move an existing
+  object) or `kind` + `scale` (a new primitive). Returns `location` and a ready `op` for `blender_ops`.
+- **`blender_frame`** / `POST /v1/spatial/frame`: camera location and rotation that frames the objects (default: all solid
+  ones) from an azimuth/elevation with a margin; returns a ready `set_camera` op.
+
+Limits: boxes are axis-aligned bounds of the rotated primitive (loose for spheres), the camera uses a default 39.6° lens
+unless `fov_deg` is given (the bridge does not report lens), and the user's own meshes have no known size (the scene output
+lacks dimensions), so they count as points. Occlusion between objects is not computed.
+
 ## Validation / limits / behavior
 
 - Body limit: **20 MB** (`413 PAYLOAD_TOO_LARGE`, JSON error shape)
