@@ -47,6 +47,12 @@ if ! (cd "$ENGINE_DIR" && cargo build --release); then
 fi
 
 # --- start server ----------------------------------------------------------
+# Refuse if something already answers on the port: we would test that process,
+# possibly an old build, instead of the binary we just built.
+if curl -s -o /dev/null -m 2 "$BASE/health"; then
+  say "FAIL port $PORT already in use (stop the running engine or set MOTIVE_PORT)"
+  exit 1
+fi
 mkdir -p "$ENGINE_DIR/target/smoke"
 MOTIVE_PORT="$PORT" "$ENGINE_DIR/target/release/engine" > "$TMP/server.log" 2>&1 &
 SRV=$!

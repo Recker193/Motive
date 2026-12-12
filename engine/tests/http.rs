@@ -601,3 +601,120 @@ async fn render_oversize_body_returns_413_json_error() {
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(body["error"]["code"], "PAYLOAD_TOO_LARGE");
 }
+
+#[tokio::test]
+async fn render_rect_opacity_blends_over_background() {
+    // 50% black over white gives mid grey; opaque pixels stay untouched elsewhere.
+    let (status, body) = post_render(json!({
+        "width": 4, "height": 4, "background": "#ffffff",
+        "layers": [{"type":"shape","shape":"rect","x":0,"y":0,"w":2,"h":4,"color":"#000000","opacity":0.5}]
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let img = decode_png_from_body(&body);
+    let px = img.get_pixel(0, 0).0;
+    assert!(
+        (126..=129).contains(&px[0]),
+        "expected ~50% grey, got {px:?}"
+    );
+    assert_eq!(px[3], 255, "canvas stays opaque");
+    assert_eq!(img.get_pixel(3, 0).0, [255, 255, 255, 255]);
+}
+
+#[tokio::test]
+async fn render_rect_fades_vertically_with_to_opacity() {
+    // Scrim: transparent at the top, opaque black at the bottom.
+    let (status, body) = post_render(json!({
+        "width": 2, "height": 11, "background": "#ffffff",
+        "layers": [{"type":"shape","shape":"rect","x":0,"y":0,"w":2,"h":11,
+                    "color":"#000000","opacity":0.0,"to_opacity":1.0}]
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let img = decode_png_from_body(&body);
+    assert_eq!(img.get_pixel(0, 0).0, [255, 255, 255, 255], "top untouched");
+    assert_eq!(img.get_pixel(0, 10).0, [0, 0, 0, 255], "bottom fully dark");
+    let mid = img.get_pixel(0, 5).0[0];
+    assert!((120..=135).contains(&mid), "middle about half, got {mid}");
+    let rows: Vec<u8> = (0..11).map(|y| img.get_pixel(0, y).0[0]).collect();
+    assert!(
+        rows.windows(2).all(|w| w[0] >= w[1]),
+        "fade is monotonic: {rows:?}"
+    );
+}
+
+#[tokio::test]
+async fn render_rejects_out_of_range_opacity() {
+    for (field, value) in [("opacity", 1.5), ("to_opacity", -0.1)] {
+        let mut layer =
+            json!({"type":"shape","shape":"rect","x":0,"y":0,"w":1,"h":1,"color":"#000000"});
+        layer[field] = json!(value);
+        let (status, body) = post_render(json!({
+            "width": 2, "height": 2, "background": "#ffffff", "layers": [layer]
+        }))
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{field}");
+        assert_eq!(
+            body["error"]["details"]["field"],
+            format!("layers[0].{field}")
+        );
+    }
+}
+
+#[tokio::test]
+async fn render_image_fit_cover_crops_centre_without_stretching() {
+    // 4x2 source: left half red, right half blue. Cover into a 2x2 box keeps the
+    // aspect ratio and crops the centre, so we see one red and one blue column
+    // instead of a squashed 4-wide image.
+    let mut src: RgbaImage = ImageBuffer::from_pixel(4, 2, Rgba([255, 0, 0, 255]));
+    for y in 0..2 {
+        for x in 2..4 {
+            src.put_pixel(x, y, Rgba([0, 0, 255, 255]));
+        }
+    }
+    let mut buf = Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(src)
+        .write_to(&mut buf, ImageFormat::Png)
+        .unwrap();
+    let b64 = STANDARD.encode(buf.into_inner());
+    let (status, body) = post_render(json!({
+        "width": 2, "height": 2, "background": "#000000",
+        "layers": [{"type":"image","image": b64, "x":0,"y":0,"w":2,"h":2,"fit":"cover"}]
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let img = decode_png_from_body(&body);
+    let left = img.get_pixel(0, 0).0;
+    let right = img.get_pixel(1, 0).0;
+    assert!(left[0] > left[2], "left column is mostly red: {left:?}");
+    assert!(
+        right[2] > right[0],
+        "right column is mostly blue: {right:?}"
+    );
+}
+
+#[tokio::test]
+async fn render_rejects_unknown_fit() {
+    let (status, body) = post_render(json!({
+        "width": 2, "height": 2, "background": "#000000",
+        "layers": [{"type":"image","image": make_png_b64([0,0,0,255], 1, 1),
+                    "x":0,"y":0,"w":2,"h":2,"fit":"stretch"}]
+    }))
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["error"]["details"]["field"], "layers[0].fit");
+}
+
+#[tokio::test]
+async fn render_image_fit_cover_handles_extreme_aspect_ratio() {
+    // 1x1000 sliver covered into a large box must not blow up memory or time.
+    let (status, body) = post_render(json!({
+        "width": 2000, "height": 2000, "background": "#000000",
+        "layers": [{"type":"image","image": make_png_b64([10, 200, 30, 255], 1, 1000),
+                    "x":0,"y":0,"w":2000,"h":2000,"fit":"cover"}]
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let img = decode_png_from_body(&body);
+    assert_eq!(img.get_pixel(1000, 1000).0, [10, 200, 30, 255]);
+}

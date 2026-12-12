@@ -63,6 +63,10 @@ pub enum Layer {
         #[serde(default)]
         #[allow(dead_code)]
         filter: Option<String>,
+        /// "fill" (default): stretch to w x h. "cover": scale to fill w x h keeping the
+        /// aspect ratio, then crop the centre, so photos are never distorted.
+        #[serde(default)]
+        fit: Option<String>,
     },
     Shape {
         shape: String,
@@ -71,6 +75,12 @@ pub enum Layer {
         w: u32,
         h: u32,
         color: String,
+        /// 0.0..=1.0, default 1.0. With `to_opacity`, the rect fades vertically from
+        /// `opacity` (top) to `to_opacity` (bottom): a scrim behind poster titles.
+        #[serde(default)]
+        opacity: Option<f32>,
+        #[serde(default)]
+        to_opacity: Option<f32>,
     },
     Text {
         text: String,
@@ -219,9 +229,10 @@ fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(
             w,
             h,
             filter,
-            ..
+            fit,
         } => {
-            let mut decoded = decode_image_layer(image, *w, *h, index)?;
+            let cover = fit.as_deref() == Some("cover");
+            let mut decoded = decode_image_layer(image, *w, *h, cover, index)?;
             if let Some(name) = filter {
                 filter::apply(&mut decoded, name).map_err(|mut e| {
                     // keep apply's message/code/status but add field context
@@ -239,7 +250,8 @@ fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(
             w,
             h,
             color,
-            ..
+            opacity,
+            to_opacity,
         } => {
             if shape != "rect" {
                 return Err(ApiError::new(
@@ -257,7 +269,9 @@ fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(
                 )
                 .with_details(json!({"field": format!("layers[{index}].color"), "value": color}))
             })?;
-            draw_rect(canvas, *x, *y, *w, *h, Rgba([rgb[0], rgb[1], rgb[2], 255]));
+            let top = opacity.unwrap_or(1.0);
+            let bottom = to_opacity.unwrap_or(top);
+            draw_rect(canvas, *x, *y, *w, *h, rgb, top, bottom);
             Ok(())
         }
         Layer::Text {
@@ -285,12 +299,37 @@ fn decode_image_layer(
     data_b64: &str,
     target_w: u32,
     target_h: u32,
+    cover: bool,
     index: usize,
 ) -> Result<RgbaImage, ApiError> {
     let field = format!("layers[{index}].image");
     let decoded = decode_base64_image(data_b64, &field, StatusCode::UNPROCESSABLE_ENTITY)?;
-    let resized = imageops::resize(&decoded, target_w, target_h, FilterType::Triangle);
-    Ok(resized)
+    if !cover {
+        return Ok(imageops::resize(
+            &decoded,
+            target_w,
+            target_h,
+            FilterType::Triangle,
+        ));
+    }
+    // Crop the source to the target's aspect ratio first, then resize: memory stays
+    // bounded by the source and target sizes even for extreme aspect ratios.
+    let (sw, sh) = (decoded.width() as u64, decoded.height() as u64);
+    let (tw, th) = (target_w as u64, target_h as u64);
+    let (cw, ch) = if sw * th > sh * tw {
+        (((sh * tw) / th).max(1), sh) // source is wider: trim the sides
+    } else {
+        (sw, ((sw * th) / tw).max(1)) // source is taller: trim top and bottom
+    };
+    let (cx, cy) = ((sw - cw) / 2, (sh - ch) / 2);
+    let cropped =
+        imageops::crop_imm(&decoded, cx as u32, cy as u32, cw as u32, ch as u32).to_image();
+    Ok(imageops::resize(
+        &cropped,
+        target_w,
+        target_h,
+        FilterType::Triangle,
+    ))
 }
 
 /// Encode an RGBA image as base64 PNG.
@@ -471,7 +510,17 @@ pub(crate) fn blend_pixel(dst: Rgba<u8>, src: Rgba<u8>) -> Rgba<u8> {
     ])
 }
 
-fn draw_rect(canvas: &mut RgbaImage, x: i64, y: i64, w: u32, h: u32, color: Rgba<u8>) {
+#[allow(clippy::too_many_arguments)]
+fn draw_rect(
+    canvas: &mut RgbaImage,
+    x: i64,
+    y: i64,
+    w: u32,
+    h: u32,
+    rgb: [u8; 3],
+    top_opacity: f32,
+    bottom_opacity: f32,
+) {
     let canvas_w = canvas.width() as i64;
     let canvas_h = canvas.height() as i64;
     let x0 = x.max(0);
@@ -482,8 +531,26 @@ fn draw_rect(canvas: &mut RgbaImage, x: i64, y: i64, w: u32, h: u32, color: Rgba
         return; // fully off-canvas
     }
     for py in y0..y1 {
+        // Row position within the whole rect (not the clipped part), so clipping never shifts the fade.
+        let t = if h > 1 {
+            (py - y) as f32 / (h - 1) as f32
+        } else {
+            0.0
+        };
+        let alpha = (top_opacity + (bottom_opacity - top_opacity) * t) * 255.0;
+        let color = Rgba([
+            rgb[0],
+            rgb[1],
+            rgb[2],
+            alpha.round().clamp(0.0, 255.0) as u8,
+        ]);
         for px in x0..x1 {
-            canvas.put_pixel(px as u32, py as u32, color);
+            if color[3] == 255 {
+                canvas.put_pixel(px as u32, py as u32, color);
+            } else if color[3] > 0 {
+                let dst = *canvas.get_pixel(px as u32, py as u32);
+                canvas.put_pixel(px as u32, py as u32, blend_pixel(dst, color));
+            }
         }
     }
 }
@@ -521,7 +588,17 @@ fn validate_render_request(req: &RenderRequest) -> Result<(), ApiError> {
 
 fn validate_layer(layer: &Layer, index: usize) -> Result<(), ApiError> {
     match layer {
-        Layer::Image { image, w, h, .. } => {
+        Layer::Image {
+            image, w, h, fit, ..
+        } => {
+            if let Some(f) = fit.as_deref().filter(|f| !matches!(*f, "fill" | "cover")) {
+                return Err(ApiError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "INVALID_INPUT",
+                    "fit must be \"fill\" or \"cover\"",
+                )
+                .with_details(json!({"field": format!("layers[{index}].fit"), "value": f})));
+            }
             if image.is_empty() {
                 return Err(ApiError::new(
                     StatusCode::UNPROCESSABLE_ENTITY,
@@ -541,8 +618,27 @@ fn validate_layer(layer: &Layer, index: usize) -> Result<(), ApiError> {
             Ok(())
         }
         Layer::Shape {
-            shape, w, h, color, ..
+            shape,
+            w,
+            h,
+            color,
+            opacity,
+            to_opacity,
+            ..
         } => {
+            for (name, value) in [("opacity", opacity), ("to_opacity", to_opacity)] {
+                // NaN also fails `contains`, so it is rejected too.
+                if let Some(v) = value.filter(|v| !(0.0..=1.0).contains(v)) {
+                    return Err(ApiError::new(
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        "INVALID_INPUT",
+                        format!("{name} must be between 0 and 1"),
+                    )
+                    .with_details(
+                        json!({"field": format!("layers[{index}].{name}"), "value": v}),
+                    ));
+                }
+            }
             if shape != "rect" {
                 return Err(ApiError::new(
                     StatusCode::UNPROCESSABLE_ENTITY,

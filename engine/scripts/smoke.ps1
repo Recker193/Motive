@@ -31,9 +31,17 @@ function Check($ok, $label, $detail) {
 # build
 Push-Location $ENGINE_DIR
 cargo build --release
+$buildOk = ($LASTEXITCODE -eq 0)
 Pop-Location
+if (-not $buildOk) { Write-Host "FAIL build (cargo build --release)"; exit 1 }
 
-$bin = Join-Path $ENGINE_DIR "target/release/engine"
+# Refuse if something already answers on the port: we would test that process,
+# possibly an old build, instead of the binary we just built.
+curl.exe -s -o NUL -m 2 "$BASE/health" 2>$null
+if ($LASTEXITCODE -eq 0) { Write-Host "FAIL port $PORT already in use (stop the running engine or set MOTIVE_PORT)"; exit 1 }
+
+$exe = if ($env:OS -eq "Windows_NT") { "engine.exe" } else { "engine" }
+$bin = Join-Path $ENGINE_DIR "target/release/$exe"
 $proc = Start-Process -FilePath $bin -WorkingDirectory $ENGINE_DIR -PassThru
 
 try {
