@@ -93,7 +93,17 @@ try {
 
     Write-Host ""
     Write-Host "Motive is running. Sign in with demo / demo1234. Press Ctrl+C to stop."
-    while ($true) { Start-Sleep -Seconds 1 }
+
+    # Keep the terminal honest: if any service dies, stop the rest instead of
+    # leaving a half-running stack behind.
+    while ($true) {
+        foreach ($process in $Processes) {
+            if ($process.HasExited) {
+                throw "A Motive service stopped; shutting the rest down."
+            }
+        }
+        Start-Sleep -Seconds 2
+    }
 } finally {
     Write-Host ""
     Write-Host "Stopping Motive services..."

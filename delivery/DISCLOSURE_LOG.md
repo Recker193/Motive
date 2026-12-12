@@ -105,6 +105,7 @@ Use "AI-generated" when the output was used mostly as produced; "AI-assisted" wh
 | One-command dev start: `scripts/dev.sh`, `scripts/dev.ps1` and the backend `GET /health` route | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | N/A (dev tooling) | pending PR | 2026-12-12 |
 | Real image concept sketch: `app/services/sketch.py`, the Claude path in `app/routers/generate.py`, `tests/test_sketch.py`, and the AI-generated label in `web/src/SuiteApp.tsx` | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | Yes — the UI labels provider output "AI-generated" and the mock "AI mock" | pending PR | 2026-12-12 |
 | Interface language switcher: `web/src/lib/i18n.ts` (six languages, stored choice) and the Appearance control in `web/src/features/settings/SettingsPage.tsx`, ported from `feat/rust-local-app` commit `11100d1` | AI-assisted | Claude Sonnet 5.5 (original commit); Codebuff (DeepSeek V4.1 Flash) ported it to the current shell | Pending human review | N/A (interface feature) | pending PR | 2026-12-12 |
+| Video export presets: `EXPORT_PRESETS` and `timelineForPreset` in `web/src/studios/video/model.ts`, offscreen-canvas export and format picker in `VideoStudio.tsx` | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | N/A (editor feature) | feat/freebuff-suite | 2026-12-12 |
 
 ## F. Pre-event material (ideas, sketches, research, process documents)
 

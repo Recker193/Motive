@@ -106,4 +106,15 @@ ok web "$WEB_URL"
 
 say ""
 say "Motive is running. Sign in with demo / demo1234. Press Ctrl+C to stop."
-wait
+
+# Keep the terminal honest: if any service dies, stop the rest instead of
+# leaving a half-running stack behind.
+while true; do
+  for pid in "${PIDS[@]}"; do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      say "A Motive service stopped; shutting the rest down." >&2
+      exit 1
+    fi
+  done
+  sleep 2
+done

@@ -196,7 +196,9 @@ export function setLang(lang: Lang): void {
   } catch {
     // storage blocked: the choice only lasts for this page view
   }
-  document.documentElement.lang = lang
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = lang
+  }
   subscribers.forEach((notify) => notify())
 }
 

@@ -112,6 +112,24 @@ export interface VideoTimeline {
   soundtrack?: SoundtrackClip | null;
 }
 
+export const EXPORT_PRESETS = [
+  { id: "match", label: "Match timeline", width: 0, height: 0 },
+  { id: "square", label: "Square 1080×1080", width: 1080, height: 1080 },
+  { id: "portrait", label: "Story 1080×1920", width: 1080, height: 1920 },
+  { id: "landscape", label: "Landscape 1920×1080", width: 1920, height: 1080 },
+] as const;
+export type ExportPreset = (typeof EXPORT_PRESETS)[number];
+export type ExportPresetId = ExportPreset["id"];
+
+/** The same timeline at another output size; the document itself is not changed. */
+export function timelineForPreset(
+  timeline: VideoTimeline,
+  preset: ExportPreset,
+): VideoTimeline {
+  if (preset.width <= 0 || preset.height <= 0) return timeline;
+  return { ...timeline, width: preset.width, height: preset.height };
+}
+
 export const TIMELINE_SCHEMA = [
   "Motive video timeline: {schema, width, height, fps, clips:[{id, assetId, name, trim, duration, transition, grade}], titles:[{id, text, start, duration, size, color, x, y}]}.",
   "clips play in array order; trim is seconds into the source; duration is seconds; transition is 'cut', 'crossfade', 'dip', 'wipe-left' or 'wipe-right' and joins this clip to the next.",

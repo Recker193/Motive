@@ -7,6 +7,7 @@ import { Badge, Button, CHROME } from "../../components/suite-ui";
 import {
   type TitleCard,
   CLIP_MOTIONS,
+  EXPORT_PRESETS,
   NEUTRAL_GRADE,
   TIMELINE_SCHEMA,
   TITLE_ALIGNS,
@@ -21,8 +22,10 @@ import {
   formatTime,
   isTimeline,
   splitClip,
+  timelineForPreset,
   totalDuration,
   uid,
+  type ExportPresetId,
   type ClipGrade,
   type SoundtrackClip,
   type VideoClip,
@@ -134,6 +137,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
   const [imageVersion, setImageVersion] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [exported, setExported] = useState<ExportedVideo | null>(null);
+  const [exportPreset, setExportPreset] = useState<ExportPresetId>("match");
   const [log, setLog] = useState<LogEntry[]>([]);
   const [beforeAi, setBeforeAi] = useState<VideoTimeline | null>(null);
   const [aiEditApplied, setAiEditApplied] = useState(false);
@@ -772,10 +776,17 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       setNote("This browser cannot record WebM (MediaRecorder is unavailable).");
       return;
     }
-    const canvas = canvasRef.current;
-    const context = canvas?.getContext("2d");
-    if (!canvas || !context) {
-      setNote("The preview canvas is not available, so the export cannot start.");
+    const preset =
+      EXPORT_PRESETS.find((item) => item.id === exportPreset) ?? EXPORT_PRESETS[0];
+    const exportTimeline = timelineForPreset(timeline, preset);
+    // Record from an offscreen canvas at the chosen format, so the preview size
+    // never limits the export and the document itself is not resized.
+    const canvas = document.createElement("canvas");
+    canvas.width = exportTimeline.width;
+    canvas.height = exportTimeline.height;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      setNote("This browser cannot create the export canvas.");
       return;
     }
 
@@ -799,7 +810,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       fadeOut: number;
     } | null = null;
     try {
-      stream = canvas.captureStream(timeline.fps);
+      stream = canvas.captureStream(exportTimeline.fps);
       const sound = timeline.soundtrack;
       const soundAsset = sound ? assetById.get(sound.assetId) : null;
       if (sound && soundAsset?.kind === "audio") {
@@ -885,12 +896,12 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       await new Promise<void>((resolve) => {
         const tick = () => {
           const time = Math.min(total, (performance.now() - started) / 1000);
-          drawTimeline(context, timeline, imageCache.current, time);
+          drawTimeline(context, exportTimeline, imageCache.current, time);
           setPlayhead(time);
-          if (exportAudio && timeline.soundtrack) {
-            const local = time - timeline.soundtrack.start;
-            if (local >= 0 && local < timeline.soundtrack.duration) {
-              const target = timeline.soundtrack.trim + local;
+          if (exportAudio && exportTimeline.soundtrack) {
+            const local = time - exportTimeline.soundtrack.start;
+            if (local >= 0 && local < exportTimeline.soundtrack.duration) {
+              const target = exportTimeline.soundtrack.trim + local;
               if (Math.abs(exportAudio.currentTime - target) > 0.25) {
                 exportAudio.currentTime = target;
               }
@@ -920,7 +931,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       const blob = new Blob(chunks, { type: mimeType || "video/webm" });
       if (blob.size === 0) throw new Error("The recorder returned an empty file.");
       const url = URL.createObjectURL(blob);
-      const filename = `motive-video-${Date.now()}.webm`;
+      const filename = `motive-video-${preset.id}-${Date.now()}.webm`;
       setExported({ url, filename, size: blob.size });
       publish({
         name: filename,
@@ -931,7 +942,11 @@ export default function VideoStudio({ assets, publish }: AppProps) {
         parentId: timeline.clips[0]?.assetId,
       });
       setNote(
-        `Exported ${filename} (${(blob.size / 1024 / 1024).toFixed(1)} MB) and published it to the shelf.`,
+        `Exported ${filename} (${exportTimeline.width}×${exportTimeline.height}, ${(
+          blob.size /
+          1024 /
+          1024
+        ).toFixed(1)} MB) and published it to the shelf.`,
       );
       logEntry("artist", `Exported ${filename} to the shelf`);
     } catch (cause) {
@@ -1788,7 +1803,23 @@ export default function VideoStudio({ assets, publish }: AppProps) {
         subtitle="Render the timeline in realtime to WebM, publish it to the shelf and download it."
         aside={<Badge tone="accent">canvas.captureStream</Badge>}
       >
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="text-xs font-semibold text-motive-tangerine">
+            Format
+            <select
+              aria-label="Export format"
+              value={exportPreset}
+              onChange={(event) => setExportPreset(event.target.value as ExportPresetId)}
+              disabled={exporting}
+              className={`mt-1 block rounded-lg border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+            >
+              {EXPORT_PRESETS.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.label}
+                </option>
+              ))}
+            </select>
+          </label>
           <Button
             onClick={() => void exportVideo()}
             busy={exporting}
