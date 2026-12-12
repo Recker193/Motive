@@ -1,3 +1,7 @@
+@import "@fontsource-variable/fraunces";
+@import "@fontsource-variable/manrope";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 @import "tailwindcss";
 
 /*
@@ -5,29 +9,83 @@
  * use `bg-motive-bg`, `text-motive-cream`, `border-motive-wood`, and so on
  * instead of repeating hex values.
  */
-@theme {
-  --color-motive-tangerine: #e07a1f;
-  --color-motive-wood: #6b4226;
-  --color-motive-maroon: #4a1c1a;
-  --color-motive-velvet: #7a1f2b;
-  --color-motive-velvet-deep: #5c141e;
-  --color-motive-bg: #2b1a12;
-  --color-motive-cream: #f3e6d3;
+@theme inline {
+  --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces Variable", "Iowan Old Style", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* The old token names now point at the shared design variables below. */
+  --color-motive-bg: var(--surface-page);
+  --color-motive-card: var(--surface-card);
+  --color-motive-panel: var(--surface-panel);
+  --color-motive-sunken: var(--surface-sunken);
+  --color-motive-cream: var(--ink-strong);
+  --color-motive-muted: var(--ink-muted);
+  --color-motive-wood: var(--line-strong);
+  --color-motive-line: var(--line);
+  --color-motive-tangerine: var(--accent);
+  --color-motive-accent-contrast: var(--accent-contrast);
+  --color-motive-maroon: var(--surface-panel);
+  --color-motive-velvet: var(--accent-selected);
+  --color-motive-velvet-deep: var(--surface-sunken);
+  --color-motive-danger: var(--danger);
+  --color-motive-danger-bg: var(--danger-bg);
 }
 
+/* Design variables shared with the frontend design: warm near-black surfaces,
+   one switchable accent (data-accent on <html>), Fraunces / Manrope / Plex Mono. */
+:root {
+  --surface-page: #15100b;
+  --surface-card: #1d160f;
+  --surface-panel: #251c13;
+  --surface-sunken: #2e2318;
+  --ink-strong: #f6ebdd;
+  --ink: #e2d3bf;
+  --ink-muted: #a6907a;
+  --line: #34281c;
+  --line-strong: #473625;
+  --accent: #ffb61f;
+  --accent-contrast: #241503;
+  --accent-selected: color-mix(in oklab, var(--accent) 24%, var(--surface-card));
+  --danger: #e08a7c;
+  --danger-bg: #4a211b;
+}
+[data-accent="vermilion"] { --accent: #e86b56; --accent-contrast: #1f0a06; }
+[data-accent="copper"] { --accent: #d6855a; --accent-contrast: #210e05; }
+[data-accent="ochre"] { --accent: #d4a84f; --accent-contrast: #1f1605; }
+[data-accent="forest"] { --accent: #6da383; --accent-contrast: #0b1911; }
+[data-accent="teal"] { --accent: #5baaa4; --accent-contrast: #081817; }
+[data-accent="cobalt"] { --accent: #6890c7; --accent-contrast: #091322; }
+[data-accent="berry"] { --accent: #c4738f; --accent-contrast: #210b13; }
+[data-accent="violet"] { --accent: #9d87c9; --accent-contrast: #150e24; }
+
 html {
-  background-color: var(--color-motive-bg);
+  background-color: var(--surface-page);
   color-scheme: dark;
 }
 
 body {
   margin: 0;
-  font-family:
-    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
-    sans-serif;
+  font-family: var(--font-sans);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 560;
+  letter-spacing: -0.02em;
+}
+
+code,
+pre,
+kbd {
+  font-family: var(--font-mono);
 }
 
 ::selection {
-  background-color: var(--color-motive-tangerine);
-  color: var(--color-motive-bg);
+  background-color: var(--accent);
+  color: var(--accent-contrast);
 }

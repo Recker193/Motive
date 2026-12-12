@@ -51,6 +51,7 @@ import Studios from "./studios/Studios";
 import SceneStudio from "./studios/scene/SceneStudio";
 import VideoStudio from "./studios/video/VideoStudio";
 import PublishStudio from "./publish/PublishStudio";
+import Appearance from "./suite/Appearance";
 import Integrations from "./suite/Integrations";
 import { EditorialFade, LayeredParallaxScene, ScrollProgressBar } from "./components/visual";
 import { AssetShelf } from "./suite/AssetShelf";
@@ -861,7 +862,7 @@ export default function App() {
                     aria-hidden="true"
                     className={`grid size-7 place-items-center rounded-lg text-sm font-bold ${
                       active
-                        ? "bg-motive-tangerine text-motive-bg"
+                        ? "bg-motive-tangerine text-motive-accent-contrast"
                         : "bg-motive-maroon text-motive-tangerine"
                     }`}
                   >
@@ -917,6 +918,7 @@ export default function App() {
           {visited.has("settings") ? (
             <div hidden={mode !== "settings"}>
               <div className="space-y-6">
+                <Appearance />
                 <Studios seed={null} only={["agents"]} />
                 <Integrations />
               </div>

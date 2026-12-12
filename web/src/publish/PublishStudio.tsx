@@ -273,7 +273,7 @@ export default function PublishStudio({
           </fieldset>
         </div>
         {linkError ? (
-          <p role="alert" className="mt-4 rounded-lg bg-motive-velvet px-3 py-2 text-sm">{linkError}</p>
+          <p role="alert" className="mt-4 rounded-lg bg-motive-danger-bg px-3 py-2 text-sm">{linkError}</p>
         ) : null}
 
         <fieldset className="mt-6">
@@ -342,7 +342,7 @@ export default function PublishStudio({
             </span>
           </label>
           {needsDisclosure && !withDisclosure ? (
-            <p role="alert" className="mt-2 rounded-lg bg-motive-velvet px-3 py-2 text-sm">This post includes AI-made work without a label.</p>
+            <p role="alert" className="mt-2 rounded-lg bg-motive-danger-bg px-3 py-2 text-sm">This post includes AI-made work without a label.</p>
           ) : null}
           <p className={`mt-2 text-xs ${CHROME.muted}`}>{length} characters in the final post.</p>
         </div>
@@ -408,7 +408,7 @@ export default function PublishStudio({
 
         <div aria-live="polite" className="mt-4 space-y-2">
           {results.map((r) => (
-            <p key={r.key} className={`rounded-lg px-3 py-2 text-sm ${r.status === "error" ? "bg-motive-velvet" : "border border-motive-wood"}`}>
+            <p key={r.key} className={`rounded-lg px-3 py-2 text-sm ${r.status === "error" ? "bg-motive-danger-bg" : "border border-motive-wood"}`}>
               <strong>{r.label}:</strong>{" "}
               {r.status === "ok" ? (
                 <>Posted. <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-motive-tangerine underline">Open the post</a></>

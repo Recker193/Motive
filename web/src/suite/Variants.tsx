@@ -292,7 +292,7 @@ export function Variants({
       </div>
 
       {error ? (
-        <p role="alert" className="mt-4 rounded-lg bg-motive-velvet px-3 py-2 text-sm text-motive-cream">
+        <p role="alert" className="mt-4 rounded-lg bg-motive-danger-bg px-3 py-2 text-sm text-motive-cream">
           {error}
         </p>
       ) : null}

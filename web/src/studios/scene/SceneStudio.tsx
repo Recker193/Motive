@@ -518,7 +518,7 @@ export default function SceneStudio({ publish }: AppProps) {
           ) : null}
         </form>
         {error ? (
-          <p className="mt-3 rounded-lg border border-motive-velvet bg-motive-velvet/30 px-3 py-2 text-sm text-motive-cream" role="alert">
+          <p className="mt-3 rounded-lg border border-motive-danger/50 bg-motive-danger-bg px-3 py-2 text-sm text-motive-cream" role="alert">
             {error}
           </p>
         ) : null}

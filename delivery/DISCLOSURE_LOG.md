@@ -84,6 +84,7 @@ Use "AI-generated" when the output was used mostly as produced; "AI-assisted" wh
 | `engine/src/blender.rs` and the `blender_*` tools in `engine/src/bin/motive-mcp.rs`: loopback-only HTTP client (std only, no new dependency) for the Motive Bridge add-on, fixed operations, token from `MOTIVE_BLENDER_TOKEN`, 3 tests with a fake bridge | AI-assisted | Claude Code (Claude Sonnet 5.5) | Pending human review (PRSro) | N/A (code) | feat/rust-local-app | 2026-12-12 |
 | `web/src/publish/*` Publish tab (Mastodon and Bluesky clients using `fetch`, assisted composer links, image fitting, review-and-confirm flow, AI disclosure line), `web/src/suite/Variants.tsx` Promo variants panel | AI-assisted | Claude Code (Claude Sonnet 5.5) | Pending human review (PRSro) | N/A (code) | feat/publish-tab | 2026-12-12 |
 | `web/src/suite/Integrations.tsx` Settings: other AI provider keys (browser-only) and MCP setup snippets for coding agents | AI-assisted | Claude Code (Claude Sonnet 5.5) | Pending human review (PRSro) | N/A (code) | feat/enhancements | 2026-12-12 |
+| npm: `@fontsource-variable/fraunces`, `@fontsource-variable/manrope`, `@fontsource/ibm-plex-mono` (bundled fonts, same families as the frontend design) | Third-party, OFL-1.1 | npm | Licence checked in package.json | N/A | feat/enhancements | 2026-12-12 |
 
 ## F. Pre-event material (ideas, sketches, research, process documents)
 
