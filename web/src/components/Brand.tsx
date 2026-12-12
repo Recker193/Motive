@@ -45,8 +45,8 @@ export function PageFooter() {
   return (
     <footer className="mt-12 border-t border-motive-wood/60 pt-5 text-xs text-motive-cream/60">
       <p>
-        Motive · HACKSTAGE 2026 · AI-assisted frontend. Concepts come from a deterministic
-        local mock, not a model; poster renders come from the Rust engine.
+        Motive · HACKSTAGE 2026 · AI-assisted frontend. Concepts come from Claude when an AI key is set,
+        otherwise from a labelled local mock; poster renders come from the Rust engine.
       </p>
     </footer>
   );
