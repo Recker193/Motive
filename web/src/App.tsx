@@ -84,6 +84,14 @@ interface Soundtrack {
   url: string;
 }
 
+function originTone(
+  origin: StudioChild["origin"],
+): "neutral" | "mock" | "accent" {
+  if (origin === "ai") return "mock";
+  if (origin === "engine") return "accent";
+  return "neutral";
+}
+
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     return `${error.message} (${error.code})`;
@@ -582,6 +590,7 @@ export default function App() {
           filename: selectedReference.filename,
         },
         versions,
+        children: studioChildren,
         motion,
         soundtrack,
       }),
@@ -1160,6 +1169,7 @@ export default function App() {
                           filename: selectedReference.filename,
                         },
                         versions,
+                        children: studioChildren,
                         motion,
                         soundtrack,
                       }),
@@ -1208,6 +1218,64 @@ export default function App() {
                 </p>
               ) : null}
             </section>
+
+            <div className="mt-6">
+              <Panel
+                title="Lineage"
+                subtitle="Studio output hangs off the version it came from."
+              >
+                {versions.length === 0 ? (
+                  <p className={`text-sm ${CHROME.muted}`}>No versions yet.</p>
+                ) : (
+                  <ul className="space-y-4">
+                    {versions.map((version) => {
+                      const children = studioChildren.filter(
+                        (child) =>
+                          version.assetId !== null &&
+                          child.parentAssetId === version.assetId,
+                      );
+                      return (
+                        <li key={version.index}>
+                          <p className="text-sm font-semibold">
+                            v{version.index} · {version.title}
+                          </p>
+                          <p className={`text-xs ${CHROME.muted}`}>
+                            poster asset{" "}
+                            {version.assetId === null
+                              ? "not stored"
+                              : `#${version.assetId}`}
+                          </p>
+                          {children.length === 0 ? (
+                            <p className={`mt-1 text-xs ${CHROME.muted}`}>
+                              No studio output for this version yet.
+                            </p>
+                          ) : (
+                            <ul className="mt-2 space-y-1">
+                              {children.map((child) => (
+                                <li
+                                  key={child.assetId}
+                                  className="flex flex-wrap items-center gap-2 text-xs"
+                                >
+                                  <Badge tone={originTone(child.origin)}>
+                                    {child.origin}
+                                  </Badge>
+                                  <span className="font-semibold">
+                                    {child.studio}
+                                  </span>
+                                  <span className={CHROME.muted}>
+                                    {child.filename} · asset #{child.assetId}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </Panel>
+            </div>
           </aside>
         </div>
           </>

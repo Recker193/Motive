@@ -32,6 +32,17 @@ export interface Version {
   createdAt: string;
 }
 
+export type StudioName = "Design" | "Colour & Motion" | "Automation";
+
+/** A studio output stored under the poster version it was made from. */
+export interface StudioChild {
+  assetId: number;
+  filename: string;
+  studio: StudioName;
+  origin: "artist" | "ai" | "engine";
+  parentAssetId: number;
+}
+
 export interface ReferenceRef {
   assetId: number | null;
   origin: "ai" | "upload";
@@ -54,6 +65,10 @@ export interface SoundtrackRef {
   origin: "ai";
 }
 
+export interface VersionLineage extends Omit<Version, "pngDataUrl"> {
+  children: StudioChild[];
+}
+
 export interface Lineage {
   app: string;
   exportedAt: string;
@@ -61,7 +76,7 @@ export interface Lineage {
   project: Pick<Project, "id" | "title" | "type">;
   concept: Concept;
   reference: ReferenceRef;
-  versions: Array<Omit<Version, "pngDataUrl">>;
+  versions: VersionLineage[];
   motion: MotionRef | null;
   soundtrack: SoundtrackRef | null;
   /** Readable order of the file: brief → concept → reference → versions → motion + soundtrack. */
@@ -86,9 +101,11 @@ export function buildLineage(input: {
   concept: Concept;
   reference: ReferenceRef;
   versions: Version[];
+  children?: StudioChild[];
   motion?: MotionRef | null;
   soundtrack?: SoundtrackRef | null;
 }): Lineage {
+  const children = input.children ?? [];
   // Copy only the reference fields: the UI state also carries the GIF data URL
   // and the audio blob URL, which must not end up in the exported file.
   const motion: MotionRef | null = input.motion
@@ -128,6 +145,10 @@ export function buildLineage(input: {
       assetId: version.assetId,
       request: version.request,
       createdAt: version.createdAt,
+      children: children.filter(
+        (child) =>
+          version.assetId !== null && child.parentAssetId === version.assetId,
+      ),
     })),
     motion,
     soundtrack,
@@ -135,7 +156,16 @@ export function buildLineage(input: {
       "brief",
       "concept",
       `reference:${input.reference.assetId ?? "none"}`,
-      ...input.versions.map((version) => `version:${version.index}`),
+      ...input.versions.flatMap((version) => [
+        `version:${version.index}`,
+        ...children
+          .filter(
+            (child) =>
+              version.assetId !== null &&
+              child.parentAssetId === version.assetId,
+          )
+          .map((child) => `${child.studio}:${child.filename} ← version:${version.index}`),
+      ]),
       ...(motion ? [`motion:${motion.filename} ← version:${motion.fromVersion}`] : []),
       ...(soundtrack ? [`soundtrack:${soundtrack.filename} ← concept`] : []),
     ],
