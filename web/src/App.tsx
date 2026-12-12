@@ -50,6 +50,7 @@ import { PageFooter, Wordmark } from "./components/Brand";
 import Studios from "./studios/Studios";
 import SceneStudio from "./studios/scene/SceneStudio";
 import VideoStudio from "./studios/video/VideoStudio";
+import PublishStudio from "./publish/PublishStudio";
 import { AssetShelf } from "./suite/AssetShelf";
 import { Variants, type Hero } from "./suite/Variants";
 import type { AppId, NewAsset, SuiteAsset } from "./suite/types";
@@ -59,6 +60,7 @@ const APPS: { id: AppId; label: string; hint: string; glyph: string }[] = [
   { id: "scene", label: "3D", hint: "Scene & render", glyph: "◆" },
   { id: "video", label: "Video", hint: "Edit & colour", glyph: "▶" },
   { id: "promo", label: "Promo", hint: "Posts from prompts", glyph: "✦" },
+  { id: "publish", label: "Publish", hint: "Link socials · post", glyph: "➤" },
   { id: "settings", label: "Settings", hint: "AI key · agents", glyph: "⚙" },
 ];
 
@@ -874,10 +876,12 @@ export default function App() {
               <SceneStudio assets={shelf} publish={publish} />
             ) : mode === "video" ? (
               <VideoStudio assets={shelf} publish={publish} />
+            ) : mode === "publish" ? (
+              <PublishStudio assets={shelf} publish={publish} />
             ) : (
               <Studios seed={null} only={["agents"]} />
             )}
-            {mode !== "settings" ? (
+            {mode !== "settings" && mode !== "publish" ? (
               <Panel title="Shelf" subtitle="Work shared between the apps, with who made it and what it came from.">
                 <AssetShelf assets={shelf} />
               </Panel>

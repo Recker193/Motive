@@ -38,7 +38,8 @@ Motive is a **creative suite where the artist and AI work on the same piece toge
 | **2D** | Inkscape | Layers, text, shapes, images; drag, align, export PNG/SVG | Edits the same layer document on request ("add a frame", "tidy to a grid"), as one undoable step |
 | **3D** | Blender | Primitives, transforms, materials, lights, camera; render to the shelf | Builds or rearranges the scene from an instruction |
 | **Video** | DaVinci Resolve | Timeline of clips from the other apps, cuts, transitions, colour page, export | Proposes cuts, pacing, titles and grades on the same timeline |
-| **Promo** | a content dashboard | Picks a brief and a reference | Writes posts from a reference prompt (with the artist's API key); the engine renders them in batch |
+| **Promo** | a content dashboard | Picks a brief and a reference | Writes posts from a reference prompt (with the artist's API key); the engine renders them in batch, or as seeded poster variants |
+| **Publish** | a social scheduler | Links the socials, picks finished work, reviews and posts | Labels AI-made work automatically; never posts without the artist's confirmation |
 
 The apps are separate tabs in one application, and they share one **shelf**: anything published from one app (a 2D design, a 3D render, a motion GIF) can be used in another. Every item records **who made it** (`artist`, `ai` or `engine`) and **what it came from**. That is the project's lineage, so the final piece can always be traced back through every hand-off.
 
@@ -54,7 +55,7 @@ Principles:
 
 By the end of HACKSTAGE 2026, the project will deliver:
 
-1. **A runnable suite** on the demo machine: 2D, 3D, Video, Promo and Settings apps in one window, sharing a shelf.
+1. **A runnable suite** on the demo machine: 2D, 3D, Video, Promo, Publish and Settings apps in one window, sharing a shelf.
 2. **An AI collaborator in each app** that edits that app's own document through one backend route (`/api/v1/ai/assist`).
 3. **A Python FastAPI backend** (small scale) for accounts, projects, assets and the AI step. A Go modular monolith is the bigger-scale path after the event.
 4. **A Rust creative engine** on `127.0.0.1:8787`: compositing, text, palette, filters, colour grade, SVG export, motion (GIF), batch templating, and an MCP server for agents.
@@ -94,7 +95,8 @@ By the end of HACKSTAGE 2026, the project will deliver:
 
 ### Core (must ship in the slice)
 
-- **Separate apps in one window:** 2D, 3D, Video, Promo and Settings in a lateral app bar.
+- **Separate apps in one window:** 2D, 3D, Video, Promo, Publish and Settings in the app bar (Alt+1 to Alt+6).
+- **Publish:** link Mastodon and Bluesky and post directly (token or app password; stored only in this browser; every post is reviewed and confirmed; alt text per image; AI-made images add a disclosure line). X, Instagram, TikTok, LinkedIn, Facebook, Threads, YouTube and Pinterest are *assisted*: Motive copies the caption, saves the images and opens their composer, because those platforms only allow direct posting through an approved developer app.
 - **AI collaborator per app:** instruction → Claude edits the app's document → validated → applied as one undoable step, logged as "AI".
 - **Shared shelf with lineage:** published items carry `origin` (`artist`, `ai`, `engine`) and `parentId`.
 - **2D editor:** image/shape/text layers, drag to move, properties panel, canvas presets (post, story, square, banner), PNG and SVG export.
@@ -281,7 +283,7 @@ bun install          # or: npm install --legacy-peer-deps  (eslint-plugin-react 
 bun run dev          # or: npm run dev   → http://localhost:5173
 ```
 
-Sign in with the seeded `demo` / `demo1234`. The app bar on the left switches between 2D, 3D, Video, Promo and Settings; paste an Anthropic key in **Settings** to turn on the AI collaborator.
+Sign in with the seeded `demo` / `demo1234`. The app bar switches between 2D, 3D, Video, Promo, Publish and Settings; paste an Anthropic key in **Settings** to turn on the AI collaborator.
 
 The Vite dev server proxies `/api` → `127.0.0.1:8000` and `/engine` → `127.0.0.1:8787`, so the browser needs no CORS setup.
 

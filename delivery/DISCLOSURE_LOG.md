@@ -82,6 +82,7 @@ Use "AI-generated" when the output was used mostly as produced; "AI-assisted" wh
 | Video transitions: dip to black and directional left/right wipes alongside cut and crossfade, in `web/src/studios/video/model.ts`, `render.ts` and `VideoStudio.tsx`; contract documented in `docs/VIDEO_TRANSITIONS.md` | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | N/A (code/docs) | feat/engine-bridge | 2026-12-12 |
 | Poster generation: selectable look, Bebas Neue type scale and composition layout applied to generated render requests, with the choice stored per version in `web/src/App.tsx` and `web/src/lib/lineage.ts` | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | N/A (code) | feat/engine-bridge | 2026-12-12 |
 | `engine/src/blender.rs` and the `blender_*` tools in `engine/src/bin/motive-mcp.rs`: loopback-only HTTP client (std only, no new dependency) for the Motive Bridge add-on, fixed operations, token from `MOTIVE_BLENDER_TOKEN`, 3 tests with a fake bridge | AI-assisted | Claude Code (Claude Sonnet 5.5) | Pending human review (PRSro) | N/A (code) | feat/rust-local-app | 2026-12-12 |
+| `web/src/publish/*` Publish tab (Mastodon and Bluesky clients using `fetch`, assisted composer links, image fitting, review-and-confirm flow, AI disclosure line), `web/src/suite/Variants.tsx` Promo variants panel | AI-assisted | Claude Code (Claude Sonnet 5.5) | Pending human review (PRSro) | N/A (code) | feat/publish-tab | 2026-12-12 |
 
 ## F. Pre-event material (ideas, sketches, research, process documents)
 
