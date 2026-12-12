@@ -173,6 +173,7 @@ fn mcp_server_lists_tools_and_renders_to_a_file() {
             "export_svg",
             "animate_poster",
             "batch_render",
+            "poster_variants",
             "extract_palette"
         ]
     );
@@ -274,4 +275,108 @@ async fn svg_exports_ellipses_and_rotation() {
     assert_eq!(status, StatusCode::OK);
     let svg = body["svg"].as_str().unwrap();
     assert!(svg.contains(r#"<ellipse id="layer0" transform="rotate(45 100 100)" cx="100" cy="100" rx="80" ry="60""#), "{svg}");
+}
+
+fn brief(seed: u64, count: u64) -> Value {
+    json!({"title": "Night Market on the Old Bridge", "subtitle": "Street food & jazz",
+           "details": "Fri 14 Nov", "seed": seed, "count": count, "render": false})
+}
+
+#[tokio::test]
+async fn variants_are_deterministic_per_seed_and_differ_between_seeds() {
+    let (s, a) = post("/v1/variants", brief(7, 6)).await;
+    let (_, b) = post("/v1/variants", brief(7, 6)).await;
+    let (_, c) = post("/v1/variants", brief(8, 6)).await;
+    assert_eq!(s, StatusCode::OK, "{a}");
+    assert_eq!(a, b, "same seed, same posters");
+    assert_ne!(a["variants"], c["variants"], "another seed, other posters");
+
+    let layouts: std::collections::HashSet<&str> = a["variants"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["layout"].as_str().unwrap())
+        .collect();
+    assert_eq!(layouts.len(), 6, "six variants use six different layouts");
+    let docs: std::collections::HashSet<String> = a["variants"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["document"].to_string())
+        .collect();
+    assert_eq!(docs.len(), 6);
+}
+
+#[tokio::test]
+async fn variant_documents_render_and_stay_on_canvas() {
+    let mut req = brief(42, 12);
+    req["render"] = json!(true);
+    req["width"] = json!(800);
+    req["height"] = json!(1000);
+    let (status, out) = post("/v1/variants", req).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    for v in out["variants"].as_array().unwrap() {
+        let doc = &v["document"];
+        assert_eq!(
+            (doc["width"].as_u64(), doc["height"].as_u64()),
+            (Some(800), Some(1000))
+        );
+        let bytes = STANDARD.decode(v["image"].as_str().unwrap()).unwrap();
+        assert_eq!(image::load_from_memory(&bytes).unwrap().width(), 800);
+        // The returned document is editable as-is: /v1/render accepts it.
+        let (s, _) = post("/v1/render", doc.clone()).await;
+        assert_eq!(
+            s,
+            StatusCode::OK,
+            "variant {} ({})",
+            v["index"],
+            v["layout"]
+        );
+        for l in doc["layers"].as_array().unwrap() {
+            if l["type"] == "text" && l.get("rotation").is_none() {
+                assert!(l["x"].as_i64().unwrap() >= 0, "text starts on canvas: {l}");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn variants_use_a_hero_image_and_keep_documents_light() {
+    let hero = fixture()["layers"][0]["image"].clone();
+    let mut req = brief(3, 6);
+    req["image"] = hero;
+    req["render"] = json!(true);
+    let (status, out) = post("/v1/variants", req).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    let docs = out["variants"].to_string();
+    assert!(
+        docs.contains("\"@hero\""),
+        "documents carry the placeholder"
+    );
+    assert!(
+        out["variants"][0]["document"].to_string().len() < 20_000,
+        "documents must not embed the photo"
+    );
+    assert_eq!(out["hero_placeholder"], "@hero");
+}
+
+#[tokio::test]
+async fn variants_reject_bad_input() {
+    for (patch, field) in [
+        (json!({"count": 13}), "count"),
+        (json!({"count": 0}), "count"),
+        (json!({"title": "  "}), "title"),
+        (json!({"palette": ["#fff"]}), "palette"),
+        (json!({"palette": ["#000000", "red"]}), "palette"),
+        (json!({"width": 50}), "width"),
+        (json!({"details": "x".repeat(121)}), "details"),
+    ] {
+        let mut req = brief(1, 2);
+        for (k, v) in patch.as_object().unwrap() {
+            req[k] = v.clone();
+        }
+        let (status, body) = post("/v1/variants", req).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{field}: {body}");
+        assert_eq!(body["error"]["details"]["field"], field);
+    }
 }
