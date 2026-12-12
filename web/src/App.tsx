@@ -18,7 +18,12 @@ import {
   type Project,
 } from "./lib/api";
 import { conceptFromBrief, conceptToPrompt, type Concept } from "./lib/mockConcept";
-import { blobToPngDataUrl, dataUrlToBase64, fileToPngDataUrl } from "./lib/raster";
+import {
+  base64ToBytes,
+  blobToPngDataUrl,
+  dataUrlToBase64,
+  fileToPngDataUrl,
+} from "./lib/raster";
 import {
   FILTERS,
   buildLineage,
@@ -419,11 +424,32 @@ export default function App() {
     try {
       const request = buildRequest(selectedReference, posterTitle, posterFilter, posterAccent);
       const response = await engineRender(request);
+      const index = versions.length + 1;
+      // Store the poster so studios can hang their outputs off this version.
+      let assetId: number | null = null;
+      if (project) {
+        try {
+          const file = new File([base64ToBytes(response.image)], `poster-v${index}.png`, {
+            type: "image/png",
+          });
+          const asset = await uploadAsset(
+            project.id,
+            file,
+            "engine",
+            selectedReference.assetId,
+          );
+          assetId = asset.id;
+        } catch (cause) {
+          // The render is still useful in the browser; the lineage is not saved.
+          fail(cause);
+        }
+      }
       const version: Version = {
-        index: versions.length + 1,
+        index,
         title: posterTitle,
         filter: posterFilter,
         accent: posterAccent,
+        assetId,
         pngDataUrl: `data:image/png;base64,${response.image}`,
         request: withoutPayloads(request),
         createdAt: new Date().toISOString(),
@@ -481,13 +507,15 @@ export default function App() {
       let assetId: number | null = null;
       let filename = "motion.gif";
       try {
-        const binary = atob(response.image);
-        const bytes = new Uint8Array(binary.length);
-        for (let index = 0; index < binary.length; index += 1) {
-          bytes[index] = binary.charCodeAt(index);
-        }
-        const file = new File([bytes], "motion.gif", { type: "image/gif" });
-        const asset = await uploadAsset(project.id, file, "engine");
+        const file = new File([base64ToBytes(response.image)], "motion.gif", {
+          type: "image/gif",
+        });
+        const asset = await uploadAsset(
+          project.id,
+          file,
+          "engine",
+          activeVersion.assetId,
+        );
         assetId = asset.id;
         filename = asset.filename;
       } catch (cause) {
@@ -655,7 +683,7 @@ export default function App() {
 
         {mode === "studios" ? (
           <div className="mt-6">
-            <Studios seed={studioSeed} />
+            <Studios seed={studioSeed} project={project} />
           </div>
         ) : (
           <>

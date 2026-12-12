@@ -19,6 +19,7 @@ import {
   type EngineGrade,
   type EngineLayer,
   type EngineRenderRequest,
+  type Project,
 } from "../lib/api";
 import { fileToPngDataUrl, dataUrlToBase64 } from "../lib/raster";
 import { FILTERS, downloadDataUrl } from "../lib/lineage";
@@ -248,8 +249,10 @@ function Slider({
 
 export default function Studios({
   seed,
+  project,
 }: {
   seed: EngineRenderRequest | null;
+  project: Project | null;
 }) {
   const [tab, setTab] = useState<Tab>("design");
   const [doc, setDoc] = useState<EngineRenderRequest>(seed ?? EMPTY_DOC);
@@ -391,6 +394,14 @@ export default function Studios({
 
   return (
     <div className="space-y-6">
+      {!project ? (
+        <p
+          role="status"
+          className="rounded-lg border border-motive-wood bg-motive-wood/20 p-3 text-sm"
+        >
+          Start a project in Workflow to save.
+        </p>
+      ) : null}
       <nav className="flex flex-wrap gap-2" aria-label="Studios">
         {TABS.map((t) => (
           <button

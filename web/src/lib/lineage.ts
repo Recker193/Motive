@@ -25,6 +25,8 @@ export interface Version {
   title: string;
   filter: FilterName;
   accent: string;
+  /** The stored poster asset; studio saves use it as their parent. */
+  assetId: number | null;
   pngDataUrl: string;
   request: SansPayloadsRequest;
   createdAt: string;
@@ -123,6 +125,7 @@ export function buildLineage(input: {
       title: version.title,
       filter: version.filter,
       accent: version.accent,
+      assetId: version.assetId,
       request: version.request,
       createdAt: version.createdAt,
     })),
