@@ -69,6 +69,16 @@ const TimelinePage = lazy(() =>
     default: m.TimelinePage,
   })),
 )
+const CollaborationPage = lazy(() =>
+  import('@/features/workspace/CollaborationPage').then((m) => ({
+    default: m.CollaborationPage,
+  })),
+)
+const WorkspaceSuiteView = lazy(() =>
+  import('@/features/workspace/WorkspaceSuiteView').then((m) => ({
+    default: m.WorkspaceSuiteView,
+  })),
+)
 
 function LegacyRedirect({ to }: { to: string }) {
   const { search } = useLocation()
@@ -93,10 +103,13 @@ function AppRoutes() {
         <Route path="projects/new" element={<CreateProjectPage />} />
         <Route path="projects/:projectId" element={<ProjectWorkspaceLayout />}>
           <Route index element={<WorkspaceOverviewPage />} />
+          <Route path="2d" element={<WorkspaceSuiteView initialMode="vector" />} />
+          <Route path="3d" element={<WorkspaceSuiteView initialMode="scene" />} />
           <Route path="media" element={<MediaLibraryPage />} />
           <Route path="scripts" element={<ScriptEditorPage />} />
           <Route path="workflow" element={<WorkflowPage />} />
           <Route path="timeline" element={<TimelinePage />} />
+          <Route path="collaborate" element={<CollaborationPage />} />
         </Route>
         <Route path="suite" element={<SuiteApp embedded />} />
         <Route path="production" element={<GlobalProductionPage />} />

@@ -11,10 +11,13 @@ import { WorkspaceProvider } from './WorkspaceProvider'
 import { WorkspaceNav } from './WorkspaceNav'
 
 const TAB_LABELS: Record<string, string> = {
+  '2d': '2D Studio',
+  '3d': '3D Studio',
   media: 'Media Library',
   scripts: 'Scripts',
   workflow: 'Workflow',
   timeline: 'Timeline',
+  collaborate: 'Collaboration',
 }
 
 export function ProjectWorkspaceLayout() {

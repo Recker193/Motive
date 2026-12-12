@@ -280,7 +280,13 @@ function PosterPresetControls({
  * The creative suite (2D, 3D, Video, Promo, Publish, Settings). `embedded` drops the page
  * chrome (wordmark, banner, footer) when it is mounted inside the main app shell.
  */
-export default function SuiteApp({ embedded = false }: { embedded?: boolean }) {
+export default function SuiteApp({
+  embedded = false,
+  initialMode = "vector",
+}: {
+  embedded?: boolean;
+  initialMode?: AppId;
+}) {
   /* ---------------------------------------------------------- session */
   const [signedIn, setSignedIn] = useState(false);
   const [username, setUsername] = useState("demo");
@@ -294,14 +300,14 @@ export default function SuiteApp({ embedded = false }: { embedded?: boolean }) {
   const [concept, setConcept] = useState<Concept | null>(null);
   const [conceptBusy, setConceptBusy] = useState(false);
   const [conceptBy, setConceptBy] = useState<string | null>(null);
-  const [mode, setMode] = useState<AppId>("vector");
+  const [mode, setMode] = useState<AppId>(initialMode);
   // A document handed to the 2D app (e.g. a poster variant). `openedKey` remounts 2D with it.
   const [openedDoc, setOpenedDoc] = useState<EngineRenderRequest | null>(null);
   const [openedKey, setOpenedKey] = useState(0);
   // A post prepared in another app (a Promo variant), handed to Publish.
   const [publishDraft, setPublishDraft] = useState<{ nonce: number; assetId: string; caption: string } | null>(null);
   // Apps stay mounted once opened (just hidden), so edits survive switching tabs.
-  const [visited, setVisited] = useState<ReadonlySet<AppId>>(new Set<AppId>(["vector"]));
+  const [visited, setVisited] = useState<ReadonlySet<AppId>>(new Set<AppId>([initialMode]));
   function go(id: AppId) {
     setVisited((v) => (v.has(id) ? v : new Set(v).add(id)));
     setMode(id);

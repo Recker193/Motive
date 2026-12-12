@@ -1,11 +1,14 @@
 import { NavLink } from 'react-router-dom'
 import { motion } from 'motion/react'
 import {
+  Box,
   Compass,
   FolderOpen,
   FileText,
   Kanban,
+  PenTool,
   SlidersHorizontal,
+  Users,
 } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { MOTION_SPRING_SNAPPY, useMotionEnabled } from '@/lib/motion'
@@ -16,10 +19,13 @@ interface WorkspaceNavProps {
 
 const WORKSPACE_TABS = [
   { to: '', end: true, label: 'Overview', icon: Compass },
+  { to: '2d', end: false, label: '2D', icon: PenTool },
+  { to: '3d', end: false, label: '3D', icon: Box },
   { to: 'media', end: false, label: 'Media', icon: FolderOpen },
   { to: 'scripts', end: false, label: 'Scripts', icon: FileText },
   { to: 'workflow', end: false, label: 'Workflow', icon: Kanban },
   { to: 'timeline', end: false, label: 'Timeline', icon: SlidersHorizontal },
+  { to: 'collaborate', end: false, label: 'Collaborate', icon: Users },
 ] as const
 
 export function WorkspaceNav({ projectId }: WorkspaceNavProps) {
