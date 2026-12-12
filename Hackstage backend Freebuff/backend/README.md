@@ -53,6 +53,11 @@ The seed script is safe to run more than once. It creates:
 - one mock image, one mock music file and one mock video file
 - two public posts and one like
 
+The tables are created with `Base.metadata.create_all()`, which never changes an
+existing table. After a model change (for example the asset `origin` and
+`parent_asset_id` columns), **delete `backend/hackstage.db` and rerun
+`seed.py`**; the database and storage files are demo data only.
+
 ## Run the API
 
 ```powershell
@@ -70,6 +75,25 @@ path shown above (`.\.venv\Scripts\python.exe`), or activate it with:
 ```powershell
 .\.venv\Scripts\Activate.ps1
 ```
+
+## Render engine
+
+The project render and palette routes call the local Rust engine over HTTP. The
+engine is a separate process; start it first from `engine/` with
+`cargo run --release`. Point the backend at another address with `ENGINE_URL` in
+`.env` (default `http://127.0.0.1:8787`).
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| `POST` | `/api/v1/projects/{id}/render` | The engine's render request. An image layer may use `"asset_id": N` instead of base64. | Stores the returned PNG as an asset with `origin` `engine` and the reference asset as `parent_asset_id`. |
+| `POST` | `/api/v1/projects/{id}/palette` | `{"asset_id": N, "count": 5}` | `{"colors": ["#...", ...]}` from the engine. |
+
+Only the project owner can use them, and an `asset_id` must belong to that same
+project. An SVG reference returns `422 asset_not_raster` because the engine only
+decodes PNG, JPEG and WebP (the mock image generator returns SVG, so rasterise or
+upload a raster file first). If the engine is not running the API answers
+`503 engine_unavailable`; engine validation errors keep the engine's message and
+code.
 
 ## Try it in /docs
 
@@ -102,7 +126,11 @@ path shown above (`.\.venv\Scripts\python.exe`), or activate it with:
    `"visibility": "public"`.
 9. Call `GET /api/v1/feed` to read public posts. A logged-in token is optional;
    it adds `liked_by_me`.
-10. Call `POST /api/v1/posts/{post_id}/like` and
+10. Call `POST /api/v1/projects/{project_id}/palette` with
+    `{"asset_id": 1, "count": 5}` (engine must be running).
+11. Call `POST /api/v1/projects/{project_id}/render` with a render body; the UI
+    sends one in the same shape. Use `asset_id` for the reference image.
+12. Call `POST /api/v1/posts/{post_id}/like` and
     `DELETE /api/v1/posts/{post_id}/like`.
 
 ### Mock generation

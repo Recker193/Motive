@@ -159,6 +159,15 @@ export interface LoginResponse {
   token_type: string;
 }
 
+export interface EngineAnimateBlock {
+  dx?: number;
+  dy?: number;
+  scale?: number;
+  opacity?: number;
+  start?: number;
+  end?: number;
+}
+
 export interface EngineRectLayer {
   type: "shape";
   shape: "rect";
@@ -167,6 +176,9 @@ export interface EngineRectLayer {
   w: number;
   h: number;
   color: string;
+  opacity?: number;
+  to_opacity?: number;
+  animate?: EngineAnimateBlock;
 }
 
 export interface EngineImageLayer {
@@ -176,7 +188,19 @@ export interface EngineImageLayer {
   y: number;
   w: number;
   h: number;
+  fit?: "fill" | "cover";
   filter?: string;
+  zoom?: number;
+  grade?: EngineGrade;
+  animate?: EngineAnimateBlock;
+}
+
+export interface EngineGrade {
+  exposure?: number;
+  contrast?: number;
+  saturation?: number;
+  temperature?: number;
+  vignette?: number;
 }
 
 export interface EngineTextLayer {
@@ -186,6 +210,7 @@ export interface EngineTextLayer {
   y: number;
   size: number;
   color: string;
+  animate?: EngineAnimateBlock;
 }
 
 export type EngineLayer = EngineRectLayer | EngineImageLayer | EngineTextLayer;
@@ -205,6 +230,20 @@ export interface EngineRenderResponse {
 
 export interface EnginePaletteResponse {
   colors: string[];
+}
+
+export interface EngineAnimateRequest {
+  render: EngineRenderRequest;
+  frames: number;
+  fps: number;
+}
+
+export interface EngineAnimateResponse {
+  image: string;
+  width: number;
+  height: number;
+  frames: number;
+  fps: number;
 }
 
 export interface EngineHealth {
@@ -241,11 +280,23 @@ export async function generateImage(projectId: number, prompt: string): Promise<
   });
 }
 
+export async function generateMusic(
+  projectId: number,
+  prompt: string,
+  options: Record<string, unknown> = {},
+): Promise<Asset> {
+  return apiJson<Asset>("/generate/music", {
+    method: "POST",
+    json: { project_id: projectId, prompt, options },
+  });
+}
+
 export async function uploadAsset(projectId: number, file: File): Promise<Asset> {
   const form = new FormData();
   form.append("file", file);
   return request<Asset>(`${API_BASE}/projects/${projectId}/assets`, {
     method: "POST",
+    headers: authHeaders(),
     body: form,
   });
 }
@@ -255,7 +306,7 @@ export async function uploadAsset(projectId: number, file: File): Promise<Asset>
  * Authorization header, so the file is fetched with the token and handed to the
  * <img> as an object URL. Callers own the URL and should revoke it.
  */
-export async function fetchAssetObjectUrl(assetId: number): Promise<string> {
+export async function fetchAssetBlob(assetId: number): Promise<Blob> {
   let response: Response;
   const url = `${API_BASE}/assets/${assetId}/file`;
   try {
@@ -266,7 +317,11 @@ export async function fetchAssetObjectUrl(assetId: number): Promise<string> {
   if (!response.ok) {
     throw await toApiError(response);
   }
-  return URL.createObjectURL(await response.blob());
+  return response.blob();
+}
+
+export async function fetchAssetObjectUrl(assetId: number): Promise<string> {
+  return URL.createObjectURL(await fetchAssetBlob(assetId));
 }
 
 /* --------------------------------------------------------------- engine */
@@ -282,6 +337,12 @@ export async function engineRender(
   payload: EngineRenderRequest,
 ): Promise<EngineRenderResponse> {
   return engineJson<EngineRenderResponse>("/v1/render", payload);
+}
+
+export async function engineAnimate(
+  payload: EngineAnimateRequest,
+): Promise<EngineAnimateResponse> {
+  return engineJson<EngineAnimateResponse>("/v1/animate", payload);
 }
 
 export async function engineHealth(): Promise<EngineHealth> {
@@ -309,4 +370,55 @@ export async function probeServices(): Promise<ServiceProbe> {
     isReachable(`${ENGINE_BASE}/health`),
   ]);
   return { api, engine };
+}
+
+export async function engineSvg(payload: EngineRenderRequest): Promise<{ svg: string }> {
+  return engineJson<{ svg: string }>("/v1/svg", payload);
+}
+
+/** Content automation: `{{key}}` placeholders in the template are filled from each row. */
+export async function engineBatch(
+  template: unknown,
+  rows: Record<string, string>[],
+): Promise<{ images: EngineRenderResponse[] }> {
+  return engineJson<{ images: EngineRenderResponse[] }>("/v1/batch", { template, rows });
+}
+
+/* ------------------------------------------------------------------- AI */
+
+const AI_KEY_STORAGE = "motive.aiKey";
+
+/**
+ * The user's own AI key, kept in this browser's localStorage (local-first app) and sent
+ * only to our backend, per request. The backend never stores or logs it.
+ */
+export function getAiKey(): string {
+  return localStorage.getItem(AI_KEY_STORAGE) ?? "";
+}
+
+export function setAiKey(key: string): void {
+  if (key.trim()) localStorage.setItem(AI_KEY_STORAGE, key.trim());
+  else localStorage.removeItem(AI_KEY_STORAGE);
+}
+
+export interface AiConcept {
+  title: string;
+  moodWords: string[];
+  composition: string;
+  colorDirection: string;
+  provider: string;
+  model: string;
+}
+
+export async function generateConcept(brief: string): Promise<AiConcept> {
+  const key = getAiKey();
+  return apiJson<AiConcept>("/generate/concept", {
+    method: "POST",
+    json: { brief },
+    headers: key ? { "X-Motive-AI-Key": key } : {},
+  });
+}
+
+export async function aiStatus(): Promise<{ server_key: boolean; model: string }> {
+  return apiJson<{ server_key: boolean; model: string }>("/settings/ai", { method: "GET" });
 }

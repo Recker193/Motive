@@ -189,6 +189,8 @@ class GenerationService:
             mime_type=generated.mime_type,
             size_bytes=stored.size_bytes,
             source="generated",
+            origin="ai",
+            parent_asset_id=None,
             prompt=prompt,
         )
         db.add(asset)

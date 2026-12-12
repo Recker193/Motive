@@ -38,6 +38,15 @@ class Settings(BaseSettings):
     storage_dir: Path = Path("storage")
     max_upload_size_mb: int = 25
 
+    # The local Rust render engine. It binds 127.0.0.1 only, so this is never a
+    # public address; change the port here if the engine was started elsewhere.
+    engine_url: str = "http://127.0.0.1:8787"
+
+    # Concept step (Claude). The key can also come per request from the web
+    # Settings page (X-Motive-AI-Key header); it is never stored or logged.
+    anthropic_api_key: str | None = None
+    motive_ai_model: str = "claude-opus-5-5"
+
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",

@@ -4,7 +4,7 @@ import logging
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from fastapi.responses import FileResponse
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -82,6 +82,8 @@ def upload_asset(
         mime_type=upload.mime_type,
         size_bytes=stored.size_bytes,
         source="upload",
+        origin="artist",
+        parent_asset_id=None,
         prompt=None,
     )
     db.add(asset)
@@ -171,6 +173,11 @@ def delete_asset(
         raise AppError(404, "Asset not found.", "asset_not_found")
 
     path = asset.path
+    # Keep the lineage of later renders honest: a deleted reference leaves a
+    # derived asset without a parent instead of a dangling id.
+    db.execute(
+        update(Asset).where(Asset.parent_asset_id == asset.id).values(parent_asset_id=None)
+    )
     db.delete(asset)  # Cascades to posts and likes for this asset.
     db.commit()
 
