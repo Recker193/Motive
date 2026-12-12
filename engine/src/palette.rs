@@ -37,6 +37,10 @@ pub(crate) async fn handle(
     payload: Result<Json<PaletteRequest>, JsonRejection>,
 ) -> Result<Json<PaletteResponse>, ApiError> {
     let Json(req) = payload.map_err(map_json_rejection)?;
+    run(req).map(Json)
+}
+
+pub(crate) fn run(req: PaletteRequest) -> Result<PaletteResponse, ApiError> {
     if req.count == 0 || req.count > MAX_COLORS {
         return Err(ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -57,9 +61,9 @@ pub(crate) async fn handle(
         .with_details(json!({"field": "image"})));
     }
 
-    Ok(Json(PaletteResponse {
+    Ok(PaletteResponse {
         colors: colors.iter().map(|c| to_hex(*c)).collect(),
-    }))
+    })
 }
 
 /// Extract up to `count` dominant colours, ordered by cluster size (largest

@@ -58,3 +58,6 @@ coverage
 test-results
 playwright-report
 blob-report
+
+# MCP tool outputs
+motive-out/

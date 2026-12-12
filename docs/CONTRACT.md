@@ -133,6 +133,40 @@ Request:
 - Measured: 24 frames at 540×675 with a photo, a scrim, a title and an accent in about 0.56 s, 225 KiB.
 - Fixture: `engine/fixtures/demo_animate.json` (used by the smoke scripts).
 
+### Image layer `grade` (colour page, in every endpoint that takes layers)
+
+`"grade": {"exposure": 0, "contrast": 1, "saturation": 1, "temperature": 0, "vignette": 0}` on an image layer,
+applied after `filter`. Ranges: exposure −2–2 (stops), contrast 0–2, saturation 0–2 (0 = black and white),
+temperature −1 (cool) – 1 (warm), vignette 0–1. All fields optional; out of range → 422 with
+`details.field = "layers[i].grade.<name>"`.
+
+### `POST /v1/svg` (vector export)
+
+Same body as `/v1/render`, same validation. Response: `{"svg": "<svg ...>", "width", "height"}`. Rects stay
+`<rect>` (fades become a `linearGradient`); text becomes outlined `<path>`s from the embedded Bebas Neue
+(`aria-label` keeps the words), so it matches the raster in any viewer and opens in Inkscape/Illustrator;
+image layers are embedded PNGs already fitted, filtered and graded. Every element has `id="layer<i>"`.
+
+### `POST /v1/batch` (content automation)
+
+```json
+{ "template": { "width": 1080, "height": 1350, "background": "#0b0d1a", "layers": [ {"type": "text", "text": "{{title}}", ...} ] },
+  "rows": [ {"title": "MONDAY JAZZ", "accent": "#e07a1f"}, {"title": "TUESDAY SOUL", "accent": "#7a1f2b"} ] }
+```
+
+In every string of `template`, `{{key}}` is replaced by the row's value. A string that is exactly `"{{key}}"`
+takes the row's value as-is, so numbers (`"width": "{{w}}"`) and whole images can vary per row. 1–24 rows.
+All rows are validated before any is rendered; a bad row → 422 with `details.row`. Response:
+`{"images": [{"image": "<base64 png>", "width", "height"}, ...]}` in row order.
+
+### MCP server (`motive-mcp`, for agents)
+
+`cargo build --release` also builds `engine/target/release/motive-mcp`, an MCP server over stdio with the
+tools `render_poster`, `export_svg`, `animate_poster`, `batch_render` and `extract_palette`. They take the same
+JSON as the endpoints above and run the same code (`engine::call`), with no network. Results are written to
+`$MOTIVE_MCP_OUT` (default `./motive-out`); stills are also returned inline as PNG. An `"image"` value
+`"file:/path/to.png"` is read from disk. The repo's `.mcp.json` registers it for Claude Code (build first).
+
 ### Reference fixture
 
 `engine/fixtures/demo_render.json` is the poster used by the smoke scripts and the bench: 1080x1350 on

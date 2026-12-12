@@ -85,6 +85,11 @@ pub(crate) async fn handle(
         .map(Json)
 }
 
+pub(crate) fn run(req: &AnimateRequest) -> Result<AnimateResponse, ApiError> {
+    validate(req)?;
+    encode(req)
+}
+
 fn invalid(field: &str, message: String) -> ApiError {
     ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "INVALID_INPUT", message)
         .with_details(json!({ "field": field }))

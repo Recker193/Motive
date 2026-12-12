@@ -193,7 +193,17 @@ export interface EngineImageLayer {
   h: number;
   fit?: "fill" | "cover";
   filter?: string;
+  zoom?: number;
+  grade?: EngineGrade;
   animate?: EngineAnimateBlock;
+}
+
+export interface EngineGrade {
+  exposure?: number;
+  contrast?: number;
+  saturation?: number;
+  temperature?: number;
+  vignette?: number;
 }
 
 export interface EngineTextLayer {
@@ -368,4 +378,55 @@ export async function probeServices(): Promise<ServiceProbe> {
     isReachable(`${ENGINE_BASE}/health`),
   ]);
   return { api, engine };
+}
+
+export async function engineSvg(payload: EngineRenderRequest): Promise<{ svg: string }> {
+  return engineJson<{ svg: string }>("/v1/svg", payload);
+}
+
+/** Content automation: `{{key}}` placeholders in the template are filled from each row. */
+export async function engineBatch(
+  template: unknown,
+  rows: Record<string, string>[],
+): Promise<{ images: EngineRenderResponse[] }> {
+  return engineJson<{ images: EngineRenderResponse[] }>("/v1/batch", { template, rows });
+}
+
+/* ------------------------------------------------------------------- AI */
+
+const AI_KEY_STORAGE = "motive.aiKey";
+
+/**
+ * The user's own AI key, kept in this browser's localStorage (local-first app) and sent
+ * only to our backend, per request. The backend never stores or logs it.
+ */
+export function getAiKey(): string {
+  return localStorage.getItem(AI_KEY_STORAGE) ?? "";
+}
+
+export function setAiKey(key: string): void {
+  if (key.trim()) localStorage.setItem(AI_KEY_STORAGE, key.trim());
+  else localStorage.removeItem(AI_KEY_STORAGE);
+}
+
+export interface AiConcept {
+  title: string;
+  moodWords: string[];
+  composition: string;
+  colorDirection: string;
+  provider: string;
+  model: string;
+}
+
+export async function generateConcept(brief: string): Promise<AiConcept> {
+  const key = getAiKey();
+  return apiJson<AiConcept>("/generate/concept", {
+    method: "POST",
+    json: { brief },
+    headers: key ? { "X-Motive-AI-Key": key } : {},
+  });
+}
+
+export async function aiStatus(): Promise<{ server_key: boolean; model: string }> {
+  return apiJson<{ server_key: boolean; model: string }>("/settings/ai", { method: "GET" });
 }
