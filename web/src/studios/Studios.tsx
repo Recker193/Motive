@@ -22,6 +22,7 @@ import {
   type EngineRenderRequest,
 } from "../lib/api";
 import FillControls from "./FillControls";
+import { RELATIVE_LABELS, alignTarget, snapBounds, type AlignRelative } from "./arrange";
 import { fileToPngDataUrl, dataUrlToBase64 } from "../lib/raster";
 import { FILTERS, downloadDataUrl } from "../lib/lineage";
 import {
@@ -129,9 +130,11 @@ type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 const HANDLES: Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
 type AlignMode = "left" | "center" | "right" | "top" | "middle" | "bottom";
-type AlignRelative = "selection" | "page";
 type DistributeAxis = "x" | "y";
+type DistributeBy = "gaps" | "centres";
 const SNAP_GRID = 8;
+/** Snap reach in screen pixels, like Inkscape's snap distance. */
+const SNAP_PX = 6;
 
 const rad = (l: EngineLayer) => ((l.rotation ?? 0) * Math.PI) / 180;
 
@@ -354,6 +357,9 @@ export default function Studios({
   // Extra layers selected with Shift-click or a marquee; `selected` is the primary one.
   const [group, setGroup] = useState<number[]>([]);
   const [snap, setSnap] = useState(false);
+  // Inkscape-style: snap to the page and other layers, with guide lines while dragging.
+  const [snapObjects, setSnapObjects] = useState(true);
+  const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] });
   const [arrangeNote, setArrangeNote] = useState<string | null>(null);
   const selection = [selected, ...group.filter((i) => i !== selected && i < doc.layers.length)];
   type Box = { x0: number; y0: number; x1: number; y1: number };
@@ -456,20 +462,17 @@ export default function Studios({
     setDoc((cur) => {
       const indexes = selection.filter((i) => i < cur.layers.length);
       if (!indexes.length) return cur;
-      const areas = indexes.map((i) => bounds(cur.layers[i]));
-      const area =
-        relative === "page"
-          ? { x0: 0, y0: 0, x1: cur.width, y1: cur.height }
-          : {
-              x0: Math.min(...areas.map((b) => b.x0)),
-              y0: Math.min(...areas.map((b) => b.y0)),
-              x1: Math.max(...areas.map((b) => b.x1)),
-              y1: Math.max(...areas.map((b) => b.y1)),
-            };
+      const { target: area, anchor } = alignTarget(
+        relative,
+        indexes,
+        (i) => bounds(cur.layers[i]),
+        { w: cur.width, h: cur.height },
+        cur.layers.map(bounds),
+      );
       return {
         ...cur,
         layers: cur.layers.map((layer, i) => {
-          if (!indexes.includes(i)) return layer;
+          if (!indexes.includes(i) || i === anchor) return layer;
           const b = bounds(layer);
           const dx =
             mode === "left"
@@ -492,11 +495,11 @@ export default function Studios({
       };
     });
     setArrangeNote(
-      `Aligned ${selection.length} layer${selection.length === 1 ? "" : "s"} ${mode} to the ${relative}.`,
+      `Aligned ${selection.length} layer${selection.length === 1 ? "" : "s"} ${mode} to: ${RELATIVE_LABELS[relative].toLowerCase()}.`,
     );
   }
 
-  function distributeSelection(axis: DistributeAxis) {
+  function distributeSelection(axis: DistributeAxis, by: DistributeBy = "gaps") {
     setDoc((cur) => {
       const indexes = selection.filter((i) => i < cur.layers.length);
       if (indexes.length < 3) return cur;
@@ -515,11 +518,20 @@ export default function Studios({
       );
       const gap = (end - start - total) / (items.length - 1);
       const moves = new Map<number, number>();
-      let cursor = start;
-      for (const item of items) {
-        const size = axis === "x" ? item.b.x1 - item.b.x0 : item.b.y1 - item.b.y0;
-        moves.set(item.index, Math.round(cursor - (axis === "x" ? item.b.x0 : item.b.y0)));
-        cursor += size + gap;
+      if (by === "centres") {
+        // Equal spacing between centres; the outer two stay put.
+        const mid = (b: { x0: number; y0: number; x1: number; y1: number }) =>
+          axis === "x" ? (b.x0 + b.x1) / 2 : (b.y0 + b.y1) / 2;
+        const c0 = mid(items[0].b);
+        const step = (mid(items[items.length - 1].b) - c0) / (items.length - 1);
+        items.forEach((item, k) => moves.set(item.index, Math.round(c0 + step * k - mid(item.b))));
+      } else {
+        let cursor = start;
+        for (const item of items) {
+          const size = axis === "x" ? item.b.x1 - item.b.x0 : item.b.y1 - item.b.y0;
+          moves.set(item.index, Math.round(cursor - (axis === "x" ? item.b.x0 : item.b.y0)));
+          cursor += size + gap;
+        }
       }
       return {
         ...cur,
@@ -533,7 +545,7 @@ export default function Studios({
       };
     });
     setArrangeNote(
-      `Made ${axis === "x" ? "horizontal" : "vertical"} gaps equal across ${selection.length} layers.`,
+      `Made ${axis === "x" ? "horizontal" : "vertical"} ${by === "centres" ? "centre spacing" : "gaps"} equal across ${selection.length} layers.`,
     );
   }
 
@@ -679,13 +691,41 @@ export default function Studios({
     if (d.mode === "move") {
       let moveX = dx;
       let moveY = dy;
+      let snappedX = false;
+      let snappedY = false;
+      let guideX: number[] = [];
+      let guideY: number[] = [];
+      if (snapObjects && d.items.length) {
+        // Snap the moving group's edges and centre to the page and to the other layers.
+        const moving = d.items.map((t) => {
+          const b = bounds({ ...doc.layers[t.i], x: t.x, y: t.y });
+          return { x0: b.x0 + dx, y0: b.y0 + dy, x1: b.x1 + dx, y1: b.y1 + dy };
+        });
+        const union = {
+          x0: Math.min(...moving.map((b) => b.x0)),
+          y0: Math.min(...moving.map((b) => b.y0)),
+          x1: Math.max(...moving.map((b) => b.x1)),
+          y1: Math.max(...moving.map((b) => b.y1)),
+        };
+        const others = doc.layers.flatMap((l, i) => (d.items.some((t) => t.i === i) ? [] : [bounds(l)]));
+        const r = snapBounds(union, others, { w: doc.width, h: doc.height }, SNAP_PX * d.scale);
+        snappedX = r.guideX.length > 0;
+        snappedY = r.guideY.length > 0;
+        if (snappedX) moveX = dx + r.dx;
+        if (snappedY) moveY = dy + r.dy;
+        guideX = r.guideX;
+        guideY = r.guideY;
+      }
       if (snap && d.items.length) {
         const primary = d.items.find((t) => t.i === d.index) ?? d.items[0];
-        moveX =
-          Math.round((primary.x + dx) / SNAP_GRID) * SNAP_GRID - primary.x;
-        moveY =
-          Math.round((primary.y + dy) / SNAP_GRID) * SNAP_GRID - primary.y;
+        if (!snappedX) moveX = Math.round((primary.x + dx) / SNAP_GRID) * SNAP_GRID - primary.x;
+        if (!snappedY) moveY = Math.round((primary.y + dy) / SNAP_GRID) * SNAP_GRID - primary.y;
       }
+      setGuides((g) =>
+        JSON.stringify(g.x) === JSON.stringify(guideX) && JSON.stringify(g.y) === JSON.stringify(guideY)
+          ? g
+          : { x: guideX, y: guideY },
+      );
       setDoc((cur) => ({
         ...cur,
         layers: cur.layers.map((l, i) => {
@@ -776,6 +816,7 @@ export default function Studios({
     if (last && drag.current) applyPointerMove(last.clientX, last.clientY, last.shiftKey);
     const d = drag.current;
     drag.current = null;
+    setGuides((g) => (g.x.length || g.y.length ? { x: [], y: [] } : g));
     const box = marqueeRef.current;
     if (d?.mode !== "marquee" || !box) return;
     const r = {
@@ -934,6 +975,19 @@ export default function Studios({
               className={`rounded border border-motive-wood bg-motive-bg/80 px-2 py-1 font-semibold text-motive-cream hover:border-motive-tangerine ${CHROME.focus}`}
             >
               Select all
+            </button>
+            <button
+              type="button"
+              aria-pressed={snapObjects}
+              onClick={() => setSnapObjects((v) => !v)}
+              title="Snap to the page and other layers while dragging (shows pink guide lines)"
+              className={`rounded border px-2 py-1 font-semibold ${CHROME.focus} ${
+                snapObjects
+                  ? "border-motive-tangerine bg-motive-velvet text-motive-cream"
+                  : "border-motive-wood bg-motive-bg/80 text-motive-cream/80 hover:border-motive-tangerine"
+              }`}
+            >
+              Snap {snapObjects ? "on" : "off"}
             </button>
             {selection.length > 0 ? (
               <button
@@ -1101,6 +1155,24 @@ export default function Studios({
             }}
           />
         ) : null}
+        {guides.x.map((x) => (
+          <div
+            key={`gx${x}`}
+            aria-hidden="true"
+            data-snap-guide="x"
+            className="pointer-events-none absolute inset-y-0 w-px bg-[#e0358f]"
+            style={{ left: pct(x, doc.width) }}
+          />
+        ))}
+        {guides.y.map((y) => (
+          <div
+            key={`gy${y}`}
+            aria-hidden="true"
+            data-snap-guide="y"
+            className="pointer-events-none absolute inset-x-0 h-px bg-[#e0358f]"
+            style={{ top: pct(y, doc.height) }}
+          />
+        ))}
         {editing && current?.type === "text" ? (
           <input
             autoFocus
@@ -1282,6 +1354,8 @@ export default function Studios({
               onError={setError}
               snap={snap}
               setSnap={setSnap}
+              snapObjects={snapObjects}
+              setSnapObjects={setSnapObjects}
               arrangeNote={arrangeNote}
               onAlign={alignSelection}
               onDistribute={distributeSelection}
@@ -1318,6 +1392,8 @@ function DesignPanel({
   onError,
   snap,
   setSnap,
+  snapObjects,
+  setSnapObjects,
   arrangeNote,
   onAlign,
   onDistribute,
@@ -1337,9 +1413,11 @@ function DesignPanel({
   onError: (m: string | null) => void;
   snap: boolean;
   setSnap: (value: boolean) => void;
+  snapObjects: boolean;
+  setSnapObjects: (value: boolean) => void;
   arrangeNote: string | null;
   onAlign: (mode: AlignMode, relative: AlignRelative) => void;
-  onDistribute: (axis: DistributeAxis) => void;
+  onDistribute: (axis: DistributeAxis, by?: DistributeBy) => void;
   onDuplicate: () => void;
   onRotate: () => void;
 }) {
@@ -1780,24 +1858,36 @@ function DesignPanel({
             Relative to
             <select
               value={alignRelative}
-              onChange={(event) =>
-                setAlignRelative(event.target.value === "page" ? "page" : "selection")
-              }
+              onChange={(event) => setAlignRelative(event.target.value as AlignRelative)}
               className={`mt-1 block rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
             >
-              <option value="selection">Selection</option>
-              <option value="page">Canvas</option>
+              {(Object.keys(RELATIVE_LABELS) as AlignRelative[]).map((key) => (
+                <option key={key} value={key}>
+                  {RELATIVE_LABELS[key]}
+                </option>
+              ))}
             </select>
           </label>
-          <label className="flex items-center gap-2 text-xs font-semibold text-motive-tangerine">
-            <input
-              type="checkbox"
-              checked={snap}
-              onChange={(event) => setSnap(event.target.checked)}
-              className="size-4 accent-motive-tangerine"
-            />
-            Snap drags to {SNAP_GRID} px
-          </label>
+          <div className="space-y-1">
+            <label className="flex items-center gap-2 text-xs font-semibold text-motive-tangerine">
+              <input
+                type="checkbox"
+                checked={snapObjects}
+                onChange={(event) => setSnapObjects(event.target.checked)}
+                className="size-4 accent-motive-tangerine"
+              />
+              Snap to page and layers
+            </label>
+            <label className="flex items-center gap-2 text-xs font-semibold text-motive-tangerine">
+              <input
+                type="checkbox"
+                checked={snap}
+                onChange={(event) => setSnap(event.target.checked)}
+                className="size-4 accent-motive-tangerine"
+              />
+              Snap to {SNAP_GRID} px grid
+            </label>
+          </div>
         </div>
 
         <div className="mt-3 grid grid-cols-3 gap-2">
@@ -1836,6 +1926,20 @@ function DesignPanel({
           >
             Space vertically
           </Button>
+          <Button
+            variant="secondary"
+            disabled={selection.length < 3}
+            onClick={() => onDistribute("x", "centres")}
+          >
+            Centres horizontally
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={selection.length < 3}
+            onClick={() => onDistribute("y", "centres")}
+          >
+            Centres vertically
+          </Button>
           <Button variant="secondary" onClick={onDuplicate} disabled={!doc.layers.length}>
             Duplicate (Ctrl+D)
           </Button>
@@ -1845,8 +1949,8 @@ function DesignPanel({
         </div>
 
         <p className={`mt-2 text-xs ${CHROME.muted}`}>
-          Space is disabled until at least three layers are selected; it keeps
-          the outer two fixed and makes the gaps equal.
+          Space and Centres need at least three layers; the outer two stay fixed. With
+          First, Last, Biggest or Smallest the chosen layer is the anchor and does not move.
         </p>
         {arrangeNote ? (
           <p role="status" className="mt-2 text-xs">
