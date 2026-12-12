@@ -51,6 +51,7 @@ import Studios from "./studios/Studios";
 import SceneStudio from "./studios/scene/SceneStudio";
 import VideoStudio from "./studios/video/VideoStudio";
 import PublishStudio from "./publish/PublishStudio";
+import { EditorialFade, LayeredParallaxScene, ScrollProgressBar } from "./components/visual";
 import { AssetShelf } from "./suite/AssetShelf";
 import { Variants, type Hero } from "./suite/Variants";
 import type { AppId, NewAsset, SuiteAsset } from "./suite/types";
@@ -740,8 +741,12 @@ export default function App() {
   if (!signedIn) {
     return (
       <div className={CHROME.page}>
+        <ScrollProgressBar />
         <div className="mx-auto flex max-w-5xl flex-col gap-8 px-6 py-14">
           <Wordmark />
+          <EditorialFade>
+            <LayeredParallaxScene />
+          </EditorialFade>
           <div className="grid gap-8 md:grid-cols-[1.1fr_1fr]">
             <div>
               <h1 className="text-4xl font-black leading-tight text-motive-cream">
@@ -811,8 +816,9 @@ export default function App() {
 
   return (
     <div className={CHROME.page}>
+      <ScrollProgressBar />
       <div className="mx-auto max-w-7xl px-6 py-8">
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-motive-wood/60 pb-6">
+        <header className="flex flex-wrap items-center justify-between gap-4 pb-4">
           <Wordmark compact />
           <div className="flex flex-wrap items-center gap-2 text-sm">
             {conceptBy ? (
@@ -822,6 +828,12 @@ export default function App() {
             <span className={CHROME.muted}>{project ? project.title : "no project yet"}</span>
           </div>
         </header>
+
+        <LayeredParallaxScene
+          height="h-24"
+          label={`MOTIVE · ${(APPS.find((a) => a.id === mode)?.label ?? "").toUpperCase()}`}
+          chip={APPS.find((a) => a.id === mode)?.hint ?? ""}
+        />
 
         <nav
           aria-label="Instant suite switcher"

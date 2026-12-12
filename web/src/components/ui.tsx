@@ -1,8 +1,10 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
 export const CHROME = {
-  page: "min-h-screen bg-motive-bg text-motive-cream",
-  panel: "rounded-xl border border-motive-wood bg-motive-wood/25 p-5 shadow-lg",
+  // The same warm glow as the landing banner, behind every screen.
+  page: "min-h-screen bg-motive-bg bg-[radial-gradient(ellipse_at_top_left,rgba(122,31,43,0.35),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(224,122,31,0.12),transparent_50%)] bg-fixed text-motive-cream",
+  panel:
+    "rounded-xl border border-motive-wood bg-gradient-to-br from-motive-wood/30 to-motive-wood/15 p-5 shadow-lg",
   muted: "text-motive-cream/80",
   focus:
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-motive-tangerine",
