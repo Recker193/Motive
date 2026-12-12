@@ -1,10 +1,46 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light" data-accent="tangerine">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Motive</title>
+    <meta
+      name="description"
+      content="Motive — a single studio for scripting, generating, and editing content without switching tools."
+    />
+    <meta name="theme-color" content="#FBF6ED" />
+    <title>Motive — Content Studio</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..800;1,9..144,300..800&family=Manrope:wght@300..800&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      // Apply stored preferences before first paint so the shell never flashes.
+      (function () {
+        try {
+          var stored = localStorage.getItem("motive:preferences:v1");
+          var prefs = stored ? JSON.parse(stored) : {};
+          var prefersDark =
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var theme =
+            prefs.theme === "light" || prefs.theme === "dark"
+              ? prefs.theme
+              : prefersDark
+                ? "dark"
+                : "light";
+          var root = document.documentElement;
+          root.dataset.theme = theme;
+          root.dataset.accent = prefs.accent || "tangerine";
+          if (prefs.reduceMotion) root.dataset.motion = "reduced";
+          root.style.colorScheme = theme;
+        } catch (error) {
+          /* Preferences are optional; the default light theme stands in. */
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

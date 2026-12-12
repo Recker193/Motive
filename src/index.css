@@ -1,2 +1,315 @@
 @import "tailwindcss";
 
+/* Theme is driven by data attributes on <html> so preferences can switch
+   surfaces, accent and motion without duplicating utility classes. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme inline {
+  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces", "Iowan Old Style", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-paper: var(--surface-page);
+  --color-card: var(--surface-card);
+  --color-panel: var(--surface-panel);
+  --color-sunken: var(--surface-sunken);
+  --color-ink: var(--ink);
+  --color-ink-strong: var(--ink-strong);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-contrast: var(--accent-contrast);
+  --color-accent-ink: var(--accent-ink);
+  --color-wood: var(--wood);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+
+  --radius-card: 1.25rem;
+  --shadow-soft: 0 1px 2px rgb(var(--shadow-tint) / 0.05),
+    0 10px 30px -18px rgb(var(--shadow-tint) / 0.22);
+  --shadow-lift: 0 2px 4px rgb(var(--shadow-tint) / 0.06),
+    0 18px 40px -20px rgb(var(--shadow-tint) / 0.32);
+  --shadow-pop: 0 24px 60px -24px rgb(var(--shadow-tint) / 0.45);
+}
+
+@theme {
+  --animate-rise: rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-fade: fade 0.35s ease-out both;
+  --animate-pop: pop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-drift: drift 32s linear infinite;
+  --animate-sweep: sweep 2.4s ease-in-out infinite;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes drift {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes sweep {
+    0%,
+    100% {
+      opacity: 0.35;
+      transform: scaleX(0.6);
+    }
+    50% {
+      opacity: 1;
+      transform: scaleX(1);
+    }
+  }
+}
+
+:root {
+  --surface-page: #fbf6ed;
+  --surface-card: #fffdf8;
+  --surface-panel: #f4ecdf;
+  --surface-sunken: #ece1d0;
+
+  --ink-strong: #241a12;
+  --ink: #3d2e22;
+  --ink-muted: #75624f;
+
+  --line: #e5d8c5;
+  --line-strong: #d3c0a5;
+
+  --accent: #ffad00;
+  --accent-strong: #f09c00;
+  --accent-contrast: #2b1c05;
+  --accent-ink: #8a5a00;
+  --wood: #8b5a2b;
+
+  --success: #3f6b39;
+  --warning: #946100;
+  --danger: #a93a2c;
+
+  --shadow-tint: 36 26 18;
+}
+
+[data-theme="dark"] {
+  --surface-page: #15100b;
+  --surface-card: #1d160f;
+  --surface-panel: #251c13;
+  --surface-sunken: #2e2318;
+
+  --ink-strong: #f6ebdd;
+  --ink: #e2d3bf;
+  --ink-muted: #a6907a;
+
+  --line: #34281c;
+  --line-strong: #473625;
+
+  --accent: #ffb61f;
+  --accent-strong: #ffc44d;
+  --accent-contrast: #241503;
+  --accent-ink: #ffc24d;
+  --wood: #c08a4e;
+
+  --success: #97c489;
+  --warning: #e5b35a;
+  --danger: #e08a7c;
+
+  --shadow-tint: 0 0 0;
+}
+
+[data-accent="wood"] {
+  --accent: #8b5a2b;
+  --accent-strong: #9d6733;
+  --accent-contrast: #fff7ec;
+  --accent-ink: #7a4d22;
+}
+
+[data-theme="dark"][data-accent="wood"] {
+  --accent: #c08a4e;
+  --accent-strong: #d09a5c;
+  --accent-contrast: #241203;
+  --accent-ink: #d3a06a;
+}
+
+[data-accent="sage"] {
+  --accent: #6f8757;
+  --accent-strong: #7e9963;
+  --accent-contrast: #fffdf6;
+  --accent-ink: #4f6339;
+}
+
+[data-theme="dark"][data-accent="sage"] {
+  --accent: #9db684;
+  --accent-strong: #adc794;
+  --accent-contrast: #16200e;
+  --accent-ink: #b7ce9c;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  [data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  body {
+    min-height: 100dvh;
+    font-family: var(--font-sans);
+    color: var(--ink);
+    background-color: var(--surface-page);
+    background-image:
+      radial-gradient(
+        110% 70% at 100% 0%,
+        color-mix(in oklab, var(--accent) 9%, transparent),
+        transparent 60%
+      ),
+      radial-gradient(
+        80% 55% at 0% 100%,
+        color-mix(in oklab, var(--wood) 7%, transparent),
+        transparent 60%
+      );
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    font-weight: 560;
+    letter-spacing: -0.025em;
+    color: var(--ink-strong);
+    text-wrap: balance;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--accent-contrast);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-ink);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  dialog {
+    margin: auto;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    max-width: none;
+    max-height: none;
+    overflow: visible;
+  }
+
+  dialog::backdrop {
+    background: rgb(24 16 8 / 0.55);
+    backdrop-filter: blur(3px);
+    animation: fade 0.2s ease-out;
+  }
+
+  dialog[open] {
+    animation: pop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+}
+
+@layer utilities {
+  .grain {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    pointer-events: none;
+    opacity: 0.035;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  [data-theme="dark"] .grain {
+    opacity: 0.05;
+    mix-blend-mode: screen;
+  }
+
+  [data-motion="reduced"] *,
+  [data-motion="reduced"] *::before,
+  [data-motion="reduced"] *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .text-pretty {
+    text-wrap: pretty;
+  }
+
+  /* Small mono label used above section titles and on metadata rows. */
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+
+  .balance {
+    text-wrap: balance;
+  }
+}
