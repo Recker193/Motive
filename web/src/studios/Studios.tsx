@@ -24,13 +24,17 @@ import {
 import { fileToPngDataUrl, dataUrlToBase64 } from "../lib/raster";
 import { FILTERS, downloadDataUrl } from "../lib/lineage";
 import {
+  COLOUR_HARMONIES,
   POSTER_STYLES,
   applyPosterStyle,
+  bestAccessibleInk,
   bestInk,
   colourRoles,
   contrastReport,
   documentColours,
+  harmonyPalette,
   uniqueColours,
+  type ColourHarmony,
   type PosterStyle,
 } from "../lib/colour";
 import {
@@ -1341,6 +1345,9 @@ function DesignPanel({
   const [extractedPalette, setExtractedPalette] = useState<string[] | null>(null);
   const [paletteBusy, setPaletteBusy] = useState(false);
   const [colourNote, setColourNote] = useState<string | null>(null);
+  const [harmonyScheme, setHarmonyScheme] = useState<ColourHarmony>("complementary");
+  const [harmonyBase, setHarmonyBase] = useState<string | null>(null);
+  const [copiedColour, setCopiedColour] = useState<string | null>(null);
   const [styleHistory, setStyleHistory] = useState<EngineRenderRequest[]>([]);
   const [styleNote, setStyleNote] = useState<string | null>(null);
   const [typeHistory, setTypeHistory] = useState<EngineRenderRequest[]>([]);
@@ -1352,6 +1359,8 @@ function DesignPanel({
 
   const palette = uniqueColours(extractedPalette ?? documentColours(doc));
   const roles = colourRoles(palette, doc.background);
+  const harmony = harmonyPalette(harmonyBase ?? roles.accent, harmonyScheme);
+  const shapeCount = doc.layers.filter((item) => item.type === "shape").length;
   const textChecks = doc.layers.flatMap((item, index) =>
     item.type === "text"
       ? [
@@ -1417,6 +1426,81 @@ function DesignPanel({
     }));
     setColourNote(
       `Set ${textChecks.length} text layer${textChecks.length === 1 ? "" : "s"} to ${ink} (${contrastReport(ink, doc.background).ratio.toFixed(1)}:1).`,
+    );
+  }
+
+  function applyColour(colour: string) {
+    if (!/^#[0-9a-f]{6}$/i.test(colour)) return;
+    const targets = [...new Set([...selection, selected])].filter((index) => {
+      const item = doc.layers[index];
+      return item && item.type !== "image";
+    });
+    if (!targets.length) {
+      if (layer?.type === "image") {
+        setColourNote("Image layers use the photo filter and grade, not a fill colour.");
+      } else {
+        setDoc((current) => ({ ...current, background: colour }));
+        setColourNote(`Set the canvas background to ${colour}.`);
+      }
+      return;
+    }
+    setDoc((current) => ({
+      ...current,
+      layers: current.layers.map((item, index) =>
+        targets.includes(index) && item.type !== "image"
+          ? { ...item, color: colour }
+          : item,
+      ),
+    }));
+    setColourNote(
+      `Set ${targets.length} layer${targets.length === 1 ? "" : "s"} to ${colour}.`,
+    );
+  }
+
+  function applyRole(role: { label: string; hex: string }) {
+    if (role.label === "Background") {
+      setDoc((current) => ({ ...current, background: role.hex }));
+      setColourNote(`Set the canvas background to ${role.hex}.`);
+      return;
+    }
+    applyColour(role.hex);
+  }
+
+  function applyHarmonyToShapes() {
+    if (!shapeCount) {
+      setColourNote("Add a shape or rule before recolouring shapes.");
+      return;
+    }
+    setDoc((current) => ({
+      ...current,
+      layers: current.layers.map((item, index) =>
+        item.type === "shape"
+          ? { ...item, color: harmony[index % harmony.length] }
+          : item,
+      ),
+    }));
+    setColourNote(
+      `Recoloured ${shapeCount} shape${shapeCount === 1 ? "" : "s"} with the ${COLOUR_HARMONIES.find((item) => item.id === harmonyScheme)?.name.toLowerCase()} harmony.`,
+    );
+  }
+
+  function copyColour() {
+    if (!layer || layer.type === "image") return;
+    setCopiedColour(layer.color);
+    setColourNote(`Copied ${layer.color}. Select another layer and paste it.`);
+  }
+
+  function pasteColour() {
+    if (!copiedColour) return;
+    applyColour(copiedColour);
+  }
+
+  function makeTextSafe() {
+    if (!layer || layer.type !== "text") return;
+    const ink = bestAccessibleInk(doc.background, palette);
+    updateLayer(selected, { color: ink });
+    setColourNote(
+      `Set text ${selected + 1} to ${ink} (${contrastReport(ink, doc.background).ratio.toFixed(1)}:1).`,
     );
   }
 
@@ -1784,10 +1868,13 @@ function DesignPanel({
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex flex-wrap gap-1" aria-label="Artwork palette">
             {palette.map((colour) => (
-              <span
+              <button
                 key={colour}
+                type="button"
+                aria-label={`Apply ${colour}`}
                 title={`${colour} · ${contrastReport(colour, doc.background).ratio.toFixed(1)}:1 on the canvas`}
-                className="size-6 rounded border border-black/20"
+                onClick={() => applyColour(colour)}
+                className={`size-6 rounded border border-black/20 ${CHROME.focus}`}
                 style={{ backgroundColor: colour }}
               />
             ))}
@@ -1807,9 +1894,12 @@ function DesignPanel({
 
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {roleCards.map((role) => (
-            <div
+            <button
               key={role.label}
-              className="rounded-lg border border-motive-wood p-2"
+              type="button"
+              aria-label={`Apply ${role.label} ${role.hex}`}
+              onClick={() => applyRole(role)}
+              className={`rounded-lg border border-motive-wood p-2 text-left hover:border-motive-tangerine ${CHROME.focus}`}
             >
               <span
                 className="block h-12 rounded"
@@ -1820,8 +1910,75 @@ function DesignPanel({
               </p>
               <code className="block text-[10px]">{role.hex}</code>
               <p className={`text-[10px] ${CHROME.muted}`}>{role.detail}</p>
-            </div>
+            </button>
           ))}
+        </div>
+
+        <div className="mt-4 rounded-lg border border-motive-wood p-3">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="text-xs font-semibold text-motive-tangerine">
+              Harmony base
+              <input
+                type="color"
+                aria-label="Harmony base"
+                value={harmonyBase ?? roles.accent}
+                onChange={(event) => setHarmonyBase(event.target.value)}
+                className="mt-1 block h-8 w-20 rounded-md border border-motive-wood bg-motive-bg"
+              />
+            </label>
+            <label className="text-xs font-semibold text-motive-tangerine">
+              Scheme
+              <select
+                aria-label="Harmony scheme"
+                value={harmonyScheme}
+                onChange={(event) => setHarmonyScheme(event.target.value as ColourHarmony)}
+                className={`mt-1 block rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+              >
+                {COLOUR_HARMONIES.map((scheme) => (
+                  <option key={scheme.id} value={scheme.id}>
+                    {scheme.name} — {scheme.note}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button variant="ghost" onClick={() => setHarmonyBase(roles.accent)}>
+              Use accent
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={!layer || layer.type === "image"}
+              onClick={() => {
+                if (layer && layer.type !== "image") setHarmonyBase(layer.color);
+              }}
+            >
+              Use selected
+            </Button>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-1" aria-label="Harmony palette">
+            {harmony.map((colour) => (
+              <button
+                key={colour}
+                type="button"
+                aria-label={`Apply harmony ${colour}`}
+                title={`Apply ${colour} to the selected layer`}
+                onClick={() => applyColour(colour)}
+                className={`h-8 w-12 rounded border border-black/20 ${CHROME.focus}`}
+                style={{ backgroundColor: colour }}
+              />
+            ))}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              disabled={!shapeCount}
+              onClick={applyHarmonyToShapes}
+            >
+              Colour {shapeCount} shape{shapeCount === 1 ? "" : "s"}
+            </Button>
+            <span className={`text-xs ${CHROME.muted}`}>
+              Click a swatch to apply it to the selected layer; shapes are recoloured in order.
+            </span>
+          </div>
         </div>
 
         <div className="mt-4">
@@ -2087,19 +2244,51 @@ function DesignPanel({
             </div>
           ) : null}
           {layer.type !== "image" ? (
-            <label className="mt-3 block text-xs font-semibold text-motive-tangerine">
-              Colour
-              <input
-                type="color"
-                value={
-                  /^#[0-9a-f]{6}$/i.test(layer.color) ? layer.color : "#000000"
-                }
-                onChange={(e) =>
-                  updateLayer(selected, { color: e.target.value })
-                }
-                className="mt-1 h-8 w-full rounded-md border border-motive-wood bg-motive-bg"
-              />
-            </label>
+            <div className="mt-3">
+              <label className="block text-xs font-semibold text-motive-tangerine">
+                Colour
+                <input
+                  type="color"
+                  value={
+                    /^#[0-9a-f]{6}$/i.test(layer.color) ? layer.color : "#000000"
+                  }
+                  onChange={(e) =>
+                    updateLayer(selected, { color: e.target.value })
+                  }
+                  className="mt-1 h-8 w-full rounded-md border border-motive-wood bg-motive-bg"
+                />
+              </label>
+              <div className="mt-2 flex flex-wrap gap-1" aria-label="Layer palette">
+                {palette.slice(0, 8).map((colour) => (
+                  <button
+                    key={colour}
+                    type="button"
+                    aria-label={`Apply ${colour} to layer`}
+                    title={colour}
+                    onClick={() => applyColour(colour)}
+                    className={`size-6 rounded border border-black/20 ${CHROME.focus}`}
+                    style={{ backgroundColor: colour }}
+                  />
+                ))}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button variant="secondary" onClick={copyColour}>
+                  Copy colour
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={!copiedColour}
+                  onClick={pasteColour}
+                >
+                  {copiedColour ? `Paste ${copiedColour}` : "Paste colour"}
+                </Button>
+                {layer.type === "text" ? (
+                  <Button variant="secondary" onClick={makeTextSafe}>
+                    Text-safe ink
+                  </Button>
+                ) : null}
+              </div>
+            </div>
           ) : null}
           {layer.type === "shape" ? (
             <label className="mt-3 block text-xs font-semibold text-motive-tangerine">
