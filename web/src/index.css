@@ -504,3 +504,11 @@
 [data-theme="dark"] {
   --danger-bg: #4a211b;
 }
+
+/* Landing hero: suite chips drift gently; off under reduced motion (system or in-app). */
+@keyframes hero-chip-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+.hero-chip { animation: hero-chip-float 4.2s ease-in-out infinite; }
+:root[data-motion='reduced'] .hero-chip { animation: none; }
