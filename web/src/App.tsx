@@ -46,12 +46,12 @@ import VideoStudio from "./studios/video/VideoStudio";
 import { AssetShelf } from "./suite/AssetShelf";
 import type { AppId, NewAsset, SuiteAsset } from "./suite/types";
 
-const APPS: { id: AppId; label: string }[] = [
-  { id: "vector", label: "2D" },
-  { id: "scene", label: "3D" },
-  { id: "video", label: "Video" },
-  { id: "promo", label: "Promo" },
-  { id: "settings", label: "Settings" },
+const APPS: { id: AppId; label: string; hint: string; glyph: string }[] = [
+  { id: "vector", label: "2D", hint: "Vector & layout", glyph: "✎" },
+  { id: "scene", label: "3D", hint: "Scene & render", glyph: "◆" },
+  { id: "video", label: "Video", hint: "Edit & colour", glyph: "▶" },
+  { id: "promo", label: "Promo", hint: "Posts from prompts", glyph: "✦" },
+  { id: "settings", label: "Settings", hint: "AI key · agents", glyph: "⚙" },
 ];
 
 const STEPS: readonly StepInfo[] = [
@@ -644,25 +644,10 @@ export default function App() {
 
   return (
     <div className={CHROME.page}>
-      <div className="mx-auto max-w-6xl px-6 py-8">
+      <div className="mx-auto max-w-7xl px-6 py-8">
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-motive-wood/60 pb-6">
           <Wordmark compact />
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <nav className="flex rounded-lg border border-motive-wood p-0.5" aria-label="Apps">
-              {APPS.map((a) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  aria-pressed={mode === a.id}
-                  onClick={() => setMode(a.id)}
-                  className={`rounded-md px-3 py-1 font-semibold ${CHROME.focus} ${
-                    mode === a.id ? "bg-motive-tangerine text-motive-bg" : "text-motive-cream/80"
-                  }`}
-                >
-                  {a.label}
-                </button>
-              ))}
-            </nav>
             {conceptBy ? (
               <Badge tone={conceptBy.startsWith("AI") ? "accent" : "mock"}>{conceptBy}</Badge>
             ) : null}
@@ -671,8 +656,38 @@ export default function App() {
           </div>
         </header>
 
+        <div className="mt-6 flex gap-6">
+        <nav
+          aria-label="Apps"
+          className="sticky top-6 flex h-fit w-32 shrink-0 flex-col gap-1 rounded-xl border border-motive-wood bg-motive-wood/20 p-1.5"
+        >
+          {APPS.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              aria-pressed={mode === a.id}
+              aria-label={a.label}
+              title={`${a.label}: ${a.hint}`}
+              onClick={() => setMode(a.id)}
+              className={`flex flex-col items-start rounded-lg px-3 py-2 text-left ${CHROME.focus} ${
+                mode === a.id
+                  ? "bg-motive-velvet text-motive-cream shadow"
+                  : "text-motive-cream/80 hover:bg-motive-wood/50"
+              }`}
+            >
+              <span className="flex items-center gap-2 text-sm font-bold">
+                <span aria-hidden="true" className="text-motive-tangerine">
+                  {a.glyph}
+                </span>
+                {a.label}
+              </span>
+              <span className="text-[11px] leading-tight opacity-75">{a.hint}</span>
+            </button>
+          ))}
+        </nav>
+        <main className="min-w-0 flex-1">
         {mode !== "promo" ? (
-          <div className="mt-6 space-y-6">
+          <div className="space-y-6">
             {mode === "vector" ? (
               <Studios seed={studioSeed} only={["design"]} publish={publish} />
             ) : mode === "scene" ? (
@@ -1204,6 +1219,8 @@ export default function App() {
         </div>
           </>
         )}
+        </main>
+        </div>
 
         <PageFooter />
       </div>
