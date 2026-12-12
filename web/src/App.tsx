@@ -37,21 +37,34 @@ function Plugins() {
   )
 }
 
-type Kit = { id: string; name: string; palette: string[]; builtin?: boolean; style?: { layouts: string[] } | null }
+type Kit = {
+  id: string; name: string; palette: string[]; roles?: string[]; builtin?: boolean
+  accent?: string | null; subaccent?: string | null; background?: string | null; ink?: string | null; mood?: string[]
+  style?: { layouts: string[] } | null
+}
+type Target = number | 'accent' | 'subaccent' | 'background' | 'ink'
+type Draft = { palette: string[]; roles: string[]; accent: string; subaccent: string; background: string; ink: string; mood: string }
 // Scheme ids are shown as the engine names them; translate them when the real UI lands.
 const SCHEMES = ['monochrome', 'analogous', 'complementary', 'triadic', 'split']
+const ROLES = ['main', 'secondary', 'tertiary'] as const
+const EXTRAS = ['accent', 'subaccent', 'background', 'ink'] as const
 const QUICK = [
   '#e63946', '#f46036', '#ffb400', '#a7c957', '#2f6b4f', '#00e5ff', '#1d4ed8', '#7b2fff',
   '#ff3cac', '#8b5a2b', '#f3e6d3', '#ffffff', '#9a9a9a', '#3a3a3a', '#111111', '#0b0d1a',
 ]
 const HEX = /^#[0-9a-f]{6}$/i
+const EMPTY: Draft = { palette: [], roles: [], accent: '', subaccent: '', background: '', ink: '', mood: '' }
 
 async function engine<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(`${ENGINE_BASE_URL}${path}`, {
     ...init,
     headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
   })
-  if (!r.ok) throw new Error(String(r.status))
+  if (!r.ok) {
+    // The engine explains rule violations ("a kit needs 1-2 main, ..."): show that, not the status.
+    const body = (await r.json().catch(() => null)) as { error?: { message?: string } } | null
+    throw new Error(body?.error?.message ?? String(r.status))
+  }
   return r.json()
 }
 
@@ -79,7 +92,7 @@ function ColourChooser({ value, onChange }: { value: string; onChange: (c: strin
           className={`size-6 border ${c === value.toLowerCase() ? 'border-2 border-white' : 'border-white/40'}`}
         />
       ))}
-      <input type="color" aria-label={t('pickColour')} value={value} onChange={(e) => onChange(e.target.value)} />
+      <input type="color" aria-label={t('pickColour')} value={HEX.test(value) ? value : '#000000'} onChange={(e) => onChange(e.target.value)} />
       <input
         key={value} // remount when the colour changes elsewhere; typing a full hex remounts once
         defaultValue={value}
@@ -95,11 +108,13 @@ function ColourChooser({ value, onChange }: { value: string; onChange: (c: strin
 function Kits() {
   const { t } = useI18n()
   const [kits, setKits] = useState<Kit[] | null>(null)
-  const [palette, setPalette] = useState<string[]>([])
-  const [selected, setSelected] = useState(0)
+  const [d, setD] = useState<Draft>(EMPTY)
+  const [target, setTarget] = useState<Target>(0)
   const [scheme, setScheme] = useState(SCHEMES[0])
   const [name, setName] = useState('')
   const [failed, setFailed] = useState(false)
+  const [image, setImage] = useState('')
+  const [problem, setProblem] = useState('')
   const fail = () => setFailed(true)
   const reload = useCallback(
     () => engine<{ kits: Kit[] }>('/v1/kits').then((j) => setKits(j.kits)).catch(fail),
@@ -107,18 +122,50 @@ function Kits() {
   )
   useEffect(() => { void reload() }, [reload])
   const generate = (base: string, s: string) =>
-    engine<{ palette: string[] }>('/v1/kits/combine', { method: 'POST', body: JSON.stringify({ base, scheme: s }) })
-      .then((j) => { setPalette(j.palette); setSelected(0) })
+    engine<{ palette: string[]; roles: string[] }>('/v1/kits/combine', { method: 'POST', body: JSON.stringify({ base, scheme: s }) })
+      .then((j) => { setD((x) => ({ ...x, palette: j.palette, roles: j.roles })); setTarget(0) })
       .catch(fail)
   // First palette on mount only; `generate` just calls setters.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void generate('#e07a1f', SCHEMES[0]) }, [])
-  const colour = palette[selected] ?? '#000000'
-  const edit = (c: string) => setPalette(palette.map((p, i) => (i === selected ? c : p)))
+
+  // The payload the engine validates and previews; empty extras are left out.
+  const payload = () => ({
+    name: name.trim() || 'Untitled kit',
+    palette: d.palette,
+    roles: d.roles,
+    ...Object.fromEntries(EXTRAS.filter((k) => d[k]).map((k) => [k, d[k]])),
+    mood: d.mood.split(',').map((m) => m.trim()).filter(Boolean),
+  })
+  // Live preview: re-drawn by the engine (same renderer as posters) 300 ms after the last edit.
+  useEffect(() => {
+    if (d.palette.length === 0) return
+    const id = setTimeout(() => {
+      engine<{ image: string }>('/v1/kits/preview', { method: 'POST', body: JSON.stringify({ draft: payload() }) })
+        .then((j) => { setImage(`data:image/png;base64,${j.image}`); setProblem('') })
+        .catch((e: Error) => setProblem(e.message))
+    }, 300)
+    return () => clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d, name])
+
+  const colour = typeof target === 'number' ? (d.palette[target] ?? '#000000') : (d[target] || '#000000')
+  const edit = (c: string) =>
+    setD((x) => typeof target === 'number'
+      ? { ...x, palette: x.palette.map((p, i) => (i === target ? c : p)) }
+      : { ...x, [target]: c })
+  const load = (k: Kit) => {
+    setD({
+      palette: k.palette, roles: k.roles ?? [], accent: k.accent ?? '', subaccent: k.subaccent ?? '',
+      background: k.background ?? '', ink: k.ink ?? '', mood: (k.mood ?? []).join(', '),
+    })
+    setTarget(0)
+  }
+  const counts = ROLES.map((r) => d.roles.filter((x) => x === r).length)
   const save = () =>
-    engine('/v1/kits', { method: 'POST', body: JSON.stringify({ name, palette }) })
+    engine('/v1/kits', { method: 'POST', body: JSON.stringify(payload()) })
       .then(() => { setName(''); return reload() })
-      .catch(fail)
+      .catch((e: Error) => setProblem(e.message))
   const del = (id: string) => engine(`/v1/kits/${id}`, { method: 'DELETE' }).then(reload).catch(fail)
   return (
     <section className="mt-6 text-white">
@@ -129,45 +176,62 @@ function Kits() {
           <li key={k.id} className="flex flex-wrap items-center gap-2">
             <strong>{k.name}</strong> <Swatches colours={k.palette} />
             {k.builtin && <em>{t('template')}{k.style?.layouts.length ? ` · ${k.style.layouts.length} ${t('layouts')}` : ''}</em>}
-            <button onClick={() => { setPalette(k.palette); setSelected(0) }} className="underline">{t('editCopy')}</button>
+            <button onClick={() => load(k)} className="underline">{t('editCopy')}</button>
             {!k.builtin && <button onClick={() => void del(k.id)} className="underline">{t('remove')}</button>}
           </li>
         ))}
       </ul>
       {kits && !kits.some((k) => !k.builtin) && <p>{t('noKits')}</p>}
-      <div className="mt-3 flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex">
-            {palette.map((c, i) => (
-              <button
-                key={i}
-                type="button"
-                title={c}
-                aria-label={c}
-                onClick={() => setSelected(i)}
-                style={{ background: c }}
-                className={`size-8 border ${i === selected ? 'border-2 border-white' : 'border-white/40'}`}
-              />
+      <div className="mt-3 flex flex-wrap gap-6">
+        <div className="flex min-w-80 flex-col gap-2">
+          <p className="text-sm">{t('kitRule')}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex">
+              {d.palette.map((c, i) => (
+                <button key={i} type="button" title={`${c} · ${d.roles[i] ?? ''}`} aria-label={c} onClick={() => setTarget(i)}
+                  style={{ background: c }} className={`size-8 border ${i === target ? 'border-2 border-white' : 'border-white/40'}`} />
+              ))}
+            </span>
+            <button disabled={d.palette.length >= 6} className="underline disabled:opacity-50"
+              onClick={() => { setD({ ...d, palette: [...d.palette, colour], roles: [...d.roles, 'secondary'] }); setTarget(d.palette.length) }}>{t('addColour')}</button>
+            <button disabled={d.palette.length <= 3 || typeof target !== 'number'} className="underline disabled:opacity-50"
+              onClick={() => { setD({ ...d, palette: d.palette.filter((_, i) => i !== target), roles: d.roles.filter((_, i) => i !== target) }); setTarget(0) }}>{t('removeColour')}</button>
+            <label>
+              {t('scheme')}{' '}
+              <select value={scheme} onChange={(e) => { setScheme(e.target.value); void generate(colour, e.target.value) }} className="text-black">
+                {SCHEMES.map((x) => <option key={x}>{x}</option>)}
+              </select>
+            </label>
+          </div>
+          {typeof target === 'number' && d.roles[target] !== undefined && (
+            <label>
+              {t('role')}{' '}
+              <select value={d.roles[target]} className="text-black" onChange={(e) => setD({ ...d, roles: d.roles.map((r, i) => (i === target ? e.target.value : r)) })}>
+                {ROLES.map((r) => <option key={r} value={r}>{t(r)}</option>)}
+              </select>{' '}
+              <span className="text-sm">{ROLES.map((r, i) => `${t(r)} ${counts[i]}`).join(' · ')}</span>
+            </label>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {EXTRAS.map((k) => (
+              <button key={k} type="button" onClick={() => setTarget(k)}
+                className={`flex items-center gap-1 border px-1 ${target === k ? 'border-2 border-white' : 'border-white/40'}`}>
+                <span style={{ background: d[k] || 'transparent' }} className="inline-block size-4 border border-white/60" />{t(k)}
+              </button>
             ))}
-          </span>
-          <button disabled={palette.length >= 6} onClick={() => { setPalette([...palette, colour]); setSelected(palette.length) }} className="underline disabled:opacity-50">{t('addColour')}</button>
-          <button disabled={palette.length <= 2} onClick={() => { setPalette(palette.filter((_, i) => i !== selected)); setSelected(0) }} className="underline disabled:opacity-50">{t('removeColour')}</button>
-          <label>
-            {t('scheme')}{' '}
-            <select
-              value={scheme}
-              onChange={(e) => { setScheme(e.target.value); void generate(colour, e.target.value) }}
-              className="text-black"
-            >
-              {SCHEMES.map((s) => <option key={s}>{s}</option>)}
-            </select>
-          </label>
+          </div>
+          <ColourChooser value={colour} onChange={edit} />
+          <input value={d.mood} onChange={(e) => setD({ ...d, mood: e.target.value })} placeholder={t('mood')} className="px-1 text-black" />
+          <div className="flex gap-2">
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('kitName')} maxLength={40} className="px-1 text-black" />
+            <button onClick={() => void save()} disabled={!name.trim() || !!problem} className="underline disabled:opacity-50">{t('save')}</button>
+          </div>
         </div>
-        <ColourChooser value={colour} onChange={edit} />
-        <div className="flex gap-2">
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('kitName')} maxLength={40} className="px-1 text-black" />
-          <button onClick={() => void save()} disabled={!name.trim() || palette.length < 2} className="underline disabled:opacity-50">{t('save')}</button>
-        </div>
+        <figure className="grow basis-96">
+          <figcaption>{t('preview')}</figcaption>
+          {problem && <p role="alert" className="text-[#FFAD00]">{problem}</p>}
+          {image && <img src={image} alt={t('preview')} className={`w-full max-w-3xl ${problem ? 'opacity-40' : ''}`} />}
+        </figure>
       </div>
     </section>
   )

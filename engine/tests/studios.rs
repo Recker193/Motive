@@ -178,6 +178,7 @@ fn mcp_server_lists_tools_and_renders_to_a_file() {
             "resize_poster",
             "kit_list",
             "kit_save",
+            "kit_preview",
             "kit_delete",
             "palette_combine",
             "plugin_list",

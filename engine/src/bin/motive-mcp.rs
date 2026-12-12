@@ -47,8 +47,14 @@ fn tools() -> Value {
             "render": render, "png": {"type": "boolean"},
             "targets": {"type": "array", "maxItems": 8, "items": {"type": "object", "required": ["name", "width", "height"], "properties": {"name": {"type": "string"}, "width": {"type": "integer"}, "height": {"type": "integer"}}}}}}},
         {"name": "kit_list", "description": "List saved brand kits (id, name, palette of 2-6 colours). poster_variants accepts kit:<id> instead of a palette.", "inputSchema": {"type": "object", "properties": {}}},
-        {"name": "kit_save", "description": "Create or update a brand kit: a name and 2-6 #rrggbb colours (id is made from the name unless given).",
-         "inputSchema": {"type": "object", "required": ["name", "palette"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "palette": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 6}}}},
+        {"name": "kit_save", "description": "Create or update a brand kit: a name and 3-6 #rrggbb colours, each with a role: 1-2 main, 2-4 secondary, 0-2 tertiary (roles are derived when omitted). Optional extras: accent, subaccent, background, ink (#rrggbb) and up to 5 mood words. Colours are stored main first. id is made from the name unless given.",
+         "inputSchema": {"type": "object", "required": ["name", "palette"], "properties": {"id": {"type": "string"}, "name": {"type": "string"},
+            "palette": {"type": "array", "items": {"type": "string"}, "minItems": 3, "maxItems": 6},
+            "roles": {"type": "array", "items": {"type": "string", "enum": ["main", "secondary", "tertiary"]}, "description": "one per colour"},
+            "accent": {"type": "string"}, "subaccent": {"type": "string"}, "background": {"type": "string"}, "ink": {"type": "string"},
+            "mood": {"type": "array", "items": {"type": "string"}, "maxItems": 5}}}},
+        {"name": "kit_preview", "description": "Draw a brand board PNG for a kit: colour blocks sized by role with hex labels, a mock poster, accent and sub-accent chips, background, ink, mood and a type sample. Give kit (a saved or template id) or draft (an unsaved kit with name, palette, roles?, accent?, ...).",
+         "inputSchema": {"type": "object", "properties": {"kit": {"type": "string"}, "draft": {"type": "object"}}}},
         {"name": "kit_delete", "description": "Delete a brand kit by id.", "inputSchema": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}},
         {"name": "palette_combine", "description": "Build a 5-colour palette from one base colour: scheme monochrome, analogous, complementary, triadic or split. Always ends with a dark and a light neutral so type stays readable. Pass the result to kit_save or poster_variants.",
          "inputSchema": {"type": "object", "required": ["base", "scheme"], "properties": {"base": {"type": "string"}, "scheme": {"type": "string", "enum": ["monochrome", "analogous", "complementary", "triadic", "split"]}}}},
@@ -211,6 +217,7 @@ fn call_tool(name: &str, mut args: Value) -> Result<Vec<Value>, String> {
         "resize_poster" => "resize",
         "kit_list" => "kits",
         "kit_save" => "kit_save",
+        "kit_preview" => "kit_preview",
         "kit_delete" => "kit_delete",
         "palette_combine" => "combine",
         "plugin_list" => "plugins",
@@ -298,6 +305,13 @@ fn call_tool(name: &str, mut args: Value) -> Result<Vec<Value>, String> {
                 lines.len(),
                 lines.join("\n")
             ))]
+        }
+        "kit_preview" => {
+            let path = save("png", &b64(&out["image"])?)?;
+            vec![
+                text(format!("Saved kit preview to {}", path.display())),
+                png(&out["image"]),
+            ]
         }
         "check" | "kits" | "kit_save" | "kit_delete" | "combine" | "plugins" | "plugin_send" => {
             vec![text(out.to_string())]

@@ -38,7 +38,24 @@ pub(crate) struct Kit {
     #[serde(default)]
     pub(crate) id: String,
     pub(crate) name: String,
+    /// 3 to 6 colours, ordered main, secondary, tertiary (see `roles`).
     pub(crate) palette: Vec<String>,
+    /// One role per colour: `main` (1-2), `secondary` (2-4), `tertiary` (0-2). Missing: derived.
+    #[serde(default)]
+    pub(crate) roles: Vec<String>,
+    /// Optional extras outside the 3-6: a highlight, a quieter second highlight, the page
+    /// colour and the text colour. Used by the preview; agents read them from `kit_list`.
+    #[serde(default)]
+    pub(crate) accent: Option<String>,
+    #[serde(default)]
+    pub(crate) subaccent: Option<String>,
+    #[serde(default)]
+    pub(crate) background: Option<String>,
+    #[serde(default)]
+    pub(crate) ink: Option<String>,
+    /// Up to 5 short mood words, e.g. "warm", "loud".
+    #[serde(default)]
+    pub(crate) mood: Vec<String>,
     #[serde(default)]
     pub(crate) style: Option<Style>,
     /// Shipped template kit: read-only, listed first.
@@ -46,93 +63,296 @@ pub(crate) struct Kit {
     pub(crate) builtin: bool,
 }
 
-type Template = (
-    &'static str,
-    &'static str,
-    [&'static str; 5],
-    &'static [&'static str],
-    &'static [(&'static str, [f32; 2])],
-);
-/// Template kits: colour and style together. Palettes follow the variants rule that every
-/// kit holds a dark and a light colour for readable type.
-const TEMPLATES: &[Template] = &[
-    (
-        "night-market",
-        "Night Market",
-        ["#2B1A12", "#E07A1F", "#7A1F2B", "#F3E6D3", "#6B4226"],
-        &[],
-        &[("temperature", [0.1, 0.35]), ("contrast", [1.1, 1.3])],
-    ),
-    (
-        "swiss-minimal",
-        "Swiss Minimal",
-        ["#FFFFFF", "#111111", "#E63946", "#F1F1F1", "#6B6B6B"],
-        &["stack-left", "split", "top-banner"],
-        &[("saturation", [0.0, 0.3])],
-    ),
-    (
-        "neon-club",
-        "Neon Club",
-        ["#0B0D1A", "#FF3CAC", "#7B2FF7", "#00E5FF", "#F5F5F5"],
-        &["centered", "diagonal", "badge"],
-        &[
+struct Tpl {
+    id: &'static str,
+    name: &'static str,
+    /// (colour, role letter M/S/T), already in main, secondary, tertiary order.
+    colours: &'static [(&'static str, char)],
+    background: &'static str,
+    ink: &'static str,
+    accent: &'static str,
+    subaccent: &'static str,
+    mood: &'static [&'static str],
+    layouts: &'static [&'static str],
+    grade: &'static [(&'static str, [f32; 2])],
+}
+
+/// Template kits: colour, role, extras and style together.
+const TEMPLATES: &[Tpl] = &[
+    Tpl {
+        id: "night-market",
+        name: "Night Market",
+        colours: &[
+            ("#E07A1F", 'M'),
+            ("#7A1F2B", 'S'),
+            ("#6B4226", 'S'),
+            ("#2B1A12", 'S'),
+            ("#F3E6D3", 'T'),
+        ],
+        background: "#2B1A12",
+        ink: "#F3E6D3",
+        accent: "#E07A1F",
+        subaccent: "#F3C98B",
+        mood: &["warm", "lively", "handmade"],
+        layouts: &[],
+        grade: &[("temperature", [0.1, 0.35]), ("contrast", [1.1, 1.3])],
+    },
+    Tpl {
+        id: "swiss-minimal",
+        name: "Swiss Minimal",
+        colours: &[
+            ("#111111", 'M'),
+            ("#E63946", 'S'),
+            ("#6B6B6B", 'S'),
+            ("#F1F1F1", 'S'),
+            ("#FFFFFF", 'T'),
+        ],
+        background: "#FFFFFF",
+        ink: "#111111",
+        accent: "#E63946",
+        subaccent: "#6B6B6B",
+        mood: &["clean", "precise", "quiet"],
+        layouts: &["stack-left", "split", "top-banner"],
+        grade: &[("saturation", [0.0, 0.3])],
+    },
+    Tpl {
+        id: "neon-club",
+        name: "Neon Club",
+        colours: &[
+            ("#FF3CAC", 'M'),
+            ("#7B2FF7", 'M'),
+            ("#00E5FF", 'S'),
+            ("#0B0D1A", 'S'),
+            ("#F5F5F5", 'S'),
+        ],
+        background: "#0B0D1A",
+        ink: "#F5F5F5",
+        accent: "#00E5FF",
+        subaccent: "#FF3CAC",
+        mood: &["loud", "electric", "nightlife"],
+        layouts: &["centered", "diagonal", "badge"],
+        grade: &[
             ("contrast", [1.2, 1.4]),
             ("saturation", [1.2, 1.5]),
             ("vignette", [0.4, 0.6]),
         ],
-    ),
-    (
-        "pastel-spring",
-        "Pastel Spring",
-        ["#FFF4E6", "#FFB5A7", "#CDEAC0", "#A0C4FF", "#5C5470"],
-        &["centered", "badge", "top-banner"],
-        &[
+    },
+    Tpl {
+        id: "pastel-spring",
+        name: "Pastel Spring",
+        colours: &[
+            ("#FFB5A7", 'M'),
+            ("#CDEAC0", 'S'),
+            ("#A0C4FF", 'S'),
+            ("#FFF4E6", 'S'),
+            ("#5C5470", 'T'),
+        ],
+        background: "#FFF4E6",
+        ink: "#5C5470",
+        accent: "#FFB5A7",
+        subaccent: "#A0C4FF",
+        mood: &["soft", "fresh", "friendly"],
+        layouts: &["centered", "badge", "top-banner"],
+        grade: &[
             ("exposure", [0.1, 0.3]),
             ("saturation", [0.7, 0.95]),
             ("vignette", [0.0, 0.1]),
         ],
-    ),
-    (
-        "retro-sunset",
-        "Retro Sunset",
-        ["#2D1E2F", "#F46036", "#FFB400", "#5B2A86", "#FDF0D5"],
-        &["diagonal", "badge", "split"],
-        &[("temperature", [0.2, 0.5])],
-    ),
-    (
-        "forest-calm",
-        "Forest Calm",
-        ["#14281D", "#2F6B4F", "#A7C957", "#F2E8CF", "#6B705C"],
-        &["stack-left", "top-banner", "centered"],
-        &[("saturation", [0.8, 1.0]), ("temperature", [-0.1, 0.1])],
-    ),
-    (
-        "mono-noir",
-        "Mono Noir",
-        ["#0A0A0A", "#F5F5F5", "#9A9A9A", "#3A3A3A", "#D9D9D9"],
-        &["stack-left", "centered", "split"],
-        &[
+    },
+    Tpl {
+        id: "retro-sunset",
+        name: "Retro Sunset",
+        colours: &[
+            ("#F46036", 'M'),
+            ("#FFB400", 'S'),
+            ("#5B2A86", 'S'),
+            ("#2D1E2F", 'S'),
+            ("#FDF0D5", 'T'),
+        ],
+        background: "#2D1E2F",
+        ink: "#FDF0D5",
+        accent: "#FFB400",
+        subaccent: "#F46036",
+        mood: &["nostalgic", "warm", "bold"],
+        layouts: &["diagonal", "badge", "split"],
+        grade: &[("temperature", [0.2, 0.5])],
+    },
+    Tpl {
+        id: "forest-calm",
+        name: "Forest Calm",
+        colours: &[
+            ("#2F6B4F", 'M'),
+            ("#A7C957", 'S'),
+            ("#6B705C", 'S'),
+            ("#14281D", 'S'),
+            ("#F2E8CF", 'T'),
+        ],
+        background: "#14281D",
+        ink: "#F2E8CF",
+        accent: "#A7C957",
+        subaccent: "#6B705C",
+        mood: &["natural", "calm", "grounded"],
+        layouts: &["stack-left", "top-banner", "centered"],
+        grade: &[("saturation", [0.8, 1.0]), ("temperature", [-0.1, 0.1])],
+    },
+    Tpl {
+        id: "mono-noir",
+        name: "Mono Noir",
+        colours: &[
+            ("#0A0A0A", 'M'),
+            ("#F5F5F5", 'S'),
+            ("#9A9A9A", 'S'),
+            ("#3A3A3A", 'S'),
+            ("#D9D9D9", 'T'),
+        ],
+        background: "#0A0A0A",
+        ink: "#F5F5F5",
+        accent: "#F5F5F5",
+        subaccent: "#9A9A9A",
+        mood: &["dramatic", "sharp", "timeless"],
+        layouts: &["stack-left", "centered", "split"],
+        grade: &[
             ("saturation", [0.0, 0.05]),
             ("contrast", [1.2, 1.4]),
             ("vignette", [0.4, 0.6]),
         ],
-    ),
+    },
 ];
 
 fn builtins() -> Vec<Kit> {
     TEMPLATES
         .iter()
-        .map(|&(id, name, pal, layouts, grade)| Kit {
-            id: id.into(),
-            name: name.into(),
-            palette: pal.iter().map(|c| c.to_string()).collect(),
+        .map(|t| Kit {
+            id: t.id.into(),
+            name: t.name.into(),
+            palette: t.colours.iter().map(|c| c.0.to_string()).collect(),
+            roles: t
+                .colours
+                .iter()
+                .map(|c| role_name(c.1).to_string())
+                .collect(),
+            accent: Some(t.accent.into()),
+            subaccent: Some(t.subaccent.into()),
+            background: Some(t.background.into()),
+            ink: Some(t.ink.into()),
+            mood: t.mood.iter().map(|m| m.to_string()).collect(),
             style: Some(Style {
-                layouts: layouts.iter().map(|l| l.to_string()).collect(),
-                grade: grade.iter().map(|&(k, r)| (k.to_string(), r)).collect(),
+                layouts: t.layouts.iter().map(|l| l.to_string()).collect(),
+                grade: t.grade.iter().map(|&(k, r)| (k.to_string(), r)).collect(),
             }),
             builtin: true,
         })
         .collect()
+}
+
+fn role_name(c: char) -> &'static str {
+    match c {
+        'M' => "main",
+        'S' => "secondary",
+        _ => "tertiary",
+    }
+}
+
+/// Roles for `n` colours when the author gave none: one or two mains, 2-4 secondaries, at most
+/// one tertiary.
+pub(crate) fn auto_roles(n: usize) -> Vec<String> {
+    let (m, t) = match n {
+        0..=4 => (1, 0),
+        5 => (1, 1),
+        _ => (2, 1),
+    };
+    let s = n.saturating_sub(m + t).max(1);
+    let mut r = vec!["main".to_string(); m.min(n)];
+    r.extend(vec![
+        "secondary".to_string();
+        s.min(n.saturating_sub(r.len()))
+    ]);
+    r.resize(n, "tertiary".to_string());
+    r
+}
+
+/// Enforce the kit rule and put colours in main, secondary, tertiary order.
+fn apply_roles(kit: &mut Kit) -> Result<(), ApiError> {
+    let n = kit.palette.len();
+    if !(3..=6).contains(&n) {
+        return Err(bad("a kit needs 3 to 6 colours"));
+    }
+    if kit.roles.is_empty() {
+        kit.roles = auto_roles(n);
+    }
+    if kit.roles.len() != n {
+        return Err(bad("roles must list one role per colour"));
+    }
+    if let Some(r) = kit
+        .roles
+        .iter()
+        .find(|r| !["main", "secondary", "tertiary"].contains(&r.as_str()))
+    {
+        return Err(bad(format!(
+            "unknown role {r:?}; use main, secondary or tertiary"
+        )));
+    }
+    let count = |role: &str| kit.roles.iter().filter(|r| *r == role).count();
+    let (m, s, t) = (count("main"), count("secondary"), count("tertiary"));
+    if !(1..=2).contains(&m) || !(2..=4).contains(&s) || t > 2 {
+        return Err(bad(format!(
+            "a kit needs 1-2 main, 2-4 secondary and 0-2 tertiary colours (got {m}, {s}, {t})"
+        )));
+    }
+    let rank = |r: &String| {
+        ["main", "secondary", "tertiary"]
+            .iter()
+            .position(|x| x == r)
+            .unwrap_or(2)
+    };
+    let mut pairs: Vec<(String, String)> = kit.palette.drain(..).zip(kit.roles.drain(..)).collect();
+    pairs.sort_by_key(|p| rank(&p.1)); // stable: keeps the author's order inside a role
+    (kit.palette, kit.roles) = pairs.into_iter().unzip();
+    Ok(())
+}
+
+/// Validate colours, roles and extras of a kit (saved or draft) and put it in canonical form.
+pub(crate) fn normalise(kit: &mut Kit) -> Result<(), ApiError> {
+    for c in &mut kit.palette {
+        let rgb = parse_hex_color(c).ok_or_else(|| bad(format!("{c} is not #rrggbb")))?;
+        *c = hex(rgb);
+    }
+    apply_roles(kit)?;
+    clean_hex("accent", &mut kit.accent)?;
+    clean_hex("subaccent", &mut kit.subaccent)?;
+    clean_hex("background", &mut kit.background)?;
+    clean_hex("ink", &mut kit.ink)?;
+    clean_mood(&mut kit.mood)
+}
+
+fn clean_hex(field: &str, v: &mut Option<String>) -> Result<(), ApiError> {
+    if let Some(c) = v {
+        let rgb = parse_hex_color(c).ok_or_else(|| bad(format!("{field} {c:?} is not #rrggbb")))?;
+        *c = hex(rgb);
+    }
+    Ok(())
+}
+
+fn clean_mood(mood: &mut Vec<String>) -> Result<(), ApiError> {
+    let cleaned: Vec<String> = mood
+        .iter()
+        .map(|m| {
+            m.to_lowercase()
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == ' ' || *c == '-')
+                .collect::<String>()
+                .trim()
+                .chars()
+                .take(20)
+                .collect()
+        })
+        .filter(|m: &String| !m.is_empty())
+        .collect();
+    if cleaned.len() > 5 {
+        return Err(bad("mood takes at most 5 words"));
+    }
+    *mood = cleaned;
+    Ok(())
 }
 
 const GRADE_LIMITS: [(&str, f32, f32); 5] = [
@@ -254,13 +474,7 @@ pub(crate) fn save_json(mut kit: Kit) -> Result<Value, ApiError> {
     if kit.name.is_empty() || kit.name.chars().count() > 40 {
         return Err(bad("name must be 1 to 40 characters"));
     }
-    if !(2..=6).contains(&kit.palette.len()) {
-        return Err(bad("palette needs 2 to 6 colours"));
-    }
-    for c in &mut kit.palette {
-        let rgb = parse_hex_color(c).ok_or_else(|| bad(format!("{c} is not #rrggbb")))?;
-        *c = hex(rgb);
-    }
+    normalise(&mut kit)?;
     if kit.id.is_empty() {
         kit.id = slug(&kit.name);
     }
@@ -374,7 +588,8 @@ pub(crate) fn combine_json(req: &CombineRequest) -> Result<Value, ApiError> {
         }
     };
     let palette: Vec<String> = hues.into_iter().chain([dark, light]).map(hex).collect();
-    Ok(json!({"palette": palette}))
+    let roles = auto_roles(palette.len());
+    Ok(json!({"palette": palette, "roles": roles}))
 }
 
 pub(crate) async fn list() -> Result<Json<Value>, ApiError> {
@@ -448,25 +663,35 @@ mod tests {
             id: String::new(),
             name: name.into(),
             palette: pal.iter().map(|s| s.to_string()).collect(),
+            roles: vec![],
+            accent: None,
+            subaccent: None,
+            background: None,
+            ink: None,
+            mood: vec![],
             style: None,
             builtin: false,
         };
-        let saved = save_json(kit("Test Market!", &["#e07a1f", "#2b1a12"])).unwrap();
+        let saved = save_json(kit("Test Market!", &["#e07a1f", "#2b1a12", "#f3e6d3"])).unwrap();
         assert_eq!(saved["id"], "test-market");
         assert_eq!(saved["palette"][0], "#E07A1F");
-        assert_eq!(get("test-market").unwrap().palette.len(), 2);
-        assert!(save_json(kit("x", &["#e07a1f"])).is_err());
-        assert!(save_json(kit("x", &["red", "#000000"])).is_err());
+        assert_eq!(get("test-market").unwrap().palette.len(), 3);
+        assert_eq!(saved["roles"], json!(["main", "secondary", "secondary"]));
+        assert!(
+            save_json(kit("x", &["#e07a1f", "#000000"])).is_err(),
+            "fewer than 3 colours"
+        );
+        assert!(save_json(kit("x", &["red", "#000000", "#ffffff"])).is_err());
         assert_eq!(
             list_json().unwrap()["kits"].as_array().unwrap().len(),
             TEMPLATES.len() + 1
         );
         assert!(
-            save_json(kit("Swiss Minimal", &["#ffffff", "#000000"])).is_err(),
+            save_json(kit("Swiss Minimal", &["#ffffff", "#000000", "#999999"])).is_err(),
             "built-in id is reserved"
         );
         assert!(delete_json("neon-club").is_err());
-        let mut styled = kit("Styled", &["#ffffff", "#000000"]);
+        let mut styled = kit("Styled", &["#ffffff", "#000000", "#999999"]);
         styled.style = Some(Style {
             layouts: vec!["nope".into()],
             grade: BTreeMap::new(),
@@ -493,6 +718,99 @@ mod template_tests {
             );
             check_style(k.style.as_ref().unwrap())
                 .unwrap_or_else(|e| panic!("{}: {}", k.id, e.message));
+        }
+    }
+}
+
+#[cfg(test)]
+mod role_tests {
+    use super::*;
+
+    fn kit(palette: &[&str], roles: &[&str]) -> Kit {
+        Kit {
+            id: String::new(),
+            name: "T".into(),
+            palette: palette.iter().map(|s| s.to_string()).collect(),
+            roles: roles.iter().map(|s| s.to_string()).collect(),
+            accent: None,
+            subaccent: None,
+            background: None,
+            ink: None,
+            mood: vec![],
+            style: None,
+            builtin: false,
+        }
+    }
+    const C: [&str; 6] = [
+        "#111111", "#222222", "#333333", "#444444", "#555555", "#666666",
+    ];
+
+    #[test]
+    fn auto_roles_always_satisfy_the_rule() {
+        for n in 3..=6 {
+            let mut k = kit(&C[..n], &[]);
+            apply_roles(&mut k).unwrap_or_else(|e| panic!("n={n}: {}", e.message));
+            let count = |r: &str| k.roles.iter().filter(|x| *x == r).count();
+            assert!(
+                (1..=2).contains(&count("main"))
+                    && (2..=4).contains(&count("secondary"))
+                    && count("tertiary") <= 2,
+                "{n}: {:?}",
+                k.roles
+            );
+        }
+    }
+
+    #[test]
+    fn explicit_roles_are_validated_and_sorted() {
+        let mut k = kit(
+            &C[..5],
+            &["tertiary", "secondary", "main", "secondary", "secondary"],
+        );
+        apply_roles(&mut k).unwrap();
+        assert_eq!(
+            k.roles,
+            ["main", "secondary", "secondary", "secondary", "tertiary"]
+        );
+        assert_eq!(k.palette[0], "#333333", "the main colour moves first");
+        for (roles, why) in [
+            (
+                vec!["main", "main", "main", "secondary", "secondary"],
+                "three mains",
+            ),
+            (
+                vec!["main", "secondary", "tertiary", "tertiary", "tertiary"],
+                "one secondary and three tertiary",
+            ),
+            (
+                vec![
+                    "secondary",
+                    "secondary",
+                    "secondary",
+                    "secondary",
+                    "secondary",
+                ],
+                "no main",
+            ),
+            (
+                vec!["main", "secondary", "secondary", "secondary", "accent"],
+                "unknown role",
+            ),
+        ] {
+            assert!(apply_roles(&mut kit(&C[..5], &roles)).is_err(), "{why}");
+        }
+        assert!(
+            apply_roles(&mut kit(&C[..5], &["main", "secondary"])).is_err(),
+            "length mismatch"
+        );
+        assert!(apply_roles(&mut kit(&C[..2], &[])).is_err());
+        assert!(apply_roles(&mut kit(&["#111111"; 7], &[])).is_err());
+    }
+
+    #[test]
+    fn every_template_obeys_the_rule() {
+        for mut k in builtins() {
+            apply_roles(&mut k).unwrap_or_else(|e| panic!("{}: {}", k.id, e.message));
         }
     }
 }

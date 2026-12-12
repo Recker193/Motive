@@ -210,13 +210,24 @@ The operator registers integrations in `plugins.json` (or the file named by `MOT
   Layers covering the whole canvas stretch to fill the target; the rest scales to fit and centres.
   MCP: `resize_poster`.
 - **Brand kits** (`kits.json`, or `MOTIVE_KITS`; git-ignored): `GET /v1/kits`, `POST /v1/kits {name, palette[, id]}`
-  (2–6 colours, upsert), `DELETE /v1/kits/{id}`. `POST /v1/variants` takes `"kit": "<id>"` when `palette` is absent.
+  (3–6 colours with roles, upsert), `DELETE /v1/kits/{id}`. `POST /v1/variants` takes `"kit": "<id>"` when `palette` is absent.
   **`POST /v1/kits/combine`** `{base, scheme}` builds a 5-colour palette (monochrome, analogous, complementary,
   triadic, split) that ends with a dark and a light neutral. A kit may also carry a `style`:
   `{"layouts": [...], "grade": {"saturation": [lo, hi], ...}}` (layout names from `/v1/variants`; grade keys exposure,
   contrast, saturation, temperature, vignette). `/v1/variants` with that kit then uses only those layouts and draws the
   hero grade from those ranges. Seven **template kits** ship built in (`builtin: true`, listed first, read-only; save a
   copy under another name): night-market, swiss-minimal, neon-club, pastel-spring, retro-sunset, forest-calm, mono-noir. MCP: `kit_list`, `kit_save`, `kit_delete`, `palette_combine`.
+
+### Kit structure and preview
+
+A kit has **3 to 6 colours**, each with a role: **1–2 main, 2–4 secondary, 0–2 tertiary** (`roles` is one entry per
+colour; omitted roles are derived, and colours are stored main first). Beyond those, a kit may carry an `accent` and a
+`subaccent` (highlights), a `background` and an `ink` (page and text colour), up to 5 `mood` words, and the `style`
+above. `POST /v1/kits/preview {kit: "<id>"}` or `{draft: {...}}` (an unsaved kit, for live editing) draws a brand board:
+colour blocks sized by role with hex labels, a mock poster made from the kit, accent/sub-accent chips, background, ink,
+mood and a type sample. Returns `{image, width, height, document}` (1200×800; the document is an ordinary layer stack).
+Rule violations come back as a 422 that says which rule. MCP: `kit_preview`. Variants use the colour list only for now;
+accent, subaccent, background and ink drive the preview and are visible to agents through `kit_list`.
 
 ## 3D spatial understanding
 
