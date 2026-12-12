@@ -34,7 +34,7 @@ STUDIO_GUIDES: dict[str, str] = {
     "vector": (
         "Document: a 2D poster {width, height, background:'#rrggbb', layers:[...]} drawn "
         "in order. Every layer may have rotation (degrees, clockwise, around its box centre). "
-        "Layer types: shape {type:'shape', shape:'rect'|'ellipse', x, y, w, h, color, "
+        "Layer types: shape {type:'shape', shape:'rect'|'ellipse'|'polygon', x, y, w, h, color, path? (polygon only: contours [[x,y],...] in 0..1 box coordinates, even-odd, so a nested contour is a hole), "
         "opacity?, to_opacity?, gradient?:{to:'#rrggbb', angle?:0-360 (90=top to bottom), "
         "kind?:'linear'|'radial'}, texture?:{kind:'stripes'|'dots'|'grid'|'checker'|'noise', "
         "color:'#rrggbb', opacity?:0-1, scale?:2-200, angle?, overlay?:true for pattern only}}, text {type:'text', text (<=200 chars), x, y (top of the "

@@ -283,6 +283,7 @@ mod tests {
             to_opacity: None,
             gradient: None,
             texture: None,
+            path: None,
             rotation: None,
             animate,
         }

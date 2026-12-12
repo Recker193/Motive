@@ -27,6 +27,9 @@ Rules: one row per item; add the row in the same PR that introduces the item; "U
 | color_quant | 1.1.0 (via image feature `gif`) | https://crates.io/crates/color_quant/1.1.0 | MIT | Palette quantisation for GIF frames | feat/rust-local-app | Claude Code (AI-assisted) | 2026-12-12 |
 | weezl | 0.1.12 (via image feature `gif`) | https://crates.io/crates/weezl/0.1.12 | MIT OR Apache-2.0 | LZW compression inside GIF | feat/rust-local-app | Claude Code (AI-assisted) | 2026-12-12 |
 | anthropic (Python SDK) | 2.20.0 | https://pypi.org/project/anthropic/2.20.0/ | Apache-2.0 (PyPI metadata) | Backend `/generate/concept`: calls the Claude Messages API with the user's or the server's key | feat/studios | Claude Code (AI-assisted) | 2026-12-12 |
+| i_overlay | 9.3.0 | https://crates.io/crates/i_overlay/9.3.0 | MIT OR Apache-2.0 | Boolean operations (union, intersect, difference, xor) on 2D shapes for `/v1/boolean` | feat/video-resolve | Engine lane (AI-assisted) | 2026-12-12 |
+| i_float, i_shape, i_tree, i_key_sort (transitive deps of i_overlay) | 5.0.0 / 5.0.0 / 0.20.0 / 0.12.0 | https://crates.io/crates/i_float | MIT | Geometry support for i_overlay | feat/video-resolve | Engine lane (AI-assisted) | 2026-12-12 |
+| libm (transitive dep of i_float) | 0.2.16 | https://crates.io/crates/libm | MIT | Float maths for i_overlay | feat/video-resolve | Engine lane (AI-assisted) | 2026-12-12 |
 
 ## B. Datasets
 
@@ -98,6 +101,7 @@ Use "AI-generated" when the output was used mostly as produced; "AI-assisted" wh
 | Video editor: Resolve-style workspace, direct timeline editing, undo/redo, import, per-clip Fit (`web/src/studios/video/*`) | AI-assisted | Claude Code | Team reviewed with real-file tests | Not labelled (editor feature) | feat/video-resolve | 2026-12-12 |
 | AI key status chip and AI caption writing in Promo (`web/src/suite/AiKeyStatus.tsx`, `Variants.tsx`) | AI-assisted | Claude Code | Team reviewed; tested against a mocked AI route, no real key used | AI-written captions are labelled in the UI and by Publish | feat/video-resolve | 2026-12-12 |
 | `docs/PITCH.md`, `docs/BRANCHES.md` | AI-assisted | Claude Code | Team to review before the pitch | Not labelled (internal docs) | feat/video-resolve | 2026-12-12 |
+| 2D shapes: hexagon, star, polygon paths, node editing and boolean operations (`engine/src/poly.rs`, `engine/src/boolean.rs`, `web/src/studios/shapes.ts`, `Studios.tsx`) | AI-assisted | Claude Code | Team reviewed with real-browser tests | Not labelled (editor feature) | feat/video-resolve | 2026-12-12 |
 
 ## F. Pre-event material (ideas, sketches, research, process documents)
 

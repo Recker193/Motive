@@ -204,7 +204,9 @@ export interface EngineTexture {
 
 export interface EngineRectLayer {
   type: "shape";
-  shape: "rect" | "ellipse";
+  shape: "rect" | "ellipse" | "polygon";
+  /** For polygons: contours of [x, y] in 0..1 box coordinates, filled even-odd. */
+  path?: [number, number][][];
   x: number;
   y: number;
   w: number;
@@ -479,6 +481,16 @@ export interface EngineVariant {
   document: EngineRenderRequest;
   /** PNG, base64. */
   image: string;
+}
+
+/** Union, intersect, difference (a minus b) or xor of two outlines in canvas pixels. */
+export async function engineBoolean(
+  op: "union" | "intersect" | "difference" | "xor",
+  a: [number, number][][],
+  b: [number, number][][],
+): Promise<[number, number][][]> {
+  const out = await engineJson<{ path: [number, number][][] }>("/v1/boolean", { op, a, b });
+  return out.path;
 }
 
 export async function engineVariants(

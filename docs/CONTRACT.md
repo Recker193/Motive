@@ -192,6 +192,19 @@ applied after `filter`. Ranges: exposure −2–2 (stops), contrast 0–2, satur
 temperature −1 (cool) – 1 (warm), vignette 0–1. All fields optional; out of range → 422 with
 `details.field = "layers[i].grade.<name>"`.
 
+### Polygon shapes and `POST /v1/boolean`
+
+A shape layer may have `"shape": "polygon"` with `"path"`: an array of contours, each an array of `[x, y]` points in
+0..1 coordinates of the layer box (`x`, `y`, `w`, `h`). Contours are filled even-odd, so a nested contour is a hole.
+Hexagons, stars, edited nodes and boolean results are polygons. Limits: 1..64 contours, at least 3 points each, at
+most 5000 points in total, coordinates finite and within -10..10. Gradient, texture, opacity fade and rotation work
+as for other shapes; `/v1/svg` emits a `<path fill-rule="evenodd">`.
+
+`POST /v1/boolean` body `{"op": "union"|"intersect"|"difference"|"xor", "a": [[[x,y],...],...], "b": [...]}`
+(`difference` is a minus b). Points are in any one coordinate space (the editor sends canvas pixels). Response
+`{"path": [[[x,y],...],...]}`: the result's contours in the same space; holes are separate contours. Errors:
+`422 INVALID_INPUT` for an unknown op, fewer than 3 points in a contour, non-finite numbers or over 20000 points.
+
 ### `POST /v1/svg` (vector export)
 
 Same body as `/v1/render`, same validation. Response: `{"svg": "<svg ...>", "width", "height"}`. Rects stay

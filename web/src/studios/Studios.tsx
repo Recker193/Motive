@@ -6,6 +6,7 @@ import {
 } from "react";
 import {
   aiStatus,
+  engineBoolean,
   engineAnimate,
   engineBatch,
   engineHealth,
@@ -23,6 +24,16 @@ import {
 } from "../lib/api";
 import FillControls from "./FillControls";
 import { RELATIVE_LABELS, alignTarget, snapBounds, type AlignRelative } from "./arrange";
+import {
+  contoursToFields,
+  docToLocal,
+  isShape,
+  presetLayer,
+  regularPolygon,
+  shapeToDoc,
+  star,
+  subdivide,
+} from "./shapes";
 import { fileToPngDataUrl, dataUrlToBase64 } from "../lib/raster";
 import { FILTERS, downloadDataUrl } from "../lib/lineage";
 import {
@@ -123,6 +134,10 @@ const MOTION_PRESETS: Record<
 function describe(layer: EngineLayer): string {
   if (layer.type === "text") return `Text · ${layer.text}`;
   if (layer.type === "image") return `Image · ${layer.w}×${layer.h}`;
+  if (layer.shape === "polygon") {
+    const nodes = layer.path?.reduce((n, c) => n + c.length, 0) ?? 0;
+    return `Path · ${nodes} nodes · ${layer.color}`;
+  }
   return `${layer.shape === "ellipse" ? "Ellipse" : "Rect"} · ${layer.color}`;
 }
 
@@ -361,6 +376,8 @@ export default function Studios({
   const [snapObjects, setSnapObjects] = useState(true);
   const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] });
   const [arrangeNote, setArrangeNote] = useState<string | null>(null);
+  // Node tool: show draggable nodes on the selected shape.
+  const [nodeEdit, setNodeEdit] = useState(false);
   const selection = [selected, ...group.filter((i) => i !== selected && i < doc.layers.length)];
   type Box = { x0: number; y0: number; x1: number; y1: number };
   const [marquee, setMarqueeState] = useState<Box | null>(null);
@@ -444,6 +461,123 @@ export default function Studios({
   function addLayer(layer: EngineLayer) {
     setDoc((d) => ({ ...d, layers: [...d.layers, layer] }));
     selectOne(doc.layers.length);
+  }
+
+  /* ------------------------------------------ shapes: nodes and booleans */
+  /** Rect and ellipse become an editable path (same outline); returns the layer index it now lives at. */
+  function toPath(index: number) {
+    setDoc((cur) => ({
+      ...cur,
+      layers: cur.layers.map((l, i) => {
+        if (i !== index || !isShape(l) || l.shape === "polygon") return l;
+        const fields = contoursToFields(shapeToDoc({ ...l, rotation: undefined }));
+        return { ...l, shape: "polygon", ...fields } as EngineLayer;
+      }),
+    }));
+  }
+
+  function toggleNodes() {
+    const layer = doc.layers[selected];
+    if (!isShape(layer)) {
+      setArrangeNote("Select a shape first; nodes are for rectangles, ellipses, hexagons, stars and paths.");
+      return;
+    }
+    if (!nodeEdit && layer.shape !== "polygon") {
+      toPath(selected);
+      setArrangeNote("Converted to a path so its nodes can be edited. Drag nodes; double-click a node to delete it.");
+    }
+    setNodeEdit((v) => !v);
+  }
+
+  function subdivideNodes() {
+    const layer = doc.layers[selected];
+    if (!isShape(layer) || layer.shape !== "polygon" || !layer.path) return;
+    updateLayer(selected, { path: subdivide(layer.path) });
+    setArrangeNote("Added a node in the middle of every edge.");
+  }
+
+  function removeNode(ring: number, idx: number) {
+    const layer = doc.layers[selected];
+    if (!isShape(layer) || layer.shape !== "polygon" || !layer.path) return;
+    if (layer.path[ring].length <= 3) {
+      setArrangeNote("A shape needs at least 3 nodes.");
+      return;
+    }
+    updateLayer(selected, {
+      path: layer.path.map((r, ri) => (ri === ring ? r.filter((_, pi) => pi !== idx) : r)),
+    });
+  }
+
+  function beginNodeDrag(event: ReactPointerEvent, ring: number, idx: number) {
+    event.stopPropagation();
+    event.preventDefault();
+    const layer = doc.layers[selected];
+    if (!isShape(layer) || layer.shape !== "polygon" || !layer.path) return;
+    if (event.altKey) {
+      removeNode(ring, idx);
+      return;
+    }
+    const target = selected;
+    const move = (e: PointerEvent) => {
+      const p = toDoc(e.clientX, e.clientY);
+      setDoc((d) => ({
+        ...d,
+        layers: d.layers.map((l, i) =>
+          i === target && isShape(l) && l.path
+            ? {
+                ...l,
+                path: l.path.map((r, ri) =>
+                  ri === ring ? r.map((pt, pi) => (pi === idx ? docToLocal(l, p.x, p.y) : pt)) : r,
+                ),
+              }
+            : l,
+        ),
+      }));
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
+
+  /** Combine the two selected shapes: the lower layer is A, the upper is B (as in Inkscape). */
+  async function shapeOp(op: "union" | "intersect" | "difference" | "xor") {
+    const picks = [...selection].sort((a, b) => a - b);
+    const [lo, hi] = picks.map((i) => doc.layers[i]);
+    if (picks.length !== 2 || !isShape(lo) || !isShape(hi)) {
+      setArrangeNote("Select exactly two shapes (shift-click) to combine them.");
+      return;
+    }
+    try {
+      const result = await engineBoolean(op, shapeToDoc(lo), shapeToDoc(hi));
+      if (!result.length) {
+        setArrangeNote(op === "intersect" ? "The shapes do not overlap, so nothing is left." : "Nothing is left of that combination.");
+        return;
+      }
+      const merged: EngineLayer = {
+        type: "shape",
+        shape: "polygon",
+        color: lo.color,
+        opacity: lo.opacity,
+        gradient: lo.gradient,
+        texture: lo.texture,
+        ...contoursToFields(result),
+      };
+      setDoc((cur) => ({
+        ...cur,
+        layers: cur.layers.flatMap((l, i) => (i === picks[0] ? [merged] : i === picks[1] ? [] : [l])),
+      }));
+      selectOne(picks[0]);
+      setNodeEdit(false);
+      setArrangeNote(
+        { union: "United", intersect: "Kept the overlap of", difference: "Cut the upper shape out of the lower shape for", xor: "Excluded the overlap of" }[op] +
+          " the two shapes.",
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The shape operation failed.");
+    }
   }
 
   function moveLayer(index: number, by: -1 | 1) {
@@ -1144,6 +1278,21 @@ export default function Studios({
               );
             })
           : null}
+        {nodeEdit && isShape(doc.layers[selected]) && (doc.layers[selected] as { shape: string }).shape === "polygon"
+          ? shapeToDoc(doc.layers[selected] as Parameters<typeof shapeToDoc>[0]).flatMap((ring, ri) =>
+              ring.map(([nx, ny], ni) => (
+                <span
+                  key={`n${ri}-${ni}`}
+                  data-node={`${ri}-${ni}`}
+                  title="Drag to move; double-click or Alt-click to delete"
+                  onPointerDown={(e) => beginNodeDrag(e, ri, ni)}
+                  onDoubleClick={() => removeNode(ri, ni)}
+                  className="absolute z-10 size-3 -translate-x-1/2 -translate-y-1/2 cursor-move rounded-sm border border-motive-bg bg-[#e0358f]"
+                  style={{ left: pct(nx, doc.width), top: pct(ny, doc.height) }}
+                />
+              )),
+            )
+          : null}
         {marquee ? (
           <div
             className="pointer-events-none absolute border border-motive-tangerine bg-motive-tangerine/10"
@@ -1361,6 +1510,10 @@ export default function Studios({
               onDistribute={distributeSelection}
               onDuplicate={duplicateSelection}
               onRotate={rotateSelection}
+              onShapeOp={shapeOp}
+              onToggleNodes={toggleNodes}
+              onSubdivide={subdivideNodes}
+              nodeEdit={nodeEdit}
             />
             </div>
           ) : (
@@ -1399,6 +1552,10 @@ function DesignPanel({
   onDistribute,
   onDuplicate,
   onRotate,
+  onShapeOp,
+  onToggleNodes,
+  onSubdivide,
+  nodeEdit,
 }: {
   doc: EngineRenderRequest;
   setDoc: (fn: (d: EngineRenderRequest) => EngineRenderRequest) => void;
@@ -1420,6 +1577,10 @@ function DesignPanel({
   onDistribute: (axis: DistributeAxis, by?: DistributeBy) => void;
   onDuplicate: () => void;
   onRotate: () => void;
+  onShapeOp: (op: "union" | "intersect" | "difference" | "xor") => void;
+  onToggleNodes: () => void;
+  onSubdivide: () => void;
+  nodeEdit: boolean;
 }) {
   const [exporting, setExporting] = useState<"png" | "svg" | null>(null);
   const [extractedPalette, setExtractedPalette] = useState<string[] | null>(null);
@@ -1798,6 +1959,18 @@ function DesignPanel({
           </Button>
           <Button
             variant="secondary"
+            onClick={() => addLayer(presetLayer(regularPolygon(6), "#7A1F2B"))}
+          >
+            + Hexagon
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => addLayer(presetLayer(star(5, 0.42), "#E07A1F"))}
+          >
+            + Star
+          </Button>
+          <Button
+            variant="secondary"
             onClick={() =>
               addLayer({
                 type: "shape",
@@ -1946,6 +2119,36 @@ function DesignPanel({
           <Button variant="secondary" onClick={onRotate} disabled={!doc.layers.length}>
             Rotate 90°
           </Button>
+        </div>
+
+        <div className="mt-4 border-t border-motive-line pt-3">
+          <p className="text-xs font-semibold text-motive-tangerine">Shapes: nodes and combine</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button variant={nodeEdit ? "primary" : "secondary"} aria-pressed={nodeEdit} onClick={onToggleNodes}>
+              {nodeEdit ? "Done editing nodes" : "Edit nodes"}
+            </Button>
+            <Button variant="secondary" disabled={!nodeEdit} onClick={onSubdivide}>
+              Add nodes
+            </Button>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button variant="secondary" disabled={selection.length !== 2} onClick={() => onShapeOp("union")}>
+              Union
+            </Button>
+            <Button variant="secondary" disabled={selection.length !== 2} onClick={() => onShapeOp("intersect")}>
+              Intersect
+            </Button>
+            <Button variant="secondary" disabled={selection.length !== 2} onClick={() => onShapeOp("difference")}>
+              Subtract
+            </Button>
+            <Button variant="secondary" disabled={selection.length !== 2} onClick={() => onShapeOp("xor")}>
+              Exclude
+            </Button>
+          </div>
+          <p className={`mt-2 text-xs ${CHROME.muted}`}>
+            Combine needs two shapes selected; Subtract cuts the upper shape out of the lower one. Nodes: drag to
+            move, double-click to delete, Add nodes splits every edge.
+          </p>
         </div>
 
         <p className={`mt-2 text-xs ${CHROME.muted}`}>
