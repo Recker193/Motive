@@ -13,16 +13,16 @@ export interface ButtonOptions {
 }
 
 const base =
-  'inline-flex items-center justify-center gap-2 rounded-full font-semibold transition duration-200 ease-out disabled:pointer-events-none disabled:opacity-50'
+  'inline-flex items-center justify-center gap-2 rounded-full font-semibold transition duration-200 ease-out active:scale-[0.985] disabled:pointer-events-none disabled:opacity-50'
 
 const variants: Record<ButtonVariant, string> = {
   primary:
-    'bg-accent text-accent-contrast shadow-soft hover:bg-accent-strong hover:shadow-lift active:translate-y-px',
+    'bg-accent text-accent-contrast shadow-soft hover:-translate-y-px hover:bg-accent-strong hover:shadow-lift active:translate-y-0',
   secondary:
-    'border border-line-strong bg-card text-ink-strong hover:bg-panel',
+    'border border-line-strong bg-card text-ink-strong hover:-translate-y-px hover:bg-panel hover:shadow-soft active:translate-y-0',
   ghost: 'text-ink-muted hover:bg-panel hover:text-ink-strong',
   danger:
-    'bg-danger text-paper shadow-soft hover:brightness-105 active:translate-y-px',
+    'bg-danger text-paper shadow-soft hover:-translate-y-px hover:brightness-105 active:translate-y-0',
 }
 
 const sizes: Record<ButtonSize, string> = {

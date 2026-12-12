@@ -2,8 +2,40 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 
 const STORAGE_KEY = 'motive:preferences:v1'
 
-type Theme = 'light' | 'dark' | 'system'
-type Accent = 'tangerine' | 'wood' | 'sage'
+export type Theme = 'light' | 'dark' | 'system'
+
+export type Accent =
+  | 'tangerine'
+  | 'vermilion'
+  | 'copper'
+  | 'ochre'
+  | 'forest'
+  | 'teal'
+  | 'cobalt'
+  | 'berry'
+  | 'violet'
+
+export interface AccentOption {
+  id: Accent
+  name: string
+  description: string
+  hex: string
+}
+
+export const ACCENT_PALETTE: AccentOption[] = [
+  { id: 'tangerine', name: 'Tangerine', description: 'Motive default amber', hex: '#FFAD00' },
+  { id: 'vermilion', name: 'Vermilion', description: 'Warm red-orange', hex: '#D94B35' },
+  { id: 'copper', name: 'Copper', description: 'Burnt orange', hex: '#B9673C' },
+  { id: 'ochre', name: 'Ochre', description: 'Warm golden yellow', hex: '#B58A32' },
+  { id: 'forest', name: 'Forest', description: 'Deep green', hex: '#47765A' },
+  { id: 'teal', name: 'Teal', description: 'Muted blue-green', hex: '#367F7A' },
+  { id: 'cobalt', name: 'Cobalt', description: 'Strong blue', hex: '#4169A1' },
+  { id: 'berry', name: 'Berry', description: 'Deep red', hex: '#994E68' },
+  { id: 'violet', name: 'Violet', description: 'Restrained purple', hex: '#7962A6' },
+]
+
+export const DEFAULT_ACCENT: Accent = 'tangerine'
+
 type ProjectView = 'grid' | 'list'
 
 interface Preferences {
@@ -18,6 +50,7 @@ interface PreferencesContextValue {
   preferences: Preferences
   setTheme: (theme: Theme) => void
   setAccent: (accent: Accent) => void
+  resetAccent: () => void
   setReduceMotion: (reduceMotion: boolean) => void
   setDisplayName: (displayName: string) => void
   setDefaultProjectView: (view: ProjectView) => void
@@ -27,10 +60,21 @@ const PreferencesContext = createContext<PreferencesContextValue | null>(null)
 
 const DEFAULT_PREFERENCES: Preferences = {
   theme: 'system',
-  accent: 'tangerine',
+  accent: DEFAULT_ACCENT,
   reduceMotion: false,
   displayName: '',
   defaultProjectView: 'grid',
+}
+
+const VALID_ACCENTS = new Set<string>(ACCENT_PALETTE.map((a) => a.id))
+
+function normalizeAccent(value: unknown): Accent {
+  if (typeof value === 'string' && VALID_ACCENTS.has(value)) {
+    return value as Accent
+  }
+  if (value === 'wood') return 'copper'
+  if (value === 'sage') return 'forest'
+  return DEFAULT_ACCENT
 }
 
 function resolveTheme(theme: Theme): 'light' | 'dark' {
@@ -42,7 +86,12 @@ function loadPreferences(): Preferences {
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
     if (stored) {
-      return { ...DEFAULT_PREFERENCES, ...JSON.parse(stored) }
+      const parsed = JSON.parse(stored) as Partial<Preferences>
+      return {
+        ...DEFAULT_PREFERENCES,
+        ...parsed,
+        accent: normalizeAccent(parsed.accent),
+      }
     }
   } catch {
     // Ignore parse errors
@@ -106,6 +155,10 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     applyAttributes(updated)
   }
 
+  const resetAccent = () => {
+    setAccent(DEFAULT_ACCENT)
+  }
+
   const setReduceMotion = (reduceMotion: boolean) => {
     const updated = { ...preferences, reduceMotion }
     setPreferences(updated)
@@ -131,6 +184,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
         preferences,
         setTheme,
         setAccent,
+        resetAccent,
         setReduceMotion,
         setDisplayName,
         setDefaultProjectView,

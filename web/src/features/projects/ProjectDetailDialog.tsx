@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Trash } from 'lucide-react'
-import { Dialog, Button, SegmentedControl, Dropdown, type DropdownItem } from '@/components/ui'
+import { Link } from 'react-router-dom'
+import { ArrowUpRight, Trash } from 'lucide-react'
+import { Dialog, Button, buttonClasses, SegmentedControl, Dropdown, type DropdownItem } from '@/components/ui'
 import { StatusBadge } from './StatusBadge'
 import { TemplateChip } from './TemplateChip'
 import { formatRelativeTime, formatDate } from '@/lib/format'
@@ -78,9 +79,19 @@ export function ProjectDetailDialog({
             label="Actions"
             align="start"
           />
-          <Button variant="secondary" onClick={closeAndReset}>
-            Close
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" onClick={closeAndReset}>
+              Close
+            </Button>
+            <Link
+              to={`/app/projects/${project.id}`}
+              onClick={closeAndReset}
+              className={buttonClasses({ variant: 'primary' })}
+            >
+              Open Workspace
+              <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
       }
     >

@@ -4,12 +4,16 @@ import { Button } from '@/components/ui'
 import { BrandMark } from './BrandMark'
 import { SidebarNav } from './SidebarNav'
 
-export function MobileNav({ open, onClose }: { open: boolean, onClose: () => void }) {
+export function MobileNav({ open, onClose }: { open: boolean; onClose: () => void }) {
   const dialogRef = useDialogElement(open, onClose)
 
   return (
-    <dialog ref={dialogRef} className="bg-transparent p-0 m-0 w-full h-full max-w-none max-h-none">
-      <div className="fixed inset-0 bg-page flex flex-col">
+    <dialog
+      ref={dialogRef}
+      aria-label="Mobile navigation"
+      className="bg-transparent p-0 m-0 w-full h-full max-w-none max-h-none"
+    >
+      <div className="fixed inset-0 bg-page/95 backdrop-blur-sm flex flex-col">
         <div className="flex items-center justify-between p-4 border-b border-line bg-panel">
           <BrandMark className="text-lg" />
           <Button
@@ -23,7 +27,7 @@ export function MobileNav({ open, onClose }: { open: boolean, onClose: () => voi
           </Button>
         </div>
         <div className="flex-1 p-4 overflow-y-auto">
-          <SidebarNav />
+          <SidebarNav layoutId="mobile-sidebar-pill" ariaLabel="Mobile navigation" onNavigate={onClose} />
         </div>
       </div>
     </dialog>

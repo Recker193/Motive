@@ -1,5 +1,7 @@
-import { useRef, type ReactNode } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
+import { motion } from 'motion/react'
 import { cn } from '@/lib/cn'
+import { MOTION_SPRING_SNAPPY, useMotionEnabled } from '@/lib/motion'
 
 export interface SegmentedOption<T extends string> {
   value: T
@@ -18,8 +20,8 @@ interface SegmentedControlProps<T extends string> {
 }
 
 /**
- * Single-select segmented control built on a radiogroup, so arrow keys,
- * Tab and screen readers behave as users expect.
+ * Single-select segmented control built on a radiogroup with a spring-animated
+ * active pill indicator. Arrow keys, Tab and screen readers work natively.
  */
 export function SegmentedControl<T extends string>({
   label,
@@ -31,6 +33,8 @@ export function SegmentedControl<T extends string>({
   className,
 }: SegmentedControlProps<T>) {
   const refs = useRef<(HTMLButtonElement | null)[]>([])
+  const pillId = useId()
+  const motionEnabled = useMotionEnabled()
 
   const move = (from: number, delta: number) => {
     const next = (from + delta + options.length) % options.length
@@ -42,7 +46,7 @@ export function SegmentedControl<T extends string>({
     <div className={cn('space-y-2', className)}>
       <span
         className={cn(
-          'text-sm font-semibold text-ink-strong',
+          'block text-sm font-semibold text-ink-strong',
           hideLabel && 'sr-only',
         )}
       >
@@ -85,19 +89,33 @@ export function SegmentedControl<T extends string>({
                 }
               }}
               className={cn(
-                'inline-flex items-center justify-center gap-1.5 rounded-full font-semibold transition duration-200',
+                'relative inline-flex items-center justify-center gap-1.5 rounded-full font-semibold transition-colors duration-200',
                 size === 'sm' ? 'h-8 px-3 text-xs' : 'h-9 px-4 text-[0.8125rem]',
                 selected
-                  ? 'bg-accent text-accent-contrast shadow-soft'
+                  ? 'text-accent-contrast'
                   : 'text-ink-muted hover:text-ink-strong',
               )}
             >
+              {selected &&
+                (motionEnabled ? (
+                  <motion.span
+                    layoutId={`segmented-pill-${pillId}`}
+                    transition={MOTION_SPRING_SNAPPY}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-accent shadow-soft"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-accent shadow-soft"
+                  />
+                ))}
               {option.icon && (
-                <span aria-hidden="true" className="grid place-items-center">
+                <span aria-hidden="true" className="relative z-10 grid place-items-center">
                   {option.icon}
                 </span>
               )}
-              {option.label}
+              <span className="relative z-10">{option.label}</span>
             </button>
           )
         })}

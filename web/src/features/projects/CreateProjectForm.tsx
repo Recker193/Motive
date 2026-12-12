@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { Field, Input, Textarea } from '@/components/ui'
+import { motion } from 'motion/react'
+import { Button, Field, Input, Textarea } from '@/components/ui'
+import { MOTION_SPRING_SNAPPY, useMotionEnabled } from '@/lib/motion'
 import { TEMPLATES } from './templates'
 import type { ProjectTemplate } from './types'
 
 interface CreateProjectFormProps {
   initialTemplate?: ProjectTemplate
-  onSubmit: (data: { name: string, description: string, template: ProjectTemplate }) => void
+  onSubmit: (data: { name: string; description: string; template: ProjectTemplate }) => void
   onCancel: () => void
   submitLabel?: string
 }
@@ -19,6 +21,7 @@ export function CreateProjectForm({
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [template, setTemplate] = useState<ProjectTemplate>(initialTemplate)
+  const motionEnabled = useMotionEnabled()
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -81,10 +84,11 @@ export function CreateProjectForm({
               <label
                 key={t.value}
                 className={`
-                  relative flex items-start gap-3 p-4 rounded-card border cursor-pointer transition-colors
+                  relative flex items-start gap-3 p-4 rounded-card border cursor-pointer transition duration-200
+                  focus-within:ring-2 focus-within:ring-accent-ink/70
                   ${isSelected
-                    ? 'border-accent bg-accent/5'
-                    : 'border-line bg-card hover:border-line-strong'
+                    ? 'border-accent bg-accent/6 shadow-soft'
+                    : 'border-line bg-card hover:-translate-y-px hover:border-line-strong hover:shadow-soft'
                   }
                 `}
               >
@@ -96,17 +100,24 @@ export function CreateProjectForm({
                   onChange={(e) => setTemplate(e.target.value as ProjectTemplate)}
                   className="sr-only"
                 />
-                <div className={`
-                  w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5
-                  ${isSelected ? 'border-accent' : 'border-line'}
-                `}>
+                <div
+                  className={`
+                    w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 transition-colors
+                    ${isSelected ? 'border-accent' : 'border-line-strong'}
+                  `}
+                >
                   {isSelected && (
-                    <div className="w-2.5 h-2.5 rounded-full bg-accent" />
+                    <motion.div
+                      initial={motionEnabled ? { scale: 0 } : false}
+                      animate={{ scale: 1 }}
+                      transition={MOTION_SPRING_SNAPPY}
+                      className="w-2.5 h-2.5 rounded-full bg-accent"
+                    />
                   )}
                 </div>
-                <Icon className={`w-5 h-5 ${isSelected ? 'text-accent-ink' : 'text-ink-muted'}`} />
+                <Icon className={`w-5 h-5 transition-colors ${isSelected ? 'text-accent-ink' : 'text-ink-muted'}`} />
                 <div>
-                  <p className={`font-medium ${isSelected ? 'text-accent-ink' : 'text-ink'}`}>
+                  <p className={`font-medium ${isSelected ? 'text-accent-ink' : 'text-ink-strong'}`}>
                     {t.label}
                   </p>
                   <p className="text-sm text-ink-muted">{t.description}</p>
@@ -118,20 +129,12 @@ export function CreateProjectForm({
       </fieldset>
 
       <div className="flex items-center justify-end gap-3 pt-4">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="px-4 py-2 text-ink hover:text-ink-strong transition-colors"
-        >
+        <Button type="button" variant="ghost" onClick={onCancel}>
           Cancel
-        </button>
-        <button
-          type="submit"
-          disabled={!name.trim()}
-          className="px-4 py-2 bg-accent text-accent-contrast rounded-md hover:bg-accent-strong disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-        >
+        </Button>
+        <Button type="submit" variant="primary" disabled={!name.trim()}>
           {submitLabel}
-        </button>
+        </Button>
       </div>
     </form>
   )

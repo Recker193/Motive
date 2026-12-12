@@ -1,22 +1,23 @@
 import { useState } from 'react'
 import { usePageTitle } from '@/lib/usePageTitle'
-import { usePreferences } from '@/providers/PreferencesProvider'
+import {
+  ACCENT_PALETTE,
+  DEFAULT_ACCENT,
+  usePreferences,
+} from '@/providers/PreferencesProvider'
 import { useProjects } from '@/features/projects/ProjectProvider'
 import { PageHeader, SectionHeading } from '@/app-shell'
-import { Field, Input, SegmentedControl, Switch, Button, Card, Dialog } from '@/components/ui'
+import { Field, Input, SegmentedControl, Switch, Button, Card, Dialog, Badge } from '@/components/ui'
+import { ScrollReveal } from '@/components/spatial'
 import { useToast } from '@/providers/ToastProvider'
-import { Trash, RefreshCw, User } from 'lucide-react'
+import { useMotionEnabled } from '@/lib/motion'
+import { cn } from '@/lib/cn'
+import { Check, RotateCcw, Trash, RefreshCw, User } from 'lucide-react'
 
 const THEME_OPTIONS = [
   { value: 'light' as const, label: 'Light' },
   { value: 'dark' as const, label: 'Dark' },
   { value: 'system' as const, label: 'System' },
-]
-
-const ACCENT_OPTIONS = [
-  { value: 'tangerine' as const, label: 'Tangerine' },
-  { value: 'wood' as const, label: 'Wood' },
-  { value: 'sage' as const, label: 'Sage' },
 ]
 
 const VIEW_OPTIONS = [
@@ -26,9 +27,18 @@ const VIEW_OPTIONS = [
 
 export function SettingsPage() {
   usePageTitle('Settings')
-  const { preferences, setTheme, setAccent, setReduceMotion, setDisplayName, setDefaultProjectView } = usePreferences()
+  const {
+    preferences,
+    setTheme,
+    setAccent,
+    resetAccent,
+    setReduceMotion,
+    setDisplayName,
+    setDefaultProjectView,
+  } = usePreferences()
   const { projects, deleteProject } = useProjects()
   const { toast } = useToast()
+  const motionEnabled = useMotionEnabled()
 
   const [displayNameInput, setDisplayNameInput] = useState(preferences.displayName)
   const [resetDialogOpen, setResetDialogOpen] = useState(false)
@@ -39,115 +49,197 @@ export function SettingsPage() {
   }
 
   const handleResetData = () => {
-    // Delete all projects
     [...projects].forEach((p) => deleteProject(p.id))
-    // This will trigger reseeding in ProjectProvider
     localStorage.removeItem('motive:projects:v1')
-    // Reload to reseed
     window.location.reload()
   }
 
   return (
     <div className="max-w-2xl mx-auto">
       <PageHeader
+        eyebrow="Preferences"
         title="Settings"
         description="Customize your Motive experience."
       />
 
-      <SectionHeading label="Profile" title="Display name" />
-      <Card tone="card" className="p-6 mb-8">
-        <Field
-          id="display-name"
-          label="Your name"
-          hint="Shown in the dashboard greeting"
-          optional
-        >
-          {({ describedBy }) => (
-            <div className="flex gap-3">
-              <Input
-                id="display-name"
-                value={displayNameInput}
-                onChange={(e) => setDisplayNameInput(e.target.value)}
-                placeholder="Enter your name"
-                aria-describedby={describedBy}
-                className="flex-1"
-              />
-              <Button onClick={handleDisplayNameSave} disabled={displayNameInput === preferences.displayName}>
-                Save
-              </Button>
-            </div>
-          )}
-        </Field>
-      </Card>
-
-      <SectionHeading label="Appearance" title="Theme" />
-      <Card tone="card" className="p-6 mb-8 space-y-6">
-        <SegmentedControl
-          label="Color scheme"
-          value={preferences.theme}
-          options={THEME_OPTIONS}
-          onChange={setTheme}
-        />
-
-        <SegmentedControl
-          label="Accent color"
-          value={preferences.accent}
-          options={ACCENT_OPTIONS}
-          onChange={setAccent}
-        />
-
-        <Switch
-          checked={preferences.reduceMotion}
-          onChange={setReduceMotion}
-          label="Reduce motion"
-          description="Disable animations and transitions"
-        />
-      </Card>
-
-      <SectionHeading label="Projects" title="Default view" />
-      <Card tone="card" className="p-6 mb-8">
-        <SegmentedControl
-          label="Project list layout"
-          value={preferences.defaultProjectView}
-          options={VIEW_OPTIONS}
-          onChange={setDefaultProjectView}
-        />
-      </Card>
-
-      <SectionHeading label="Account" title="Account" />
-      <Card tone="panel" className="p-6 mb-8">
-        <div className="flex items-start gap-4">
-          <div className="w-12 h-12 bg-sunken rounded-full flex items-center justify-center shrink-0">
-            <User className="w-6 h-6 text-ink-muted" />
-          </div>
-          <div className="flex-1">
-            <h3 className="text-ink-strong font-medium mb-1">Not connected yet</h3>
-            <p className="text-ink-muted text-sm">
-              Account sync is coming soon. Your preferences are stored locally in your browser.
-            </p>
-          </div>
-        </div>
-      </Card>
-
-      <SectionHeading label="Data" title="Data management" />
-      <Card tone="panel" className="p-6">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h3 className="text-ink-strong font-medium mb-1">Reset sample data</h3>
-            <p className="text-ink-muted text-sm">
-              Restore the original demo projects. This will delete all your current projects.
-            </p>
-          </div>
-          <Button
-            variant="danger"
-            size="sm"
-            onClick={() => setResetDialogOpen(true)}
+      <ScrollReveal>
+        <SectionHeading label="Profile" title="Display name" />
+        <Card tone="card" className="p-6 mb-8">
+          <Field
+            id="display-name"
+            label="Your name"
+            hint="Shown in the dashboard greeting"
+            optional
           >
-            <RefreshCw className="w-4 h-4 mr-2" />
-            Reset
-          </Button>
-        </div>
-      </Card>
+            {({ describedBy }) => (
+              <div className="flex gap-3">
+                <Input
+                  id="display-name"
+                  value={displayNameInput}
+                  onChange={(e) => setDisplayNameInput(e.target.value)}
+                  placeholder="Enter your name"
+                  aria-describedby={describedBy}
+                  className="flex-1"
+                />
+                <Button onClick={handleDisplayNameSave} disabled={displayNameInput === preferences.displayName}>
+                  Save
+                </Button>
+              </div>
+            )}
+          </Field>
+        </Card>
+      </ScrollReveal>
+
+      <ScrollReveal delay={0.04}>
+        <SectionHeading
+          label="Appearance"
+          title="Theme & motion"
+          actions={
+            <Badge tone={motionEnabled ? 'accent' : 'neutral'} dot>
+              {motionEnabled ? 'Motion active' : 'Motion reduced'}
+            </Badge>
+          }
+        />
+        <Card tone="card" className="p-6 mb-8 space-y-6">
+          <SegmentedControl
+            label="Color scheme"
+            value={preferences.theme}
+            options={THEME_OPTIONS}
+            onChange={setTheme}
+          />
+
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p id="accent-color-label" className="text-sm font-medium text-ink-strong">
+                  Accent color
+                </p>
+                <p className="text-xs text-ink-muted">
+                  Applies immediately across navigation, primary actions, and active studio markers.
+                </p>
+              </div>
+              {preferences.accent !== DEFAULT_ACCENT && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    resetAccent()
+                    toast('Accent restored to Tangerine', { tone: 'success' })
+                  }}
+                >
+                  <RotateCcw className="size-3.5" aria-hidden="true" />
+                  Reset to default
+                </Button>
+              )}
+            </div>
+
+            <div
+              role="radiogroup"
+              aria-labelledby="accent-color-label"
+              className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+            >
+              {ACCENT_PALETTE.map((option) => {
+                const isSelected = preferences.accent === option.id
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => setAccent(option.id)}
+                    className={cn(
+                      'flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-ink/70',
+                      isSelected
+                        ? 'border-accent bg-accent-surface text-ink-strong'
+                        : 'border-line bg-panel/40 hover:border-line-strong hover:bg-panel/80 text-ink',
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="size-6 shrink-0 rounded-md border border-line-strong/60 flex items-center justify-center"
+                      style={{ backgroundColor: option.hex }}
+                    >
+                      {isSelected && <Check className="size-3.5 text-white drop-shadow-xs" />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5 text-sm font-medium text-ink-strong">
+                        <span className="truncate">{option.name}</span>
+                        {isSelected && (
+                          <span className="font-mono text-[0.625rem] uppercase tracking-wider text-accent-ink">
+                            Active
+                          </span>
+                        )}
+                      </span>
+                      <span className="block truncate text-xs text-ink-muted">
+                        {option.description}
+                      </span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <Switch
+            checked={preferences.reduceMotion}
+            onChange={setReduceMotion}
+            label="Reduce motion"
+            description="Disable animations, parallax depth, and 3D continuous motion"
+          />
+        </Card>
+      </ScrollReveal>
+
+      <ScrollReveal delay={0.08}>
+        <SectionHeading label="Projects" title="Default view" />
+        <Card tone="card" className="p-6 mb-8">
+          <SegmentedControl
+            label="Project list layout"
+            value={preferences.defaultProjectView}
+            options={VIEW_OPTIONS}
+            onChange={setDefaultProjectView}
+          />
+        </Card>
+      </ScrollReveal>
+
+      <ScrollReveal delay={0.1}>
+        <SectionHeading label="Account" title="Account" />
+        <Card tone="panel" className="p-6 mb-8">
+          <div className="flex items-start gap-4">
+            <div className="w-12 h-12 bg-sunken rounded-full flex items-center justify-center shrink-0">
+              <User className="w-6 h-6 text-ink-muted" />
+            </div>
+            <div className="flex-1">
+              <h3 className="text-ink-strong font-medium mb-1">Not connected yet</h3>
+              <p className="text-ink-muted text-sm">
+                Account sync is coming soon. Your preferences are stored locally in your browser.
+              </p>
+            </div>
+          </div>
+        </Card>
+      </ScrollReveal>
+
+      <ScrollReveal delay={0.12}>
+        <SectionHeading label="Data" title="Data management" />
+        <Card tone="panel" className="p-6">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h3 className="text-ink-strong font-medium mb-1">Reset sample data</h3>
+              <p className="text-ink-muted text-sm">
+                Restore the original demo projects. This will delete all your current projects.
+              </p>
+            </div>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => setResetDialogOpen(true)}
+            >
+              <RefreshCw className="w-4 h-4" aria-hidden="true" />
+              Reset
+            </Button>
+          </div>
+        </Card>
+      </ScrollReveal>
 
       <Dialog
         open={resetDialogOpen}
@@ -161,7 +253,7 @@ export function SettingsPage() {
               Cancel
             </Button>
             <Button variant="danger" onClick={handleResetData}>
-              <Trash className="w-4 h-4 mr-2" />
+              <Trash className="w-4 h-4" aria-hidden="true" />
               Reset data
             </Button>
           </div>

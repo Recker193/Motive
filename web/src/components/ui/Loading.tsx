@@ -48,7 +48,7 @@ export function LoadingState({
         {Array.from({ length: rows }, (_, index) => (
           <div
             key={index}
-            className="h-3.5 animate-pulse rounded-full bg-sunken"
+            className="shimmer-bar h-3.5 rounded-full bg-sunken"
             style={{ width: `${92 - index * 12}%` }}
           />
         ))}
@@ -65,7 +65,7 @@ export function Skeleton({ className }: SkeletonProps) {
   return (
     <div
       aria-hidden="true"
-      className={cn('animate-pulse rounded-xl bg-sunken', className)}
+      className={cn('shimmer-bar rounded-xl bg-sunken', className)}
     />
   )
 }

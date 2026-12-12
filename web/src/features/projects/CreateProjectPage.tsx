@@ -23,11 +23,11 @@ export function CreateProjectPage() {
   const handleSubmit = (data: { name: string, description: string, template: ProjectTemplate }) => {
     createProject(data)
     toast('Project created', { tone: 'success' })
-    navigate('/projects')
+    navigate('/app/projects')
   }
 
   const handleCancel = () => {
-    navigate('/projects')
+    navigate('/app/projects')
   }
 
   return (

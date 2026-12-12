@@ -1,15 +1,18 @@
 import { useState, useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
+import { LayoutGroup, motion } from 'motion/react'
 import { Search, LayoutGrid, List, Plus, Filter } from 'lucide-react'
 import { usePageTitle } from '@/lib/usePageTitle'
 import { usePreferences } from '@/providers/PreferencesProvider'
 import { useProjects } from './ProjectProvider'
 import { PageHeader } from '@/app-shell'
 import { Button, SegmentedControl, Select, Input, EmptyState } from '@/components/ui'
+import { ScrollReveal } from '@/components/spatial'
 import { ProjectCard } from './ProjectCard'
 import { ProjectDetailDialog } from './ProjectDetailDialog'
 import { CreateProjectDialog } from './CreateProjectDialog'
 import { useToast } from '@/providers/ToastProvider'
+import { MOTION_SPRING, createStaggerContainer, createStaggerItem, useMotionEnabled } from '@/lib/motion'
 import type { Project, ProjectStatus } from './types'
 
 const STATUS_OPTIONS = [
@@ -31,14 +34,16 @@ export function ProjectsPage() {
   const { projects, createProject, updateProject, deleteProject } = useProjects()
   const { toast } = useToast()
   const location = useLocation()
+  const motionEnabled = useMotionEnabled()
 
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
-  const [view, setView] = useState(() => preferences.defaultProjectView)
+  const [view, setView] = useState<'grid' | 'list'>(() => preferences.defaultProjectView)
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
-  const [selectedProject, setSelectedProject] = useState<Project | null>(null)
-  const [detailOpen, setDetailOpen] = useState(false)
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null)
   const processedLocationRef = useRef(false)
+
+  const selectedProject = projects.find((p) => p.id === selectedProjectId) ?? null
 
   // Handle deep-link from location.state.openProjectId
   useEffect(() => {
@@ -49,11 +54,9 @@ export function ProjectsPage() {
       const project = projects.find((p) => p.id === openProjectId)
       if (project) {
         requestAnimationFrame(() => {
-          setSelectedProject(project)
-          setDetailOpen(true)
+          setSelectedProjectId(project.id)
         })
       }
-      // Clear the state to prevent reopening on navigation
       window.history.replaceState({}, document.title)
       processedLocationRef.current = true
     }
@@ -77,8 +80,7 @@ export function ProjectsPage() {
   })
 
   const handleProjectClick = (project: Project) => {
-    setSelectedProject(project)
-    setDetailOpen(true)
+    setSelectedProjectId(project.id)
   }
 
   const handleStatusChange = (status: ProjectStatus) => {
@@ -91,11 +93,12 @@ export function ProjectsPage() {
   const handleDelete = () => {
     if (selectedProject) {
       deleteProject(selectedProject.id)
+      setSelectedProjectId(null)
       toast('Project deleted', { tone: 'neutral' })
     }
   }
 
-  const handleCreateProject = (data: { name: string, description: string, template: string }) => {
+  const handleCreateProject = (data: { name: string; description: string; template: string }) => {
     createProject({
       name: data.name,
       description: data.description,
@@ -105,27 +108,35 @@ export function ProjectsPage() {
     toast('Project created', { tone: 'success' })
   }
 
+  const staggerContainer = createStaggerContainer(motionEnabled, 0.04, 0.01)
+  const staggerItem = createStaggerItem(motionEnabled)
+
   return (
     <div className="max-w-6xl mx-auto">
       <PageHeader
+        eyebrow="Library"
         title="Projects"
         description="Manage all your content projects in one place."
         actions={
           <Button onClick={() => setCreateDialogOpen(true)}>
-            <Plus className="w-4 h-4 mr-2" />
+            <Plus className="w-4 h-4" aria-hidden="true" />
             New project
           </Button>
         }
       />
 
-      <div className="flex flex-col sm:flex-row gap-4 mb-6">
+      <div className="flex flex-col sm:flex-row gap-4 pb-6 mb-6 border-b border-line">
         <div className="flex-1">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-muted" />
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-muted"
+            />
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search projects..."
+              aria-label="Search projects"
               className="pl-10"
             />
           </div>
@@ -134,6 +145,7 @@ export function ProjectsPage() {
           <Select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter by status"
             className="w-40"
           >
             {STATUS_OPTIONS.map((option) => (
@@ -165,34 +177,48 @@ export function ProjectsPage() {
           action={
             !(searchQuery || statusFilter !== 'all') && (
               <Button onClick={() => setCreateDialogOpen(true)}>
-                <Plus className="w-4 h-4 mr-2" />
+                <Plus className="w-4 h-4" aria-hidden="true" />
                 Create project
               </Button>
             )
           }
         />
       ) : (
-        <div
-          className={
-            view === 'grid'
-              ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'
-              : 'flex flex-col gap-3'
-          }
-        >
-          {filteredProjects.map((project) => (
-            <ProjectCard
-              key={project.id}
-              project={project}
-              onClick={() => handleProjectClick(project)}
-            />
-          ))}
-        </div>
+        <ScrollReveal>
+          <LayoutGroup id="projects-collection">
+            <motion.div
+              variants={staggerContainer}
+              initial="hidden"
+              animate="visible"
+              className={
+                view === 'grid'
+                  ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'
+                  : 'flex flex-col gap-3'
+              }
+            >
+              {filteredProjects.map((project) => (
+                <motion.div
+                  key={project.id}
+                  layout={motionEnabled ? 'position' : false}
+                  variants={staggerItem}
+                  transition={MOTION_SPRING}
+                >
+                  <ProjectCard
+                    project={project}
+                    view={view}
+                    onClick={() => handleProjectClick(project)}
+                  />
+                </motion.div>
+              ))}
+            </motion.div>
+          </LayoutGroup>
+        </ScrollReveal>
       )}
 
       {selectedProject && (
         <ProjectDetailDialog
-          open={detailOpen}
-          onClose={() => setDetailOpen(false)}
+          open={Boolean(selectedProject)}
+          onClose={() => setSelectedProjectId(null)}
           project={selectedProject}
           onStatusChange={handleStatusChange}
           onDelete={handleDelete}
