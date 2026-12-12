@@ -25,6 +25,15 @@ class Asset(Base):
     owner_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
     )
+    # Lineage: what this asset was derived from (a render names the reference
+    # image layer it was built on) and who made it. ``origin`` answers "artist
+    # or AI?" for the UI; ``source`` keeps the older upload/generated split.
+    parent_asset_id: Mapped[int | None] = mapped_column(
+        ForeignKey("assets.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    origin: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="artist", server_default="artist"
+    )
     kind: Mapped[str] = mapped_column(String(10), nullable=False)
     filename: Mapped[str] = mapped_column(String(255), nullable=False)
     # Relative to the storage root, never an absolute machine path.

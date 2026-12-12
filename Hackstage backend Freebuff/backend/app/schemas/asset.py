@@ -7,6 +7,9 @@ from pydantic import BaseModel, ConfigDict
 
 AssetKind = Literal["image", "audio", "video"]
 AssetSource = Literal["upload", "generated"]
+# Who produced the file: the artist's own upload, the AI provider, or the
+# render engine compositing an AI/artist reference.
+AssetOrigin = Literal["artist", "ai", "engine"]
 
 
 class AssetRead(BaseModel):
@@ -15,6 +18,8 @@ class AssetRead(BaseModel):
     id: int
     project_id: int
     owner_id: int
+    parent_asset_id: int | None
+    origin: AssetOrigin
     kind: AssetKind
     filename: str
     path: str

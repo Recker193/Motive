@@ -53,6 +53,11 @@ The seed script is safe to run more than once. It creates:
 - one mock image, one mock music file and one mock video file
 - two public posts and one like
 
+The tables are created with `Base.metadata.create_all()`, which never changes an
+existing table. After a model change (for example the asset `origin` and
+`parent_asset_id` columns), **delete `backend/hackstage.db` and rerun
+`seed.py`**; the database and storage files are demo data only.
+
 ## Run the API
 
 ```powershell
