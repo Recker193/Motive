@@ -61,3 +61,6 @@ blob-report
 
 # MCP tool outputs
 motive-out/
+
+# plugin registry may hold secret webhook paths
+plugins.json

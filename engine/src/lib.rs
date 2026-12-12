@@ -20,6 +20,7 @@ pub mod blender;
 pub mod filter;
 pub mod grade;
 pub mod palette;
+mod plugins;
 mod svg;
 mod text;
 mod variants;
@@ -42,6 +43,8 @@ pub fn app() -> Router {
         .route("/v1/svg", post(svg::handle))
         .route("/v1/batch", post(batch::handle))
         .route("/v1/variants", post(variants::handle))
+        .route("/v1/plugins", get(plugins::list))
+        .route("/v1/plugins/{id}/send", post(plugins::send))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
