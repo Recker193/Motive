@@ -133,6 +133,36 @@ async fn render_image_layer_decodes_resizes_and_clips_offcanvas() {
 }
 
 #[tokio::test]
+async fn render_image_layer_filter_noir_renders_grayscale_pixels() {
+    // Red+blue source: noir should produce grayscale (R==G==B) while preserving alpha.
+    let mut src: RgbaImage = ImageBuffer::from_pixel(4, 4, Rgba([255, 0, 0, 255]));
+    for p in src.pixels_mut().take(8) {
+        *p = Rgba([0, 0, 255, 255]);
+    }
+    let mut buf = Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(src)
+        .write_to(&mut buf, ImageFormat::Png)
+        .unwrap();
+    let b64 = STANDARD.encode(buf.into_inner());
+
+    let (status, body) = post_render(json!({
+        "width": 4,
+        "height": 4,
+        "background": "#000000",
+        "layers": [
+            {"type":"image","image": b64, "x":0, "y":0, "w":4, "h":4, "filter":"noir"}
+        ]
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let img = decode_png_from_body(&body);
+    let px = img.get_pixel(0, 0).0;
+    assert_eq!(px[0], px[1], "noir should be grayscale: {:?}", px);
+    assert_eq!(px[1], px[2], "noir should be grayscale: {:?}", px);
+    assert_eq!(px[3], 255, "alpha preserved");
+}
+
+#[tokio::test]
 async fn render_is_deterministic_for_same_request() {
     let src = make_png_b64([10, 200, 30, 255], 3, 3);
     let payload = json!({

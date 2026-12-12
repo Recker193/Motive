@@ -9,8 +9,7 @@ use image::{RgbaImage, imageops::FilterType};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::filter::decode_base64_image;
-use crate::{ApiError, map_json_rejection};
+use crate::{ApiError, decode_base64_image, map_json_rejection};
 
 /// Longest side the k-means runs on. Larger images are downscaled first.
 const MAX_SIDE: u32 = 128;
@@ -34,7 +33,7 @@ pub struct PaletteResponse {
 }
 
 /// `POST /v1/palette` — dominant colours as `#rrggbb`, largest cluster first.
-pub async fn handle(
+pub(crate) async fn handle(
     payload: Result<Json<PaletteRequest>, JsonRejection>,
 ) -> Result<Json<PaletteResponse>, ApiError> {
     let Json(req) = payload.map_err(map_json_rejection)?;
@@ -47,7 +46,7 @@ pub async fn handle(
         .with_details(json!({"field": "count", "value": req.count})));
     }
 
-    let img = decode_base64_image(&req.image)?;
+    let img = decode_base64_image(&req.image, "image", StatusCode::BAD_REQUEST)?;
     let colors = extract(&img, req.count);
     if colors.is_empty() {
         return Err(ApiError::new(

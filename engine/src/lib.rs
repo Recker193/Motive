@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::Cursor;
 
-mod filter;
-mod palette;
+pub mod filter;
+pub mod palette;
 
 const MAX_DIMENSION: u32 = 4096;
 const MAX_BODY_BYTES: usize = 20 * 1024 * 1024;
@@ -97,15 +97,15 @@ struct ErrorBody {
 }
 
 #[derive(Debug)]
-struct ApiError {
-    status: StatusCode,
-    code: &'static str,
-    message: String,
-    details: Value,
+pub(crate) struct ApiError {
+    pub(crate) status: StatusCode,
+    pub(crate) code: &'static str,
+    pub(crate) message: String,
+    pub(crate) details: Value,
 }
 
 impl ApiError {
-    fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
+    pub(crate) fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
         Self {
             status,
             code,
@@ -114,7 +114,7 @@ impl ApiError {
         }
     }
 
-    fn with_details(mut self, details: Value) -> Self {
+    pub(crate) fn with_details(mut self, details: Value) -> Self {
         self.details = details;
         self
     }
@@ -133,7 +133,7 @@ impl IntoResponse for ApiError {
     }
 }
 
-fn map_json_rejection(err: JsonRejection) -> ApiError {
+pub(crate) fn map_json_rejection(err: JsonRejection) -> ApiError {
     match &err {
         JsonRejection::JsonDataError(_) => ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -209,9 +209,22 @@ async fn render(
 fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(), ApiError> {
     match layer {
         Layer::Image {
-            image, x, y, w, h, ..
+            image,
+            x,
+            y,
+            w,
+            h,
+            filter,
+            ..
         } => {
-            let decoded = decode_image_layer(image, *w, *h, index)?;
+            let mut decoded = decode_image_layer(image, *w, *h, index)?;
+            if let Some(name) = filter {
+                filter::apply(&mut decoded, name).map_err(|mut e| {
+                    // keep apply's message/code/status but add field context
+                    e.details = json!({"field": format!("layers[{index}].filter"), "value": name, "valid": filter::FILTER_NAMES});
+                    e
+                })?;
+            }
             blend_rgba(canvas, &decoded, *x, *y);
             Ok(())
         }
@@ -258,13 +271,41 @@ fn decode_image_layer(
     target_h: u32,
     index: usize,
 ) -> Result<RgbaImage, ApiError> {
-    let bytes = STANDARD.decode(data_b64).map_err(|e| {
+    let field = format!("layers[{index}].image");
+    let decoded = decode_base64_image(data_b64, &field, StatusCode::UNPROCESSABLE_ENTITY)?;
+    let resized = imageops::resize(&decoded, target_w, target_h, FilterType::Triangle);
+    Ok(resized)
+}
+
+/// Encode an RGBA image as base64 PNG.
+pub(crate) fn encode_png_base64(img: &RgbaImage) -> Result<String, ApiError> {
+    let mut buf = Cursor::new(Vec::new());
+    img.write_to(&mut buf, ImageFormat::Png).map_err(|err| {
         ApiError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "INVALID_INPUT",
-            format!("layers[{index}].image is not valid base64: {e}"),
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "ENCODE_ERROR",
+            format!("failed to encode PNG: {err}"),
         )
-        .with_details(json!({"field": format!("layers[{index}].image")}))
+    })?;
+    Ok(STANDARD.encode(buf.into_inner()))
+}
+
+/// Decode a base64 image (PNG/JPEG/WebP only). Detects format from bytes,
+/// checks dimensions before full decode (decode-bomb safety), and enforces
+/// max dimension + allocation limits. `bad_base64_status` controls the status
+/// for invalid base64 (routes historically differed; see report).
+pub(crate) fn decode_base64_image(
+    encoded: &str,
+    field: &str,
+    bad_base64_status: StatusCode,
+) -> Result<RgbaImage, ApiError> {
+    let bytes = STANDARD.decode(encoded.as_bytes()).map_err(|err| {
+        ApiError::new(
+            bad_base64_status,
+            "INVALID_INPUT",
+            format!("{field} is not valid base64: {err}"),
+        )
+        .with_details(json!({"field": field}))
     })?;
 
     let cursor = Cursor::new(&bytes);
@@ -276,7 +317,7 @@ fn decode_image_layer(
                 "INVALID_INPUT",
                 format!("failed to read image data: {e}"),
             )
-            .with_details(json!({"field": format!("layers[{index}].image")}))
+            .with_details(json!({"field": field}))
         })?;
 
     let format = reader.format().ok_or_else(|| {
@@ -285,7 +326,7 @@ fn decode_image_layer(
             "UNSUPPORTED_MEDIA_TYPE",
             "image format could not be detected; supported: PNG, JPEG, WebP",
         )
-        .with_details(json!({"field": format!("layers[{index}].image")}))
+        .with_details(json!({"field": field, "supported": ["png", "jpeg", "webp"]}))
     })?;
 
     match format {
@@ -296,7 +337,7 @@ fn decode_image_layer(
                 "UNSUPPORTED_MEDIA_TYPE",
                 format!("unsupported image format {other:?}; supported: PNG, JPEG, WebP"),
             )
-            .with_details(json!({"field": format!("layers[{index}].image") })));
+            .with_details(json!({"field": field, "supported": ["png", "jpeg", "webp"]})));
         }
     }
 
@@ -307,23 +348,27 @@ fn decode_image_layer(
     reader.limits(limits);
 
     // Decode-bomb safety: read dimensions first and reject before full decode.
-    let (w, h) = reader.into_dimensions().map_err(|e| {
-        ApiError::new(
+    let (w, h) = reader.into_dimensions().map_err(|e| match &e {
+        image::ImageError::Limits(_) => ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             "INVALID_INPUT",
-            format!("failed to read image dimensions: {e}"),
+            format!("image dimensions must be at most {MAX_DIMENSION}x{MAX_DIMENSION}"),
         )
-        .with_details(json!({"field": format!("layers[{index}].image")}))
+        .with_details(json!({"field": field})),
+        other => ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_INPUT",
+            format!("failed to read image dimensions: {other}"),
+        )
+        .with_details(json!({"field": field})),
     })?;
     if w == 0 || h == 0 || w > MAX_DIMENSION || h > MAX_DIMENSION {
         return Err(ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             "INVALID_INPUT",
-            format!("image dimensions must be between 1 and {MAX_DIMENSION}"),
+            format!("image dimensions must be at most {MAX_DIMENSION}x{MAX_DIMENSION}"),
         )
-        .with_details(
-            json!({"field": format!("layers[{index}].image"), "width": w, "height": h}),
-        ));
+        .with_details(json!({"field": field, "width": w, "height": h})));
     }
 
     // Re-open for decode (bytes are in-memory). Limits are re-applied.
@@ -335,7 +380,7 @@ fn decode_image_layer(
                 "INVALID_INPUT",
                 format!("failed to read image data: {e}"),
             )
-            .with_details(json!({"field": format!("layers[{index}].image")}))
+            .with_details(json!({"field": field}))
         })?;
     decode_reader.set_format(format);
     let mut decode_limits = Limits::default();
@@ -345,19 +390,11 @@ fn decode_image_layer(
     decode_reader.limits(decode_limits);
     let decoded = decode_reader
         .decode()
-        .map_err(|e| map_image_decode_error(e, index))?;
-
-    // Resize to requested layer size using a fixed filter (Triangle) for determinism.
-    let resized = imageops::resize(
-        &decoded.to_rgba8(),
-        target_w,
-        target_h,
-        FilterType::Triangle,
-    );
-    Ok(resized)
+        .map_err(|e| map_image_decode_error(e, field))?;
+    Ok(decoded.to_rgba8())
 }
 
-fn map_image_decode_error(err: image::ImageError, index: usize) -> ApiError {
+fn map_image_decode_error(err: image::ImageError, field: &str) -> ApiError {
     let msg = err.to_string();
     let lower = msg.to_lowercase();
     if lower.contains("limit")
@@ -370,14 +407,14 @@ fn map_image_decode_error(err: image::ImageError, index: usize) -> ApiError {
             "INVALID_INPUT",
             format!("image exceeds allowed limits (max {MAX_DIMENSION}x{MAX_DIMENSION}): {msg}"),
         )
-        .with_details(json!({"field": format!("layers[{index}].image")}));
+        .with_details(json!({"field": field}));
     }
     ApiError::new(
         StatusCode::UNPROCESSABLE_ENTITY,
         "INVALID_INPUT",
         format!("failed to decode image: {msg}"),
     )
-    .with_details(json!({"field": format!("layers[{index}].image")}))
+    .with_details(json!({"field": field}))
 }
 
 fn blend_rgba(canvas: &mut RgbaImage, src: &RgbaImage, x: i64, y: i64) {
