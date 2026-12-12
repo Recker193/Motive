@@ -1,0 +1,17 @@
+# Secrete
+.env
+
+# Python
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+
+# Node
+node_modules/
+
+# Baze de date, loguri, build
+*.db
+*.sqlite3
+*.log
+*.exe
