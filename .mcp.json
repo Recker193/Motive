@@ -3,6 +3,11 @@
     "motive": {
       "command": "engine/target/release/motive-mcp",
       "env": { "MOTIVE_MCP_OUT": "motive-out" }
+    },
+    "motive-fonts": {
+      "command": "python3",
+      "args": ["mcp/fonts_mcp.py"],
+      "env": { "MOTIVE_FONTS_OUT": "motive-out/fonts" }
     }
   }
 }

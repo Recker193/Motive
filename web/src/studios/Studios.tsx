@@ -1965,7 +1965,7 @@ function AgentsTab() {
   }
 
   const mcpAdd =
-    'claude mcp add motive -- "$PWD/engine/target/release/motive-mcp"';
+    'claude mcp add motive -- "$PWD/engine/target/release/motive-mcp" && claude mcp add motive-fonts -- python3 "$PWD/mcp/fonts_mcp.py"';
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
@@ -2083,6 +2083,9 @@ function AgentsTab() {
               {[
                 "render_poster",
                 "export_svg",
+                "search_fonts",
+                "get_font_css",
+                "download_font",
                 "animate_poster",
                 "batch_render",
                 "extract_palette",
