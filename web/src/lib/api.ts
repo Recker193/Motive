@@ -491,6 +491,12 @@ export interface BlenderSceneObject {
 export interface BlenderScene {
   objects: BlenderSceneObject[];
   world_color: string;
+  timeline?: {
+    frame_current: number;
+    frame_start: number;
+    frame_end: number;
+    fps: number;
+  };
   camera?: {
     name: string;
     location: [number, number, number];
@@ -531,7 +537,17 @@ export type BlenderOp =
   | { op: "delete"; name: string }
   | { op: "select"; names: string[] }
   | { op: "set_world_color"; color: string }
-  | { op: "set_camera"; location: [number, number, number]; rotation_deg: [number, number, number] };
+  | { op: "set_camera"; location: [number, number, number]; rotation_deg: [number, number, number] }
+  | { op: "set_frame"; frame: number }
+  | { op: "set_frame_range"; start: number; end: number; fps?: number }
+  | {
+      op: "set_keyframe";
+      name: string;
+      frame: number;
+      location?: [number, number, number];
+      rotation_deg?: [number, number, number];
+      scale?: [number, number, number];
+    };
 
 export interface BlenderOpsResult {
   ok: boolean;

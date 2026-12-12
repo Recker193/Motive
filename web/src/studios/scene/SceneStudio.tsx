@@ -604,13 +604,22 @@ export default function SceneStudio({ publish }: AppProps) {
           ) : null}
 
           {connected && scene ? (
-            <WorldCameraPanel
-              key={`world-cam:${revision}`}
-              worldColor={scene.world_color}
-              camera={scene.camera}
-              disabled={busyOp}
-              onApply={(ops, label) => void runOps(ops, label)}
-            />
+            <>
+              <WorldCameraPanel
+                key={`world-cam:${revision}`}
+                worldColor={scene.world_color}
+                camera={scene.camera}
+                disabled={busyOp}
+                onApply={(ops, label) => void runOps(ops, label)}
+              />
+              <MotionPanel
+                key={`motion:${revision}`}
+                timeline={scene.timeline ?? { frame_current: 1, frame_start: 1, frame_end: 120, fps: 24 }}
+                selectedObj={selectedObj}
+                disabled={busyOp}
+                onApply={(ops, label) => void runOps(ops, label)}
+              />
+            </>
           ) : null}
 
           <Panel
@@ -644,6 +653,7 @@ export default function SceneStudio({ publish }: AppProps) {
               <img
                 src={renderUrl}
                 alt="Latest Blender render"
+                decoding="async"
                 className="mx-auto max-h-96 w-auto rounded-lg border border-motive-wood object-contain"
               />
             ) : (
@@ -851,6 +861,133 @@ function WorldCameraPanel({
         />
         <Vec3Row label="Camera position" values={camLoc} onChange={setCamLoc} idPrefix="cam-pos" />
         <Vec3Row label="Camera rotation (°)" values={camRot} onChange={setCamRot} idPrefix="cam-rot" />
+      </div>
+    </Panel>
+  );
+}
+
+function MotionPanel({
+  timeline,
+  selectedObj,
+  disabled,
+  onApply,
+}: {
+  timeline: { frame_current: number; frame_start: number; frame_end: number; fps: number };
+  selectedObj: BlenderSceneObject | null;
+  disabled: boolean;
+  onApply: (ops: BlenderOp[], label: string) => void;
+}) {
+  const [frame, setFrame] = useState(timeline.frame_current);
+  const [fps, setFps] = useState(timeline.fps);
+  const [endFrame, setEndFrame] = useState(timeline.frame_end);
+
+  return (
+    <Panel
+      title="Motion & Animation"
+      subtitle="Timeline scrubbing and keyframe groundwork in Blender."
+      aside={
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            disabled={disabled || !selectedObj}
+            onClick={() => {
+              if (!selectedObj) return;
+              onApply(
+                [
+                  {
+                    op: "set_keyframe",
+                    name: selectedObj.name,
+                    frame,
+                    location: selectedObj.location,
+                    rotation_deg: selectedObj.rotation_deg,
+                    scale: selectedObj.scale,
+                  },
+                ],
+                `Keyframed ${selectedObj.name} @ f${frame}`,
+              );
+            }}
+          >
+            + Keyframe
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={disabled || !selectedObj}
+            onClick={() => {
+              if (!selectedObj) return;
+              const [rx, ry, rz] = selectedObj.rotation_deg;
+              onApply(
+                [
+                  { op: "set_frame_range", start: 1, end: endFrame, fps },
+                  { op: "set_keyframe", name: selectedObj.name, frame: 1, rotation_deg: [rx, ry, rz] },
+                  { op: "set_keyframe", name: selectedObj.name, frame: endFrame, rotation_deg: [rx, ry, rz + 360] },
+                ],
+                `Added 360° turntable to ${selectedObj.name} (${fps} fps)`,
+              );
+            }}
+          >
+            Turntable 360°
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex flex-1 items-center gap-2 text-xs text-motive-cream">
+            <span className="font-semibold text-motive-tangerine">Frame {frame}</span>
+            <input
+              aria-label="Timeline frame"
+              type="range"
+              min={timeline.frame_start}
+              max={endFrame}
+              value={frame}
+              onChange={(e) => setFrame(Number(e.target.value))}
+              className={`flex-1 accent-motive-tangerine ${CHROME.focus}`}
+            />
+          </label>
+          <Button
+            variant="secondary"
+            disabled={disabled}
+            onClick={() => onApply([{ op: "set_frame", frame }], `Scrubbed to frame ${frame}`)}
+          >
+            Go
+          </Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <label className="flex items-center gap-2 text-motive-cream">
+            <span className="font-semibold text-motive-tangerine">FPS</span>
+            <select
+              aria-label="Timeline FPS"
+              value={fps}
+              onChange={(e) => setFps(Number(e.target.value))}
+              className={`rounded-lg border border-motive-wood bg-motive-bg px-2 py-1 text-motive-cream ${CHROME.focus}`}
+            >
+              <option value={24}>24 fps</option>
+              <option value={30}>30 fps</option>
+              <option value={60}>60 fps</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-motive-cream">
+            <span className="font-semibold text-motive-tangerine">End</span>
+            <input
+              aria-label="End frame"
+              type="number"
+              min={12}
+              max={600}
+              value={endFrame}
+              onChange={(e) => setEndFrame(Math.max(12, Math.min(600, Number(e.target.value) || 48)))}
+              className={`w-20 rounded-lg border border-motive-wood bg-motive-bg px-2 py-1 text-motive-cream ${CHROME.focus}`}
+            />
+          </label>
+          <Button
+            variant="ghost"
+            disabled={disabled}
+            onClick={() =>
+              onApply([{ op: "set_frame_range", start: 1, end: endFrame, fps }], `Timeline 1–${endFrame} @ ${fps} fps`)
+            }
+          >
+            Apply range
+          </Button>
+        </div>
       </div>
     </Panel>
   );

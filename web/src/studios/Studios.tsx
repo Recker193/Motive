@@ -350,6 +350,14 @@ export default function Studios({
   const [previewBusy, setPreviewBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const renderId = useRef(0);
+  const rafRef = useRef<number | null>(null);
+  const pendingPointerRef = useRef<{ clientX: number; clientY: number; shiftKey: boolean } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
 
   // Live preview: re-render 250 ms after the last edit; drop stale responses.
   useEffect(() => {
@@ -509,11 +517,11 @@ export default function Studios({
     };
   }
 
-  function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+  function applyPointerMove(clientX: number, clientY: number, shiftKey: boolean) {
     const d = drag.current;
     if (!d) return;
-    const dx = (event.clientX - d.x) * d.scale;
-    const dy = (event.clientY - d.y) * d.scale;
+    const dx = (clientX - d.x) * d.scale;
+    const dy = (clientY - d.y) * d.scale;
     const s = d.start;
     if (d.mode === "move") {
       setDoc((cur) => ({
@@ -532,9 +540,9 @@ export default function Studios({
     const b0 = box(s);
     const c0 = { x: b0.x + b0.w / 2, y: b0.y + b0.h / 2 };
     if (d.mode === "rotate") {
-      const p = toDoc(event.clientX, event.clientY);
+      const p = toDoc(clientX, clientY);
       let deg = (Math.atan2(p.y - c0.y, p.x - c0.x) * 180) / Math.PI + 90;
-      if (event.shiftKey) deg = Math.round(deg / 15) * 15;
+      if (shiftKey) deg = Math.round(deg / 15) * 15;
       deg = ((((deg + 180) % 360) + 360) % 360) - 180;
       updateLayer(d.index, { rotation: Math.round(deg * 10) / 10 });
       return;
@@ -545,7 +553,7 @@ export default function Studios({
     const local = turn(dx, dy, -a);
     let w = b0.w + (h.includes("e") ? local.x : h.includes("w") ? -local.x : 0);
     let ht = b0.h + (h.includes("s") ? local.y : h.includes("n") ? -local.y : 0);
-    if (s.type === "text" || (event.shiftKey && h.length === 2)) {
+    if (s.type === "text" || (shiftKey && h.length === 2)) {
       // Text (and Shift on a corner) scales proportionally.
       const f = Math.max(
         h.includes("e") || h.includes("w") ? w / b0.w : 0,
@@ -575,7 +583,30 @@ export default function Studios({
     else updateLayer(d.index, { x, y, w, h: ht });
   }
 
+  function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!drag.current) return;
+    pendingPointerRef.current = {
+      clientX: event.clientX,
+      clientY: event.clientY,
+      shiftKey: event.shiftKey,
+    };
+    if (rafRef.current !== null) return;
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = null;
+      const p = pendingPointerRef.current;
+      if (p) {
+        pendingPointerRef.current = null;
+        applyPointerMove(p.clientX, p.clientY, p.shiftKey);
+      }
+    });
+  }
+
   function onPointerUp() {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    pendingPointerRef.current = null;
     const d = drag.current;
     drag.current = null;
     if (d?.mode !== "marquee" || !marquee) return;
@@ -834,6 +865,7 @@ export default function Studios({
             src={preview}
             alt="Live render of the current design"
             className="pointer-events-none h-full w-full"
+            decoding="async"
             draggable={false}
           />
         ) : null}
@@ -1492,6 +1524,8 @@ function ColorMotionPanel({
 }) {
   const [gif, setGif] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [motionFps, setMotionFps] = useState<number>(24);
+  const [motionFrames, setMotionFrames] = useState<number>(24);
   const imageIndexes = doc.layers.flatMap((l, i) =>
     l.type === "image" ? [i] : [],
   );
@@ -1510,8 +1544,8 @@ function ColorMotionPanel({
       const k = Math.min(1, 720 / Math.max(doc.width, doc.height));
       const r = await engineAnimate({
         render: scaleRequest(doc, k),
-        frames: 24,
-        fps: 12,
+        frames: motionFrames,
+        fps: motionFps,
       });
       setGif(`data:image/gif;base64,${r.image}`);
       onError(null);
@@ -1611,13 +1645,35 @@ function ColorMotionPanel({
         title="Timeline"
         subtitle="Each layer eases into its place inside its window. The last frame is the still."
         aside={
-          <Button
-            busy={busy}
-            busyLabel="Rendering GIF"
-            onClick={() => void renderGif()}
-          >
-            Render motion
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Motion FPS"
+              value={motionFps}
+              onChange={(e) => setMotionFps(Number(e.target.value))}
+              className={`rounded-md border border-motive-wood bg-motive-bg px-2 py-1.5 text-xs text-motive-cream ${CHROME.focus}`}
+            >
+              <option value={12}>12 fps</option>
+              <option value={24}>24 fps</option>
+              <option value={30}>30 fps</option>
+            </select>
+            <select
+              aria-label="Motion frames"
+              value={motionFrames}
+              onChange={(e) => setMotionFrames(Number(e.target.value))}
+              className={`rounded-md border border-motive-wood bg-motive-bg px-2 py-1.5 text-xs text-motive-cream ${CHROME.focus}`}
+            >
+              <option value={24}>24 frames</option>
+              <option value={36}>36 frames</option>
+              <option value={48}>48 frames</option>
+            </select>
+            <Button
+              busy={busy}
+              busyLabel="Rendering GIF"
+              onClick={() => void renderGif()}
+            >
+              Render motion
+            </Button>
+          </div>
         }
       >
         <ol className="space-y-3">

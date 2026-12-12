@@ -135,8 +135,22 @@ def _run_suite(token: str) -> None:
     assert motive_objs["MotiveCube"]["color"] == "#E07A1F"
     assert "MotiveCamera" in motive_objs, "Expected MotiveCamera to be created without touching foreign Camera"
 
-    # 6b. Select op
+    # 6b. Select op & timeline/keyframe groundwork
     status, _ = _req("POST", "/v1/ops", token=token, body={"ops": [{"op": "select", "names": ["MotiveCube"]}]})
+    assert status == 200
+    status, _ = _req(
+        "POST",
+        "/v1/ops",
+        token=token,
+        body={
+            "ops": [
+                {"op": "set_frame_range", "start": 1, "end": 48, "fps": 24},
+                {"op": "set_keyframe", "name": "MotiveCube", "frame": 1, "rotation_deg": [0.0, 0.0, 0.0]},
+                {"op": "set_keyframe", "name": "MotiveCube", "frame": 48, "rotation_deg": [0.0, 0.0, 360.0]},
+                {"op": "set_frame", "frame": 24},
+            ]
+        },
+    )
     assert status == 200
 
     # 7. Snapshot + transform + restore

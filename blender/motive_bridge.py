@@ -211,6 +211,12 @@ def _handle_get_scene() -> tuple[int, dict[str, Any]]:
     payload: dict[str, Any] = {
         "objects": objects,
         "world_color": _get_world_color(scene),
+        "timeline": {
+            "frame_current": int(scene.frame_current),
+            "frame_start": int(scene.frame_start),
+            "frame_end": int(scene.frame_end),
+            "fps": int(scene.render.fps),
+        },
     }
     if scene.camera is not None:
         cam = scene.camera
@@ -367,6 +373,56 @@ def _apply_single_op(scene: bpy.types.Scene, op_dict: Any) -> dict[str, Any]:
         cam.location = loc
         cam.rotation_euler = Euler([math.radians(a) for a in rot], "XYZ")
         return {"op": op_name, "name": cam.name}
+
+    if op_name == "set_frame":
+        frame = op_dict.get("frame")
+        if not isinstance(frame, int) or isinstance(frame, bool) or frame < 1 or frame > 10000:
+            raise BridgeValidationError("'frame' must be an integer between 1 and 10000")
+        scene.frame_set(frame)
+        return {"op": op_name, "frame": frame}
+
+    if op_name == "set_frame_range":
+        start = op_dict.get("start")
+        end = op_dict.get("end")
+        fps = op_dict.get("fps")
+        if not isinstance(start, int) or isinstance(start, bool) or start < 1 or start > 10000:
+            raise BridgeValidationError("'start' must be an integer between 1 and 10000")
+        if not isinstance(end, int) or isinstance(end, bool) or end < start or end > 10000:
+            raise BridgeValidationError("'end' must be an integer >= start and <= 10000")
+        scene.frame_start = start
+        scene.frame_end = end
+        if fps is not None:
+            if not isinstance(fps, int) or isinstance(fps, bool) or fps < 1 or fps > 120:
+                raise BridgeValidationError("'fps' must be an integer between 1 and 120")
+            scene.render.fps = fps
+        return {"op": op_name, "start": start, "end": end, "fps": int(scene.render.fps)}
+
+    if op_name == "set_keyframe":
+        name = _validate_name(op_dict.get("name"))
+        frame = op_dict.get("frame")
+        if not isinstance(frame, int) or isinstance(frame, bool) or frame < 1 or frame > 10000:
+            raise BridgeValidationError("'frame' must be an integer between 1 and 10000")
+        obj = bpy.data.objects.get(name)
+        if obj is None:
+            raise BridgeValidationError(f"Object '{name}' not found", status=404)
+        if not _is_motive_object(obj):
+            raise BridgeValidationError(f"Object '{name}' is not owned by Motive (motive=1 required)", status=403)
+        scene.frame_set(frame)
+        if "location" in op_dict and op_dict["location"] is not None:
+            obj.location = _validate_vec3(op_dict["location"], "location")
+            obj.keyframe_insert(data_path="location", frame=frame)
+        if "rotation_deg" in op_dict and op_dict["rotation_deg"] is not None:
+            rot = _validate_vec3(op_dict["rotation_deg"], "rotation_deg", min_val=-3600.0, max_val=3600.0)
+            obj.rotation_euler = Euler([math.radians(a) for a in rot], "XYZ")
+            obj.keyframe_insert(data_path="rotation_euler", frame=frame)
+        if "scale" in op_dict and op_dict["scale"] is not None:
+            obj.scale = _validate_vec3(op_dict["scale"], "scale", min_val=0.001, max_val=1000.0)
+            obj.keyframe_insert(data_path="scale", frame=frame)
+        if "location" not in op_dict and "rotation_deg" not in op_dict and "scale" not in op_dict:
+            obj.keyframe_insert(data_path="location", frame=frame)
+            obj.keyframe_insert(data_path="rotation_euler", frame=frame)
+            obj.keyframe_insert(data_path="scale", frame=frame)
+        return {"op": op_name, "name": obj.name, "frame": frame}
 
     raise BridgeValidationError(f"Unknown op '{op_name}'")
 
