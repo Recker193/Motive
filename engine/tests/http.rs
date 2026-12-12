@@ -53,6 +53,63 @@ fn make_png_b64(color: [u8; 4], w: u32, h: u32) -> String {
     STANDARD.encode(buf.into_inner())
 }
 
+fn make_jpeg_b64(rgb: [u8; 3], w: u32, h: u32) -> String {
+    // JPEG has no alpha; write an RGB buffer so the encoder accepts it.
+    let img: image::RgbImage = ImageBuffer::from_pixel(w, h, image::Rgb(rgb));
+    let mut buf = Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgb8(img)
+        .write_to(&mut buf, ImageFormat::Jpeg)
+        .expect("encode jpeg");
+    STANDARD.encode(buf.into_inner())
+}
+
+fn make_webp_b64(color: [u8; 4], w: u32, h: u32) -> String {
+    let img: RgbaImage = ImageBuffer::from_pixel(w, h, Rgba(color));
+    let mut buf = Cursor::new(Vec::new());
+    img.write_to(&mut buf, ImageFormat::WebP)
+        .expect("encode webp");
+    STANDARD.encode(buf.into_inner())
+}
+
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = 0xffff_ffffu32;
+    for &b in bytes {
+        crc ^= b as u32;
+        for _ in 0..8 {
+            let mask = (crc & 1).wrapping_neg();
+            crc = (crc >> 1) ^ (0xedb8_8320 & mask);
+        }
+    }
+    !crc
+}
+
+fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(data.len() + 12);
+    out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+    out.extend_from_slice(kind);
+    out.extend_from_slice(data);
+    let mut crc_input = kind.to_vec();
+    crc_input.extend_from_slice(data);
+    out.extend_from_slice(&crc32(&crc_input).to_be_bytes());
+    out
+}
+
+/// A PNG whose IHDR declares `w`x`h` but whose pixel data is a single byte:
+/// if the engine decoded it fully it would report a corrupt-data error, so a
+/// dimensions error proves the header was rejected before the pixel decode.
+fn png_with_declared_size(w: u32, h: u32) -> Vec<u8> {
+    let mut ihdr = Vec::with_capacity(13);
+    ihdr.extend_from_slice(&w.to_be_bytes());
+    ihdr.extend_from_slice(&h.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 6, 0, 0, 0]); // 8-bit RGBA, deflate, no filter, no interlace
+
+    let mut png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+    png.extend_from_slice(&png_chunk(b"IHDR", &ihdr));
+    png.extend_from_slice(&png_chunk(b"IDAT", &[0x00]));
+    png.extend_from_slice(&png_chunk(b"IEND", &[]));
+    png
+}
+
 #[tokio::test]
 async fn health_returns_ok_and_version() {
     let response = app()
@@ -160,6 +217,83 @@ async fn render_image_layer_filter_noir_renders_grayscale_pixels() {
     assert_eq!(px[0], px[1], "noir should be grayscale: {:?}", px);
     assert_eq!(px[1], px[2], "noir should be grayscale: {:?}", px);
     assert_eq!(px[3], 255, "alpha preserved");
+}
+
+#[tokio::test]
+async fn render_jpeg_image_layer_decodes_and_composites() {
+    // Solid RGB source encoded as JPEG (lossy, so compare with tolerance).
+    let src = make_jpeg_b64([200, 40, 60], 16, 16);
+    let (status, body) = post_render(json!({
+        "width": 8,
+        "height": 8,
+        "background": "#000000",
+        "layers": [
+            {"type":"image","image": src, "x":0, "y":0, "w":8, "h":8}
+        ]
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK, "jpeg layer should render: {body}");
+    let img = decode_png_from_body(&body);
+    let px = img.get_pixel(4, 4).0;
+    assert_eq!(px[3], 255, "jpeg has no alpha, layer is opaque: {px:?}");
+    for (got, want) in px[..3].iter().zip([200u8, 40, 60]) {
+        let delta = got.abs_diff(want);
+        assert!(
+            delta <= 12,
+            "jpeg keeps the source colour within lossy tolerance: {px:?} vs [200, 40, 60]"
+        );
+    }
+}
+
+#[tokio::test]
+async fn render_webp_image_layer_decodes_and_preserves_color() {
+    // WebP is written losslessly here, so colours must match exactly.
+    let src = make_webp_b64([20, 140, 220, 255], 6, 6);
+    let (status, body) = post_render(json!({
+        "width": 12,
+        "height": 12,
+        "background": "#ffffff",
+        "layers": [
+            {"type":"image","image": src, "x":3, "y":3, "w":6, "h":6}
+        ]
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK, "webp layer should render: {body}");
+    let img = decode_png_from_body(&body);
+    assert_eq!(
+        img.get_pixel(5, 5).0,
+        [20, 140, 220, 255],
+        "inside the layer"
+    );
+    assert_eq!(
+        img.get_pixel(0, 0).0,
+        [255, 255, 255, 255],
+        "outside the layer"
+    );
+}
+
+#[tokio::test]
+async fn render_rejects_oversize_png_header_before_decoding_pixels() {
+    let png = png_with_declared_size(5000, 5000);
+    let b64 = STANDARD.encode(&png);
+    let (status, body) = post_render(json!({
+        "width": 16,
+        "height": 16,
+        "background": "#000000",
+        "layers": [
+            {"type":"image","image": b64, "x":0, "y":0, "w":16, "h":16}
+        ]
+    }))
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["error"]["code"], "INVALID_INPUT");
+    assert_eq!(body["error"]["details"]["field"], "layers[0].image");
+    // Exactly the pre-decode message: a full decode would instead report
+    // "image exceeds allowed limits (...)" or a corrupt-data error.
+    assert_eq!(
+        body["error"]["message"],
+        "image dimensions must be at most 4096x4096"
+    );
 }
 
 #[tokio::test]
