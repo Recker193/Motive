@@ -19,6 +19,12 @@ import { drawTimeline, type ImageCache } from "./render";
 
 const DRAWABLE = new Set(["image", "gif", "svg"]);
 
+interface ExportedVideo {
+  url: string;
+  filename: string;
+  size: number;
+}
+
 function isDrawable(asset: SuiteAsset): boolean {
   return DRAWABLE.has(asset.kind);
 }
@@ -51,7 +57,7 @@ function GradeSlider({
   );
 }
 
-export default function VideoStudio({ assets }: AppProps) {
+export default function VideoStudio({ assets, publish }: AppProps) {
   const [timeline, setTimeline] = useState<VideoTimeline>(() =>
     emptyTimeline(1080, 1080),
   );
@@ -61,6 +67,8 @@ export default function VideoStudio({ assets }: AppProps) {
   const [playing, setPlaying] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [imageVersion, setImageVersion] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const [exported, setExported] = useState<ExportedVideo | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imageCache = useRef<ImageCache>(new Map());
@@ -222,6 +230,98 @@ export default function VideoStudio({ assets }: AppProps) {
     });
     setSelectedClipId(halves[1].id);
     setNote("Clip split at the playhead.");
+  }
+
+  async function exportVideo() {
+    if (exporting) return;
+    if (timeline.clips.length === 0 || total <= 0) {
+      setNote("Add clips before exporting.");
+      return;
+    }
+    if (typeof MediaRecorder === "undefined") {
+      setNote("This browser cannot record WebM (MediaRecorder is unavailable).");
+      return;
+    }
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext("2d");
+    if (!canvas || !context) {
+      setNote("The preview canvas is not available, so the export cannot start.");
+      return;
+    }
+
+    setPlaying(false);
+    setExporting(true);
+    setExported(null);
+    setNote("Recording the timeline to WebM…");
+
+    let stream: MediaStream | null = null;
+    try {
+      stream = canvas.captureStream(timeline.fps);
+      const mimeType =
+        [
+          "video/webm;codecs=vp9",
+          "video/webm;codecs=vp8",
+          "video/webm",
+        ].find((type) => MediaRecorder.isTypeSupported(type)) ?? "";
+      const recorder = new MediaRecorder(stream, {
+        ...(mimeType ? { mimeType } : {}),
+        videoBitsPerSecond: 5_000_000,
+      });
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.push(event.data);
+      };
+      const stopped = new Promise<void>((resolve, reject) => {
+        recorder.onstop = () => resolve();
+        recorder.onerror = () => reject(new Error("The WebM recorder failed."));
+      });
+
+      recorder.start(100);
+      const started = performance.now();
+      await new Promise<void>((resolve) => {
+        const tick = () => {
+          const time = Math.min(total, (performance.now() - started) / 1000);
+          drawTimeline(context, timeline, imageCache.current, time);
+          setPlayhead(time);
+          if (time < total) {
+            requestAnimationFrame(tick);
+          } else {
+            resolve();
+          }
+        };
+        requestAnimationFrame(tick);
+      });
+      // Give the encoder a moment to capture the final frame.
+      await new Promise((resolve) => window.setTimeout(resolve, 150));
+      recorder.stop();
+      await stopped;
+
+      const blob = new Blob(chunks, { type: mimeType || "video/webm" });
+      if (blob.size === 0) throw new Error("The recorder returned an empty file.");
+      const url = URL.createObjectURL(blob);
+      const filename = `motive-video-${Date.now()}.webm`;
+      setExported({ url, filename, size: blob.size });
+      publish({
+        name: filename,
+        kind: "video",
+        url,
+        origin: "artist",
+        app: "video",
+        parentId: timeline.clips[0]?.assetId,
+      });
+      setNote(
+        `Exported ${filename} (${(blob.size / 1024 / 1024).toFixed(1)} MB) and published it to the shelf.`,
+      );
+    } catch (cause) {
+      setNote(
+        cause instanceof Error
+          ? `Export failed: ${cause.message}`
+          : "Export failed.",
+      );
+    } finally {
+      stream?.getTracks().forEach((track) => track.stop());
+      setExporting(false);
+    }
   }
 
   function addTitle() {
@@ -638,6 +738,41 @@ export default function VideoStudio({ assets }: AppProps) {
       </Panel>
         </>
       ) : null}
+
+      <Panel
+        title="Export"
+        subtitle="Render the timeline in realtime to WebM, publish it to the shelf and download it."
+        aside={<Badge tone="accent">canvas.captureStream</Badge>}
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            onClick={() => void exportVideo()}
+            busy={exporting}
+            busyLabel="Recording"
+            disabled={timeline.clips.length === 0}
+          >
+            Export WebM
+          </Button>
+          {exported ? (
+            <a
+              href={exported.url}
+              download={exported.filename}
+              className={`rounded-lg bg-motive-wood px-4 py-2 text-sm font-semibold text-motive-cream ${CHROME.focus}`}
+            >
+              Download {exported.filename}
+            </a>
+          ) : null}
+        </div>
+        {exported ? (
+          <p className={`mt-3 text-xs ${CHROME.muted}`}>
+            {(exported.size / 1024 / 1024).toFixed(1)} MB · published as a video asset, parented to the first clip.
+          </p>
+        ) : (
+          <p className={`mt-3 text-xs ${CHROME.muted}`}>
+            The export plays through the timeline at {timeline.fps} fps; keep this tab visible while it records.
+          </p>
+        )}
+      </Panel>
 
       {note ? (
         <p role="status" className="rounded-lg border border-motive-wood bg-motive-wood/20 p-3 text-sm">
