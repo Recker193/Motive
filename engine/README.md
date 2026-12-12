@@ -198,6 +198,22 @@ The operator registers integrations in `plugins.json` (or the file named by `MOT
 - Webhooks are plain `http://` only (no TLS crate); use a local relay such as n8n for https services.
 - MCP: `plugin_list` and `plugin_send`.
 
+## Poster check, size pack, brand kits
+
+- **`POST /v1/check`** (body = a `/v1/render` body) → `{"ok", "issues": [{layer, kind, severity, message, fix}]}`.
+  Kinds: `off_canvas` and `low_contrast` (errors), `margin`, `too_small` and `overlap` (warnings). `fix` is
+  the new value to apply to that layer (`x`/`y`, `size`, `color`). Contrast needs 4.5:1 (3:1 for type over 5% of
+  the height). Text boxes ignore `rotation`; contrast uses the average colour behind the box.
+  MCP: `check_poster`.
+- **`POST /v1/resize`** `{render, targets?: [{name, width, height}], png?}` → `{"sizes": [{name, width, height,
+  document, image}]}`. Defaults: square 1080², story 1080×1920, landscape 1200×630, a4 1240×1754 (max 8 targets).
+  Layers covering the whole canvas stretch to fill the target; the rest scales to fit and centres.
+  MCP: `resize_poster`.
+- **Brand kits** (`kits.json`, or `MOTIVE_KITS`; git-ignored): `GET /v1/kits`, `POST /v1/kits {name, palette[, id]}`
+  (2–6 colours, upsert), `DELETE /v1/kits/{id}`. `POST /v1/variants` takes `"kit": "<id>"` when `palette` is absent.
+  **`POST /v1/kits/combine`** `{base, scheme}` builds a 5-colour palette (monochrome, analogous, complementary,
+  triadic, split) that ends with a dark and a light neutral. MCP: `kit_list`, `kit_save`, `kit_delete`, `palette_combine`.
+
 ## Validation / limits / behavior
 
 - Body limit: **20 MB** (`413 PAYLOAD_TOO_LARGE`, JSON error shape)

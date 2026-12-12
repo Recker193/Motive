@@ -41,6 +41,17 @@ fn tools() -> Value {
             "image": {"type": "string", "description": "file:/path/to/photo or base64"},
             "seed": {"type": "integer", "minimum": 0}, "count": {"type": "integer", "minimum": 1, "maximum": 12},
             "width": {"type": "integer"}, "height": {"type": "integer"}}}},
+        {"name": "check_poster", "description": "QA a layer stack without a model: finds text cut off by the canvas, inside the safe margin, too small for a phone, low-contrast against what is behind it, or overlapping other text. Every issue names the layer and a concrete fix (new x/y/size/colour) to apply, then re-check until ok is true.", "inputSchema": render},
+        {"name": "resize_poster", "description": "One design, many formats: re-fit a layer stack to square 1080x1080, story 1080x1920, landscape 1200x630 and a4 1240x1754 (or your own targets, max 8). Saves each PNG and returns each editable layer document. Full-canvas layers stretch to fill; everything else scales and centres.",
+         "inputSchema": {"type": "object", "required": ["render"], "properties": {
+            "render": render, "png": {"type": "boolean"},
+            "targets": {"type": "array", "maxItems": 8, "items": {"type": "object", "required": ["name", "width", "height"], "properties": {"name": {"type": "string"}, "width": {"type": "integer"}, "height": {"type": "integer"}}}}}}},
+        {"name": "kit_list", "description": "List saved brand kits (id, name, palette of 2-6 colours). poster_variants accepts kit:<id> instead of a palette.", "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "kit_save", "description": "Create or update a brand kit: a name and 2-6 #rrggbb colours (id is made from the name unless given).",
+         "inputSchema": {"type": "object", "required": ["name", "palette"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "palette": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 6}}}},
+        {"name": "kit_delete", "description": "Delete a brand kit by id.", "inputSchema": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}},
+        {"name": "palette_combine", "description": "Build a 5-colour palette from one base colour: scheme monochrome, analogous, complementary, triadic or split. Always ends with a dark and a light neutral so type stays readable. Pass the result to kit_save or poster_variants.",
+         "inputSchema": {"type": "object", "required": ["base", "scheme"], "properties": {"base": {"type": "string"}, "scheme": {"type": "string", "enum": ["monochrome", "analogous", "complementary", "triadic", "split"]}}}},
         {"name": "plugin_list", "description": "List the plugins the operator registered (id, name, description). Webhook URLs are never shown.",
          "inputSchema": {"type": "object", "properties": {}}},
         {"name": "plugin_send", "description": "Render a poster and deliver it to a registered plugin's webhook (JSON with the PNG in base64). Only registered plugin ids are accepted.",
@@ -170,6 +181,12 @@ fn call_tool(name: &str, mut args: Value) -> Result<Vec<Value>, String> {
         "batch_render" => "batch",
         "poster_variants" => "variants",
         "extract_palette" => "palette",
+        "check_poster" => "check",
+        "resize_poster" => "resize",
+        "kit_list" => "kits",
+        "kit_save" => "kit_save",
+        "kit_delete" => "kit_delete",
+        "palette_combine" => "combine",
         "plugin_list" => "plugins",
         "plugin_send" => "plugin_send",
         _ => return Err(format!("unknown tool {name}")),
@@ -234,7 +251,31 @@ fn call_tool(name: &str, mut args: Value) -> Result<Vec<Value>, String> {
                 lines.join("\n")
             ))]
         }
-        "plugins" | "plugin_send" => vec![text(out.to_string())],
+        "resize" => {
+            let mut lines = Vec::new();
+            for v in out["sizes"].as_array().into_iter().flatten() {
+                let doc = save("json", v["document"].to_string().as_bytes())?;
+                let png = match v["image"].is_string() {
+                    true => format!("{} + ", save("png", &b64(&v["image"])?)?.display()),
+                    false => String::new(),
+                };
+                lines.push(format!(
+                    "{} {}x{}: {png}{}",
+                    v["name"].as_str().unwrap_or("?"),
+                    v["width"],
+                    v["height"],
+                    doc.display()
+                ));
+            }
+            vec![text(format!(
+                "Saved {} sizes:\n{}",
+                lines.len(),
+                lines.join("\n")
+            ))]
+        }
+        "check" | "kits" | "kit_save" | "kit_delete" | "combine" | "plugins" | "plugin_send" => {
+            vec![text(out.to_string())]
+        }
         _ => vec![text(out["colors"].to_string())],
     })
 }

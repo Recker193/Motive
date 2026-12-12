@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ENGINE_BASE_URL } from './lib/api'
 import { LANGS, setLang, useI18n, type Lang } from './lib/i18n'
 
@@ -31,6 +31,82 @@ function Plugins() {
   )
 }
 
+type Kit = { id: string; name: string; palette: string[] }
+// Scheme ids are shown as the engine names them; translate them when the real UI lands.
+const SCHEMES = ['monochrome', 'analogous', 'complementary', 'triadic', 'split']
+
+async function engine<T>(path: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(`${ENGINE_BASE_URL}${path}`, {
+    ...init,
+    headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
+  })
+  if (!r.ok) throw new Error(String(r.status))
+  return r.json()
+}
+
+const Swatches = ({ colours }: { colours: string[] }) => (
+  <span className="inline-flex">
+    {colours.map((c) => (
+      <span key={c} title={c} style={{ background: c }} className="inline-block size-6 border border-white/60" />
+    ))}
+  </span>
+)
+
+function Kits() {
+  const { t } = useI18n()
+  const [kits, setKits] = useState<Kit[] | null>(null)
+  const [base, setBase] = useState('#e07a1f')
+  const [scheme, setScheme] = useState(SCHEMES[0])
+  const [palette, setPalette] = useState<string[]>([])
+  const [name, setName] = useState('')
+  const [failed, setFailed] = useState(false)
+  const reload = useCallback(
+    () => engine<{ kits: Kit[] }>('/v1/kits').then((j) => setKits(j.kits)).catch(() => setFailed(true)),
+    [],
+  )
+  useEffect(() => { void reload() }, [reload])
+  useEffect(() => {
+    engine<{ palette: string[] }>('/v1/kits/combine', { method: 'POST', body: JSON.stringify({ base, scheme }) })
+      .then((j) => setPalette(j.palette))
+      .catch(() => setFailed(true))
+  }, [base, scheme])
+  const save = () =>
+    engine('/v1/kits', { method: 'POST', body: JSON.stringify({ name, palette }) })
+      .then(() => { setName(''); return reload() })
+      .catch(() => setFailed(true))
+  const del = (id: string) =>
+    engine(`/v1/kits/${id}`, { method: 'DELETE' }).then(reload).catch(() => setFailed(true))
+  return (
+    <section className="mt-6 text-white">
+      <h2 className="text-[#FFAD00]">{t('kits')}</h2>
+      {failed && <p>{t('pluginsError')}</p>}
+      {kits?.length === 0 && <p>{t('noKits')}</p>}
+      <ul>
+        {kits?.map((k) => (
+          <li key={k.id} className="flex items-center gap-2">
+            <strong>{k.name}</strong> <Swatches colours={k.palette} />
+            <button onClick={() => void del(k.id)} className="underline">{t('remove')}</button>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <label>{t('baseColour')} <input type="color" value={base} onChange={(e) => setBase(e.target.value)} /></label>
+        <label>
+          {t('scheme')}{' '}
+          <select value={scheme} onChange={(e) => setScheme(e.target.value)} className="text-black">
+            {SCHEMES.map((s) => <option key={s}>{s}</option>)}
+          </select>
+        </label>
+        <Swatches colours={palette} />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('kitName')} maxLength={40} className="px-1 text-black" />
+        <button onClick={() => void save()} disabled={!name.trim() || palette.length < 2} className="underline disabled:opacity-50">
+          {t('save')}
+        </button>
+      </div>
+    </section>
+  )
+}
+
 export default function App() {
   const { lang, t } = useI18n()
   return (
@@ -45,6 +121,7 @@ export default function App() {
           ))}
         </select>
       </label>
+      <Kits />
       <Plugins />
     </main>
   )

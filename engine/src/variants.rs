@@ -57,6 +57,9 @@ pub(crate) struct VariantsRequest {
     /// 2..=6 colours `#rrggbb`; default is the Motive palette.
     #[serde(default)]
     palette: Option<Vec<String>>,
+    /// Id of a saved brand kit (`/v1/kits`); used when `palette` is not given.
+    #[serde(default)]
+    kit: Option<String>,
     /// Optional hero photo (base64 PNG/JPEG/WebP).
     #[serde(default)]
     image: Option<String>,
@@ -152,12 +155,12 @@ fn luminance(c: Rgb) -> f32 {
 }
 
 /// WCAG contrast ratio, 1.0..=21.0.
-fn contrast(a: Rgb, b: Rgb) -> f32 {
+pub(crate) fn contrast(a: Rgb, b: Rgb) -> f32 {
     let (la, lb) = (luminance(a), luminance(b));
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
-fn hex(c: Rgb) -> String {
+pub(crate) fn hex(c: Rgb) -> String {
     format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])
 }
 
@@ -713,9 +716,10 @@ pub(crate) fn run(req: &VariantsRequest) -> Result<VariantsResponse, ApiError> {
             "width and height must be between 200 and 4096",
         ));
     }
-    let palette_src: Vec<String> = match &req.palette {
-        Some(p) => p.clone(),
-        None => DEFAULT_PALETTE.iter().map(|s| s.to_string()).collect(),
+    let palette_src: Vec<String> = match (&req.palette, &req.kit) {
+        (Some(p), _) => p.clone(),
+        (None, Some(id)) => crate::kits::palette_of(id)?,
+        (None, None) => DEFAULT_PALETTE.iter().map(|s| s.to_string()).collect(),
     };
     if !(2..=6).contains(&palette_src.len()) {
         return Err(invalid("palette", "palette needs 2 to 6 colours"));
@@ -895,6 +899,7 @@ mod tests {
                     width: cw,
                     height: ch,
                     palette: None,
+                    kit: None,
                     image: None,
                     seed,
                     count: 6,

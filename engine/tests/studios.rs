@@ -174,6 +174,12 @@ fn mcp_server_lists_tools_and_renders_to_a_file() {
             "animate_poster",
             "batch_render",
             "poster_variants",
+            "check_poster",
+            "resize_poster",
+            "kit_list",
+            "kit_save",
+            "kit_delete",
+            "palette_combine",
             "plugin_list",
             "plugin_send",
             "blender_status",
@@ -675,4 +681,59 @@ fn plugin_tools_list_without_urls_and_deliver_to_the_registered_webhook() {
     );
     assert_eq!(unknown["result"]["isError"], true);
     let _ = std::fs::remove_file(reg);
+}
+
+#[tokio::test]
+async fn check_and_resize_routes_work_end_to_end() {
+    let req = blank(json!([
+        {"type": "shape", "shape": "rect", "x": 0, "y": 0, "w": 200, "h": 200, "color": "#f5f5f5"},
+        {"type": "text", "text": "PALE", "x": 20, "y": 40, "size": 60, "color": "#fafafa"}]));
+    let (status, body) = post("/v1/check", req.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["ok"], false);
+    assert_eq!(body["issues"][0]["kind"], "low_contrast");
+
+    let (status, body) = post(
+        "/v1/resize",
+        json!({"render": req, "targets": [{"name": "wide", "width": 400, "height": 200}]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["sizes"][0]["document"]["layers"][0]["w"], 400);
+    assert!(body["sizes"][0]["image"].is_string());
+}
+
+#[test]
+fn kit_tools_save_combine_and_feed_variants_over_mcp() {
+    let kits = std::env::temp_dir().join(format!("motive-kits-mcp-{}.json", std::process::id()));
+    let out = std::env::temp_dir().join(format!("motive-kits-out-{}", std::process::id()));
+    let mut mcp = Mcp::start(&[
+        ("MOTIVE_KITS", kits.display().to_string()),
+        ("MOTIVE_MCP_OUT", out.display().to_string()),
+    ]);
+    let combo = mcp.call(
+        "palette_combine",
+        json!({"base": "#E07A1F", "scheme": "triadic"}),
+    );
+    let palette: Value =
+        serde_json::from_str(combo["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let saved = mcp.call(
+        "kit_save",
+        json!({"name": "Test Kit", "palette": palette["palette"]}),
+    );
+    assert_eq!(saved["result"]["isError"], false, "{saved}");
+    let v = mcp.call(
+        "poster_variants",
+        json!({"title": "Hello", "kit": "test-kit", "count": 1}),
+    );
+    assert_eq!(v["result"]["isError"], false, "{v}");
+    let missing = mcp.call(
+        "poster_variants",
+        json!({"title": "Hello", "kit": "nope", "count": 1}),
+    );
+    assert_eq!(missing["result"]["isError"], true);
+    let del = mcp.call("kit_delete", json!({"id": "test-kit"}));
+    assert_eq!(del["result"]["isError"], false, "{del}");
+    let _ = std::fs::remove_file(kits);
+    let _ = std::fs::remove_dir_all(out);
 }

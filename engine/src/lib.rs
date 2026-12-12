@@ -3,7 +3,7 @@ use axum::{
     extract::{DefaultBodyLimit, rejection::JsonRejection},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use image::{
@@ -17,10 +17,13 @@ use std::io::Cursor;
 mod animate;
 mod batch;
 pub mod blender;
+mod check;
 pub mod filter;
 pub mod grade;
+mod kits;
 pub mod palette;
 mod plugins;
+mod resize;
 mod svg;
 mod text;
 mod variants;
@@ -43,6 +46,11 @@ pub fn app() -> Router {
         .route("/v1/svg", post(svg::handle))
         .route("/v1/batch", post(batch::handle))
         .route("/v1/variants", post(variants::handle))
+        .route("/v1/check", post(check::handle))
+        .route("/v1/resize", post(resize::handle))
+        .route("/v1/kits", get(kits::list).post(kits::create))
+        .route("/v1/kits/combine", post(kits::combine))
+        .route("/v1/kits/{id}", delete(kits::remove))
         .route("/v1/plugins", get(plugins::list))
         .route("/v1/plugins/{id}/send", post(plugins::send))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
@@ -248,6 +256,12 @@ pub fn call(endpoint: &str, body: Value) -> Result<Value, (u16, Value)> {
         "palette" => parse(body).and_then(palette::run).map(to_value),
         "batch" => parse(body).and_then(|r| batch::run(&r)).map(to_value),
         "variants" => parse(body).and_then(|r| variants::run(&r)).map(to_value),
+        "check" => parse(body).and_then(|r| check::run(&r)),
+        "resize" => parse(body).and_then(|r| resize::run(&r)),
+        "kits" => kits::list_json(),
+        "kit_save" => parse(body).and_then(kits::save_json),
+        "kit_delete" => kits::delete_json(body["id"].as_str().unwrap_or_default()),
+        "combine" => parse(body).and_then(|r| kits::combine_json(&r)),
         "plugins" => plugins::list_json(),
         "plugin_send" => {
             let id = body["plugin"].as_str().unwrap_or_default().to_string();
