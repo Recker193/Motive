@@ -11,6 +11,7 @@ import {
   splitClip,
   totalDuration,
   uid,
+  type ClipGrade,
   type VideoClip,
   type VideoTimeline,
 } from "./model";
@@ -22,10 +23,39 @@ function isDrawable(asset: SuiteAsset): boolean {
   return DRAWABLE.has(asset.kind);
 }
 
+function GradeSlider({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <label className="block text-xs font-semibold text-motive-tangerine">
+      <span className="flex justify-between">
+        {label}
+        <span className="font-mono text-motive-cream/80">{value.toFixed(2)}</span>
+      </span>
+      <input
+        type="range"
+        min={-1}
+        max={1}
+        step={0.05}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+        className="w-full accent-motive-tangerine"
+      />
+    </label>
+  );
+}
+
 export default function VideoStudio({ assets }: AppProps) {
   const [timeline, setTimeline] = useState<VideoTimeline>(() =>
     emptyTimeline(1080, 1080),
   );
+  const [page, setPage] = useState<"edit" | "colour">("edit");
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
   const [playhead, setPlayhead] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -131,6 +161,33 @@ export default function VideoStudio({ assets }: AppProps) {
     }));
   }
 
+  function updateGrade(id: string, key: keyof ClipGrade, value: number) {
+    setTimeline((current) => ({
+      ...current,
+      clips: current.clips.map((clip) =>
+        clip.id === id
+          ? { ...clip, grade: { ...clip.grade, [key]: clamp(value, -1, 1) } }
+          : clip,
+      ),
+    }));
+  }
+
+  function copyGradeToAll() {
+    if (!selectedClip) return;
+    const grade = { ...selectedClip.grade };
+    setTimeline((current) => ({
+      ...current,
+      clips: current.clips.map((clip) => ({ ...clip, grade: { ...grade } })),
+    }));
+    setNote(`Copied the grade from “${selectedClip.name}” to all ${timeline.clips.length} clips.`);
+  }
+
+  function resetGrade() {
+    if (!selectedClip) return;
+    updateClip(selectedClip.id, { grade: { ...NEUTRAL_GRADE } });
+    setNote("Clip grade reset.");
+  }
+
   function removeClip(id: string) {
     const remaining = timeline.clips.filter((clip) => clip.id !== id);
     setTimeline((current) => ({ ...current, clips: remaining }));
@@ -211,6 +268,30 @@ export default function VideoStudio({ assets }: AppProps) {
 
   return (
     <div className="space-y-6">
+      <nav className="flex flex-wrap gap-2" aria-label="Video pages">
+        {(
+          [
+            { id: "edit", label: "Edit", hint: "Timeline and titles" },
+            { id: "colour", label: "Colour", hint: "Per-clip grade" },
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={page === item.id}
+            onClick={() => setPage(item.id)}
+            className={`rounded-lg border px-4 py-2 text-left text-sm ${CHROME.focus} ${
+              page === item.id
+                ? "border-motive-tangerine bg-motive-velvet text-motive-cream"
+                : "border-motive-wood text-motive-cream/80 hover:border-motive-tangerine"
+            }`}
+          >
+            <span className="block font-semibold">{item.label}</span>
+            <span className="block text-xs opacity-80">{item.hint}</span>
+          </button>
+        ))}
+      </nav>
+
       <div className="grid gap-6 lg:grid-cols-[1.05fr_1fr]">
         <Panel
           title="Program monitor"
@@ -263,21 +344,95 @@ export default function VideoStudio({ assets }: AppProps) {
           </p>
         </Panel>
 
-        <Panel
-          title="Shelf"
-          subtitle="Add an image, GIF, 2D design or 3D render as a clip."
-          aside={<Badge tone="mock">{addable.length} usable</Badge>}
-        >
-          {addable.length === 0 ? (
-            <p className={`text-sm ${CHROME.muted}`}>
-              The shelf has nothing drawable yet. Publish an image from the 2D app, or a render from 3D.
-            </p>
-          ) : (
-            <AssetShelf assets={addable} onPick={addClip} pickLabel="Add clip" />
-          )}
-        </Panel>
+        {page === "edit" ? (
+          <Panel
+            title="Shelf"
+            subtitle="Add an image, GIF, 2D design or 3D render as a clip."
+            aside={<Badge tone="mock">{addable.length} usable</Badge>}
+          >
+            {addable.length === 0 ? (
+              <p className={`text-sm ${CHROME.muted}`}>
+                The shelf has nothing drawable yet. Publish an image from the 2D app, or a render from 3D.
+              </p>
+            ) : (
+              <AssetShelf assets={addable} onPick={addClip} pickLabel="Add clip" />
+            )}
+          </Panel>
+        ) : (
+          <Panel
+            title="Colour"
+            subtitle="Grade the selected clip, then copy the look to the whole timeline."
+            aside={<Badge tone="accent">per clip</Badge>}
+          >
+            {timeline.clips.length === 0 ? (
+              <p className={`text-sm ${CHROME.muted}`}>
+                Add clips on the Edit page before grading.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                <label className="block text-xs font-semibold text-motive-tangerine">
+                  Clip
+                  <select
+                    value={selectedClip?.id ?? ""}
+                    onChange={(event) => setSelectedClipId(event.target.value)}
+                    className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  >
+                    <option value="" disabled>
+                      Select a clip
+                    </option>
+                    {timeline.clips.map((clip, index) => (
+                      <option key={clip.id} value={clip.id}>
+                        {index + 1}. {clip.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {selectedClip ? (
+                  <>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <GradeSlider
+                        label="Exposure"
+                        value={selectedClip.grade.exposure}
+                        onChange={(value) => updateGrade(selectedClip.id, "exposure", value)}
+                      />
+                      <GradeSlider
+                        label="Contrast"
+                        value={selectedClip.grade.contrast}
+                        onChange={(value) => updateGrade(selectedClip.id, "contrast", value)}
+                      />
+                      <GradeSlider
+                        label="Saturation"
+                        value={selectedClip.grade.saturation}
+                        onChange={(value) => updateGrade(selectedClip.id, "saturation", value)}
+                      />
+                      <GradeSlider
+                        label="Temperature"
+                        value={selectedClip.grade.temperature}
+                        onChange={(value) => updateGrade(selectedClip.id, "temperature", value)}
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button onClick={copyGradeToAll}>Copy grade to all</Button>
+                      <Button variant="secondary" onClick={resetGrade}>
+                        Reset grade
+                      </Button>
+                    </div>
+                    <p className={`text-xs ${CHROME.muted}`}>
+                      Exposure, contrast, saturation and temperature are stored per clip in the timeline document.
+                    </p>
+                  </>
+                ) : (
+                  <p className={`text-sm ${CHROME.muted}`}>Select a clip to grade it.</p>
+                )}
+              </div>
+            )}
+          </Panel>
+        )}
       </div>
 
+      {page === "edit" ? (
+        <>
       <Panel
         title="Timeline"
         subtitle="One video track, left to right. Select a clip to trim, split, reorder or set its transition."
@@ -481,6 +636,8 @@ export default function VideoStudio({ assets }: AppProps) {
           </div>
         )}
       </Panel>
+        </>
+      ) : null}
 
       {note ? (
         <p role="status" className="rounded-lg border border-motive-wood bg-motive-wood/20 p-3 text-sm">
