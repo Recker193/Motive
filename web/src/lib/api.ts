@@ -159,6 +159,15 @@ export interface LoginResponse {
   token_type: string;
 }
 
+export interface EngineAnimateBlock {
+  dx?: number;
+  dy?: number;
+  scale?: number;
+  opacity?: number;
+  start?: number;
+  end?: number;
+}
+
 export interface EngineRectLayer {
   type: "shape";
   shape: "rect";
@@ -169,6 +178,7 @@ export interface EngineRectLayer {
   color: string;
   opacity?: number;
   to_opacity?: number;
+  animate?: EngineAnimateBlock;
 }
 
 export interface EngineImageLayer {
@@ -180,6 +190,7 @@ export interface EngineImageLayer {
   h: number;
   fit?: "fill" | "cover";
   filter?: string;
+  animate?: EngineAnimateBlock;
 }
 
 export interface EngineTextLayer {
@@ -189,6 +200,7 @@ export interface EngineTextLayer {
   y: number;
   size: number;
   color: string;
+  animate?: EngineAnimateBlock;
 }
 
 export type EngineLayer = EngineRectLayer | EngineImageLayer | EngineTextLayer;
@@ -208,6 +220,20 @@ export interface EngineRenderResponse {
 
 export interface EnginePaletteResponse {
   colors: string[];
+}
+
+export interface EngineAnimateRequest {
+  render: EngineRenderRequest;
+  frames: number;
+  fps: number;
+}
+
+export interface EngineAnimateResponse {
+  image: string;
+  width: number;
+  height: number;
+  frames: number;
+  fps: number;
 }
 
 export interface EngineHealth {
@@ -289,6 +315,12 @@ export async function engineRender(
   payload: EngineRenderRequest,
 ): Promise<EngineRenderResponse> {
   return engineJson<EngineRenderResponse>("/v1/render", payload);
+}
+
+export async function engineAnimate(
+  payload: EngineAnimateRequest,
+): Promise<EngineAnimateResponse> {
+  return engineJson<EngineAnimateResponse>("/v1/animate", payload);
 }
 
 export async function engineHealth(): Promise<EngineHealth> {

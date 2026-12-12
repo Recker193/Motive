@@ -3,6 +3,7 @@ import {
   ApiError,
   ENGINE_BASE_URL,
   createProject,
+  engineAnimate,
   enginePalette,
   engineRender,
   fetchAssetBlob,
@@ -10,6 +11,7 @@ import {
   login,
   probeServices,
   uploadAsset,
+  type EngineAnimateRequest,
   type EngineRenderRequest,
   type Project,
 } from "./lib/api";
@@ -53,6 +55,15 @@ interface Reference {
   origin: "ai" | "upload";
   filename: string;
   pngDataUrl: string;
+}
+
+interface Motion {
+  gifDataUrl: string;
+  assetId: number | null;
+  filename: string;
+  fromVersion: number;
+  frames: number;
+  fps: number;
 }
 
 function errorMessage(error: unknown): string {
@@ -105,6 +116,45 @@ function slug(input: string): string {
   );
 }
 
+function half(value: number): number {
+  return Math.max(0, Math.round(value / 2));
+}
+
+/** The animate stage renders at most 720px, so the still is halved first. */
+function halveRequest(request: EngineRenderRequest): EngineRenderRequest {
+  return {
+    ...request,
+    width: half(request.width),
+    height: half(request.height),
+    layers: request.layers.map((layer) => {
+      if (layer.type === "image") {
+        return {
+          ...layer,
+          x: half(layer.x),
+          y: half(layer.y),
+          w: half(layer.w),
+          h: half(layer.h),
+        };
+      }
+      if (layer.type === "shape") {
+        return {
+          ...layer,
+          x: half(layer.x),
+          y: half(layer.y),
+          w: half(layer.w),
+          h: half(layer.h),
+        };
+      }
+      return {
+        ...layer,
+        x: half(layer.x),
+        y: half(layer.y),
+        size: Math.max(8, half(layer.size)),
+      };
+    }),
+  };
+}
+
 export default function App() {
   /* ---------------------------------------------------------- session */
   const [signedIn, setSignedIn] = useState(false);
@@ -130,6 +180,8 @@ export default function App() {
   const [versions, setVersions] = useState<Version[]>([]);
   const [currentVersion, setCurrentVersion] = useState(0);
   const [rendering, setRendering] = useState(false);
+  const [motion, setMotion] = useState<Motion | null>(null);
+  const [animating, setAnimating] = useState(false);
 
   /* ------------------------------------------------------------ chrome */
   const [error, setError] = useState<string | null>(null);
@@ -356,6 +408,68 @@ export default function App() {
     setTitle(version.title);
     setFilter(version.filter);
     setAccent(version.accent);
+  }
+
+  /** The still that produced the current version, at half size, with motion. */
+  function animationRequest(version: Version, reference: Reference): EngineAnimateRequest {
+    const still = halveRequest(
+      buildRequest(reference, version.title, version.filter, version.accent),
+    );
+    const last = still.layers.length - 1;
+    const layers = still.layers.map((layer, index) => {
+      if (layer.type === "image") {
+        return { ...layer, animate: { scale: 1.15 } };
+      }
+      if (layer.type === "text") {
+        return { ...layer, animate: { dx: -600, start: 0.15, end: 0.6 } };
+      }
+      // The accent rule is the last layer; the fade scrim above keeps its own state.
+      if (index === last) {
+        return { ...layer, animate: { scale: 0.1, opacity: 0, start: 0.55, end: 0.9 } };
+      }
+      return layer;
+    });
+    return { render: { ...still, layers }, frames: 24, fps: 12 };
+  }
+
+  async function handleAnimate() {
+    if (!project || !selectedReference || !activeVersion) return;
+    setError(null);
+    setAnimating(true);
+    try {
+      const response = await engineAnimate(
+        animationRequest(activeVersion, selectedReference),
+      );
+      // Upload the GIF so it is a project asset and the lineage can point at it.
+      let assetId: number | null = null;
+      let filename = "motion.gif";
+      try {
+        const binary = atob(response.image);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index += 1) {
+          bytes[index] = binary.charCodeAt(index);
+        }
+        const file = new File([bytes], "motion.gif", { type: "image/gif" });
+        const asset = await uploadAsset(project.id, file);
+        assetId = asset.id;
+        filename = asset.filename;
+      } catch (cause) {
+        // The preview is still useful even if the upload failed; show the error.
+        fail(cause);
+      }
+      setMotion({
+        gifDataUrl: `data:image/gif;base64,${response.image}`,
+        assetId,
+        filename,
+        fromVersion: activeVersion.index,
+        frames: response.frames,
+        fps: response.fps,
+      });
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      setAnimating(false);
+    }
   }
 
   function handleExport() {
@@ -832,6 +946,44 @@ export default function App() {
                       ))}
                     </ul>
                   )}
+                </Panel>
+
+                <Panel
+                  title="Motion"
+                  subtitle="Animates the current version at half size (540×675), then stores the GIF with the project."
+                  aside={motion ? <Badge tone="accent">motion ← v{motion.fromVersion}</Badge> : null}
+                >
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button
+                      onClick={() => void handleAnimate()}
+                      busy={animating}
+                      busyLabel="Animating"
+                      disabled={!activeVersion}
+                    >
+                      Animate poster
+                    </Button>
+                    {motion ? (
+                      <span className={`text-xs ${CHROME.muted}`}>
+                        origin: engine · {motion.frames} frames @ {motion.fps} fps ·{" "}
+                        {motion.assetId === null
+                          ? `${motion.filename} (not uploaded)`
+                          : `${motion.filename} · asset #${motion.assetId}`}
+                      </span>
+                    ) : (
+                      <span className={`text-xs ${CHROME.muted}`}>
+                        Fade in the title, settle the accent rule, push into the photo.
+                      </span>
+                    )}
+                  </div>
+                  {motion ? (
+                    <div className="mt-4 max-w-sm overflow-hidden rounded-lg border border-motive-wood bg-[#0B0D1A]">
+                      <img
+                        src={motion.gifDataUrl}
+                        alt={`Animated poster from version ${motion.fromVersion}`}
+                        className="block h-auto w-full"
+                      />
+                    </div>
+                  ) : null}
                 </Panel>
 
                 <Panel title="Lineage" subtitle="Written next to the PNG as motive-lineage.json.">
