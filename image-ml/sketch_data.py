@@ -141,6 +141,45 @@ def good_hand(rng: np.random.Generator) -> list[np.ndarray]:
     return [(line * 100).astype(np.float32)]
 
 
+def good_foot(rng: np.random.Generator) -> list[np.ndarray]:
+    """A foot with visible toes: from above, or from the side with the ankle.
+
+    Quick, Draw! has few of these, and without them round toes look like fingers.
+    Toes are short and lie along one slanted edge; fingers are long and spread.
+    """
+    toes = int(rng.integers(4, 6))
+    widths = np.array([1.5, 1.05, 0.95, 0.88, 0.8])[:toes] * rng.uniform(0.9, 1.1, toes)
+    edges = np.concatenate([[0], np.cumsum(widths)]) / widths.sum()
+    length = rng.uniform(0.1, 0.28)
+    bumps = []
+    above = rng.random() < 0.5
+    # The row of toes: from above it crosses the foot, from the side it runs along the tip.
+    first, last = ((0.0, 0.0), (0.95, rng.uniform(0.15, 0.4))) if above else ((1.75, 0.95), (1.2, rng.uniform(0.45, 0.65)))
+    first, last = np.array(first), np.array(last)
+    along = (last - first) / np.hypot(*(last - first))
+    outward = np.array([along[1], -along[0]])
+    for a, b in zip(edges[:-1], edges[1:]):
+        turn = np.linspace(0, np.pi, 9)
+        middle, half = first + (last - first) * (a + b) / 2, (last - first) * (b - a) / 2
+        bumps.append(middle - np.cos(turn)[:, None] * half + np.sin(turn)[:, None] * outward * length * rng.uniform(0.8, 1.15))
+    tips = np.concatenate(bumps)
+    if above:
+        heel = rng.uniform(1.8, 2.5)
+        turn = np.linspace(0, np.pi, 12)
+        wide = rng.uniform(0.28, 0.4)
+        end = np.stack([0.5 + wide * np.cos(turn), heel + wide * np.sin(turn)], 1)
+        line = np.concatenate([tips, [[0.98, 0.8], [0.8, 1.3]], end, [[0.2 - rng.uniform(0, 0.1), 1.2], [0.0, 0.5], [0.0, 0.0]]])
+        strokes = [line]
+    else:
+        leg = -rng.uniform(0.2, 0.9)
+        line = np.concatenate([[[0.0, leg], [0.02, 0.3], [-0.12, 0.75], [0.0, 0.98], [0.8, 0.95 - rng.uniform(0, 0.1)]], tips, [[0.8, 0.35], [0.55, 0.1], [0.55, leg]]])
+        strokes = [line]
+    tilt = rng.normal(0, 0.3)
+    spin = np.array([[np.cos(tilt), np.sin(tilt)], [-np.sin(tilt), np.cos(tilt)]])
+    shape = np.array([rng.choice([-1, 1]) * rng.uniform(0.85, 1.2), 1.0])
+    return [((s + rng.normal(0, 0.012, s.shape)) * shape @ spin * 100).astype(np.float32) for s in strokes]
+
+
 def draw(canvas: np.ndarray, strokes: list[np.ndarray], x: float, y: float, size: float, thickness: int) -> None:
     """Draw strokes so that their longest side is `size` pixels, top-left at (x, y)."""
     everything = np.concatenate(strokes)
@@ -174,11 +213,45 @@ class Sampler:
             line = np.round(np.array([start, end]) * 16).astype(np.int32)
             cv2.polylines(canvas, [line], False, 255, thickness, cv2.LINE_AA, 4)
 
-    def hand_picture(self) -> np.ndarray:
-        """A correct hand, half of the time with lines of the arm or body next to it."""
+    def _outline(self, canvas: np.ndarray, thickness: int) -> None:
+        """Some sides of a wobbly four-sided shape."""
+        rng = self.rng
+        wide, high = rng.uniform(0.15, 0.45, 2)
+        corners = np.array([[-wide, -high], [wide, -high], [wide, high], [-wide, high], [-wide, -high]]) + rng.normal(0, 0.05, (5, 2))
+        corners = np.roll(corners[:4], int(rng.integers(4)), 0) if rng.random() < 0.6 else corners
+        corners = corners[: int(rng.integers(2, len(corners) + 1))]
+        tilt = rng.normal(0, 0.3)
+        spin = np.array([[np.cos(tilt), np.sin(tilt)], [-np.sin(tilt), np.cos(tilt)]])
+        line = [(corners @ spin * 100).astype(np.float32)]
+        if rng.random() < 0.5:
+            line = rounded(line)
+        size = SIDE * rng.uniform(0.5, 0.95)
+        draw(canvas, line, rng.uniform(0, SIDE - size), rng.uniform(0, SIDE - size), size, thickness)
+
+    def _body(self, canvas: np.ndarray, thickness: int) -> None:
+        """A random window on a trunk and two legs, without arms or feet."""
+        rng = self.rng
+        chest, waist, ankle = rng.uniform(0.25, 0.45), rng.uniform(0.2, 0.45), rng.uniform(0.25, 0.5)
+        belt, crotch, end = rng.uniform(0.7, 1.1), rng.uniform(0.9, 1.3), rng.uniform(1.8, 2.4)
+        gap = rng.uniform(0.02, 0.15)
+        lines = [[(-chest, 0), (-waist, belt), (-ankle, end)], [(chest, 0), (waist, belt), (ankle, end)]]
+        lines += [[(0, crotch), (-gap, end)], [(0, crotch), (gap, end)]]
+        if rng.random() < 0.6:
+            lines.append([(-waist, belt), (waist, belt)])
+        if rng.random() < 0.3:
+            lines += [[(-ankle, end), (-gap, end)], [(gap, end), (ankle, end)]]
+        zoom = SIDE / rng.uniform(0.7, 2.4)
+        corner = np.array([rng.uniform(-0.6, 0.0), rng.uniform(-0.2, 1.5)])
+        wobble = rng.uniform(0, 0.04)
+        for line in lines:
+            points = (np.array(line) + rng.normal(0, wobble, (len(line), 2)) - corner) * zoom
+            cv2.polylines(canvas, [np.round(points * 16).astype(np.int32)], False, 255, thickness, cv2.LINE_AA, 4)
+
+    def made_picture(self, strokes: list[np.ndarray]) -> np.ndarray:
+        """A generated hand or foot, half of the time with lines of the body next to it."""
         rng, canvas = self.rng, np.zeros((SIDE, SIDE), dtype=np.uint8)
         size, thickness = SIDE * rng.uniform(0.72, 0.92), int(rng.integers(1, 3))
-        draw(canvas, good_hand(rng), rng.uniform(0, SIDE - size), rng.uniform(0, SIDE - size), size, thickness)
+        draw(canvas, strokes, rng.uniform(0, SIDE - size), rng.uniform(0, SIDE - size), size, thickness)
         if rng.random() < 0.5:
             self._clutter(canvas, thickness)
         return canvas
@@ -187,7 +260,7 @@ class Sampler:
         rng = self.rng
         canvas = np.zeros((SIDE, SIDE), dtype=np.uint8)
         thickness = int(rng.integers(1, 3))
-        label = int(rng.integers(len(LABELS)))
+        label = OTHER if rng.random() < 0.3 else int(rng.integers(OTHER))
         if label != OTHER:
             size = SIDE * rng.uniform(0.6, 0.9)
             room = SIDE - size
@@ -195,16 +268,23 @@ class Sampler:
             strokes = drawings.get(int(rng.integers(len(drawings))))
             if rng.random() < 0.7:
                 strokes = rounded(strokes)
+            tilt, flip = rng.normal(0, 0.25), rng.choice([-1, 1])  # people draw both sides, and not quite upright
+            spin = np.array([[np.cos(tilt), np.sin(tilt)], [-np.sin(tilt), np.cos(tilt)]])
+            strokes = [(stroke * [flip, 1]) @ spin for stroke in strokes]
             draw(canvas, strokes, rng.uniform(0, room), rng.uniform(0, room), size, thickness)
             if rng.random() < 0.4:
                 self._clutter(canvas, thickness)
             return canvas, label
 
         kind = rng.random()
-        if kind < 0.4:  # an object that is not a body part
+        if kind < 0.35:  # plain outlines, or a window on a body with trousers
+            (self._outline if rng.random() < 0.4 else self._body)(canvas, thickness)
+            if rng.random() < 0.5:
+                self._clutter(canvas, thickness)
+        elif kind < 0.55:  # an object that is not a body part
             size = SIDE * rng.uniform(0.6, 0.9)
             draw(canvas, self._any(self.others), rng.uniform(0, SIDE - size), rng.uniform(0, SIDE - size), size, thickness)
-        elif kind < 0.65:  # only a fragment of something
+        elif kind < 0.72:  # only a fragment of something
             size = SIDE * rng.uniform(2.2, 3.5)
             draw(canvas, self._any(self.parts), -rng.uniform(0.2, 0.6) * size, -rng.uniform(0.2, 0.6) * size, size, thickness)
         elif kind < 0.95:  # several small drawings: a whole character, not one part
@@ -217,12 +297,14 @@ class Sampler:
         return canvas, OTHER
 
     def batch(self, count: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Pictures, labels, and which pictures are generated hands (the second half)."""
-        half = count // 2
-        pictures, labels = zip(*(self.picture() for _ in range(half)))
-        pictures += tuple(self.hand_picture() for _ in range(count - half))
-        labels += (PARTS.index("hand"),) * (count - half)
-        return np.stack(pictures)[:, None].astype(np.float32) / 255.0, np.array(labels, dtype=np.int64), np.arange(count) >= half
+        """Pictures, labels, and which pictures are generated: as many hands as feet, a quarter in all."""
+        each = count // 8
+        real = count - 2 * each
+        pictures, labels = zip(*(self.picture() for _ in range(real)))
+        pictures += tuple(self.made_picture(good_hand(self.rng)) for _ in range(each))
+        pictures += tuple(self.made_picture(good_foot(self.rng)) for _ in range(each))
+        labels += (PARTS.index("hand"),) * each + (PARTS.index("foot"),) * each
+        return np.stack(pictures)[:, None].astype(np.float32) / 255.0, np.array(labels, dtype=np.int64), np.arange(count) >= real
 
 
 if __name__ == "__main__":

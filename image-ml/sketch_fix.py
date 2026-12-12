@@ -23,7 +23,7 @@ from sketch_data import LABELS, OTHER, PARTS, SIDE, good_hand
 MODEL_FILE = Path(__file__).resolve().parent / "models" / "sketch_reader.onnx"
 MARGIN = 0.1
 MIN_BOX = 24
-READ_CONFIDENCE = 0.6
+READ_CONFIDENCE = 0.5
 INK = 0.35
 GRID = 128  # working size for matching hands
 MAX_SHIFT = 0.12  # a line never moves further than this share of the box
@@ -160,6 +160,22 @@ def _whole_strokes(ink: np.ndarray, box: list[int]) -> list[int]:
     return [int(left), int(top), int(min(right + room, ink.shape[1]) - left), int(min(bottom + room, ink.shape[0]) - top)]
 
 
+def _feet_on_the_ground(ink: np.ndarray, found: list[dict], chances: list[np.ndarray]) -> None:
+    """On a standing figure, a "hand" at the ground is a foot; toes look like fingers.
+
+    The confidence becomes the reader's own for "foot", so the page shows it as not sure.
+    """
+    # shortcut: a figure doing a handstand or touching the ground is named wrong, needs a pose reader.
+    face = next((item["box"] for item in found if item["part"] == "face"), None)
+    rows = np.flatnonzero((ink > INK).any(1))
+    if face is None or rows[-1] - rows[0] < 4 * face[3]:
+        return
+    for item, chance in zip(found, chances):
+        middle = item["box"][1] + item["box"][3] / 2
+        if item["part"] == "hand" and middle - rows[0] > 0.8 * (rows[-1] - rows[0]):
+            item.update(part="foot", confidence=round(float(chance[LABELS.index("foot")]), 4))
+
+
 def read(rgba: np.ndarray) -> list[dict]:
     """Name the body parts in a drawing, best first."""
     _check(rgba)
@@ -174,6 +190,7 @@ def read(rgba: np.ndarray) -> list[dict]:
         [_run(np.stack([_picture(ink, box) for box in boxes[i : i + 32]])) for i in range(0, len(boxes), 32)]
     )
     found: list[dict] = []
+    used: list[np.ndarray] = []
     cut = np.array([_cut(ink, box) for box in boxes])
     for index in np.argsort(-chances[:, :OTHER].max(1)):
         label, confidence = int(chances[index].argmax()), float(chances[index].max())
@@ -189,8 +206,10 @@ def read(rgba: np.ndarray) -> list[dict]:
             ]
             best = max(same, key=lambda i: chances[i, label] - cut[i])
             found.append({"part": LABELS[label], "box": boxes[best], "confidence": round(float(chances[best, label]), 4)})
+            used.append(chances[best])
         if len(found) == 8:
             break
+    _feet_on_the_ground(ink, found, used)
     height, width = rgba.shape[:2]
     for item in found:
         x, y, w, h = (int(v / scale) for v in _whole_strokes(ink, item["box"]))

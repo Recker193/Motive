@@ -291,6 +291,8 @@ $("file").addEventListener("change", (event) => {
 });
 
 /* ---------- parts overlay ---------- */
+const SURE = 0.75; // below this, a name is shown as a question
+const partName = (part) => Number(part.confidence) < SURE ? `${part.part}?` : part.part;
 function renderParts() {
   octx.clearRect(0, 0, W, H);
   state.parts.forEach((part, index) => {
@@ -299,7 +301,7 @@ function renderParts() {
     octx.lineWidth = selected ? 3 : 2;
     octx.strokeStyle = selected ? "#e8b95c" : "#7cc4ff";
     octx.strokeRect(x, y, w, h);
-    const label = `${part.part} ${Number(part.confidence).toFixed(2)}`;
+    const label = `${partName(part)} ${Number(part.confidence).toFixed(2)}`;
     octx.font = "14px system-ui, sans-serif";
     const tw = octx.measureText(label).width + 10;
     octx.fillStyle = selected ? "#e8b95c" : "#7cc4ff";
@@ -393,11 +395,11 @@ function renderList() {
     const chip = document.createElement("div");
     const selected = state.selected && state.selected.index === index;
     chip.className = "chip" + (selected ? " sel" : "");
-    chip.innerHTML = `<b>${part.part}</b><span class="muted">${Number(part.confidence).toFixed(2)}</span>`;
+    chip.innerHTML = `<b>${partName(part)}</b><span class="muted">${Number(part.confidence).toFixed(2)}${Number(part.confidence) < SURE ? " not sure" : ""}</span>`;
     chip.addEventListener("click", () => {
       state.selected = { ...part, index };
       renderParts(); renderList();
-      message(`Selected ${part.part}.`);
+      message(Number(part.confidence) < SURE ? `Selected ${part.part}, but the reader is not sure. Check it before you press Fix.` : `Selected ${part.part}.`);
       busy(false);
     });
     box.appendChild(chip);
