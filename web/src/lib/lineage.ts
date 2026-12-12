@@ -87,8 +87,26 @@ export function buildLineage(input: {
   motion?: MotionRef | null;
   soundtrack?: SoundtrackRef | null;
 }): Lineage {
-  const motion = input.motion ?? null;
-  const soundtrack = input.soundtrack ?? null;
+  // Copy only the reference fields: the UI state also carries the GIF data URL
+  // and the audio blob URL, which must not end up in the exported file.
+  const motion: MotionRef | null = input.motion
+    ? {
+        assetId: input.motion.assetId,
+        filename: input.motion.filename,
+        fromVersion: input.motion.fromVersion,
+        frames: input.motion.frames,
+        fps: input.motion.fps,
+        origin: input.motion.origin,
+      }
+    : null;
+  const soundtrack: SoundtrackRef | null = input.soundtrack
+    ? {
+        assetId: input.soundtrack.assetId,
+        filename: input.soundtrack.filename,
+        prompt: input.soundtrack.prompt,
+        origin: input.soundtrack.origin,
+      }
+    : null;
   return {
     app: "Motive",
     exportedAt: new Date().toISOString(),
