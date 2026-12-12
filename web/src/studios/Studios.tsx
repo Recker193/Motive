@@ -344,7 +344,14 @@ export default function Studios({
   // Extra layers selected with Shift-click or a marquee; `selected` is the primary one.
   const [group, setGroup] = useState<number[]>([]);
   const selection = [selected, ...group.filter((i) => i !== selected && i < doc.layers.length)];
-  const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  type Box = { x0: number; y0: number; x1: number; y1: number };
+  const [marquee, setMarqueeState] = useState<Box | null>(null);
+  // Mirrors `marquee` so pointer-up sees the last rectangle even before React re-renders.
+  const marqueeRef = useRef<Box | null>(null);
+  function setMarquee(box: Box | null) {
+    marqueeRef.current = box;
+    setMarqueeState(box);
+  }
 
   function selectOne(i: number) {
     setSelected(i);
@@ -626,15 +633,19 @@ export default function Studios({
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
+    // Apply the last pointer position instead of dropping it, or a quick drag loses its end.
+    const last = pendingPointerRef.current;
     pendingPointerRef.current = null;
+    if (last && drag.current) applyPointerMove(last.clientX, last.clientY, last.shiftKey);
     const d = drag.current;
     drag.current = null;
-    if (d?.mode !== "marquee" || !marquee) return;
+    const box = marqueeRef.current;
+    if (d?.mode !== "marquee" || !box) return;
     const r = {
-      x0: Math.min(marquee.x0, marquee.x1),
-      y0: Math.min(marquee.y0, marquee.y1),
-      x1: Math.max(marquee.x0, marquee.x1),
-      y1: Math.max(marquee.y0, marquee.y1),
+      x0: Math.min(box.x0, box.x1),
+      y0: Math.min(box.y0, box.y1),
+      x1: Math.max(box.x0, box.x1),
+      y1: Math.max(box.y0, box.y1),
     };
     setMarquee(null);
     if (r.x1 - r.x0 < 4 && r.y1 - r.y0 < 4) return; // a click, not a drag
