@@ -27,6 +27,7 @@ import { RELATIVE_LABELS, alignTarget, snapBounds, type AlignRelative } from "./
 import {
   contoursToFields,
   docToLocal,
+  flip,
   isShape,
   presetLayer,
   regularPolygon,
@@ -139,6 +140,11 @@ function describe(layer: EngineLayer): string {
     return `Path · ${nodes} nodes · ${layer.color}`;
   }
   return `${layer.shape === "ellipse" ? "Ellipse" : "Rect"} · ${layer.color}`;
+}
+
+/** The document without hidden layers: what the engine should draw and export. */
+function visible(d: EngineRenderRequest): EngineRenderRequest {
+  return d.layers.some((l) => l.hidden) ? { ...d, layers: d.layers.filter((l) => !l.hidden) } : d;
 }
 
 type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
@@ -430,7 +436,7 @@ export default function Studios({
         // Placeholder colours ({{accent}}) only make sense per row; preview them in tangerine.
         const response = await engineRender({
           ...doc,
-          layers: doc.layers.map((l) =>
+          layers: visible(doc).layers.map((l) =>
             l.type !== "image" && !/^#[0-9a-f]{6}$/i.test(l.color)
               ? { ...l, color: "#E07A1F" }
               : l,
@@ -487,6 +493,24 @@ export default function Studios({
       setArrangeNote("Converted to a path so its nodes can be edited. Drag nodes; double-click a node to delete it.");
     }
     setNodeEdit((v) => !v);
+  }
+
+  function flipSelection(axis: "h" | "v") {
+    const flippable = selection.filter((i) => {
+      const l = doc.layers[i];
+      return isShape(l) && l.shape === "polygon" && l.path;
+    });
+    if (!flippable.length) {
+      setArrangeNote("Flip works on paths (hexagon, star, edited or combined shapes). Use Edit nodes to turn a rectangle or ellipse into a path first.");
+      return;
+    }
+    setDoc((cur) => ({
+      ...cur,
+      layers: cur.layers.map((l, i) =>
+        flippable.includes(i) && isShape(l) && l.path ? { ...l, path: flip(l.path, axis) } : l,
+      ),
+    }));
+    setArrangeNote(`Flipped ${flippable.length} path${flippable.length === 1 ? "" : "s"} ${axis === "h" ? "horizontally" : "vertically"}.`);
   }
 
   function subdivideNodes() {
@@ -771,7 +795,9 @@ export default function Studios({
   /** Topmost layer under a canvas point, or -1. */
   function hit(px: number, py: number): number {
     for (let i = doc.layers.length - 1; i >= 0; i--) {
-      if (contains(doc.layers[i], px, py)) return i;
+      const l = doc.layers[i];
+      if (l.hidden || l.locked) continue;
+      if (contains(l, px, py)) return i;
     }
     return -1;
   }
@@ -962,6 +988,7 @@ export default function Studios({
     setMarquee(null);
     if (r.x1 - r.x0 < 4 && r.y1 - r.y0 < 4) return; // a click, not a drag
     const picked = doc.layers.flatMap((l, i) => {
+      if (l.hidden || l.locked) return [];
       const b = bounds(l);
       return b.x0 < r.x1 && b.x1 > r.x0 && b.y0 < r.y1 && b.y1 > r.y0 ? [i] : [];
     });
@@ -1454,7 +1481,7 @@ export default function Studios({
                     <Button
                       variant="secondary"
                       onClick={() => {
-                        void engineRender(doc)
+                        void engineRender(visible(doc))
                           .then((r) => {
                             const aiTouched = log.some((e) => e.by === "ai");
                             publish({
@@ -1512,6 +1539,7 @@ export default function Studios({
               onRotate={rotateSelection}
               onShapeOp={shapeOp}
               onToggleNodes={toggleNodes}
+              onFlip={flipSelection}
               onSubdivide={subdivideNodes}
               nodeEdit={nodeEdit}
             />
@@ -1554,6 +1582,7 @@ function DesignPanel({
   onRotate,
   onShapeOp,
   onToggleNodes,
+  onFlip,
   onSubdivide,
   nodeEdit,
 }: {
@@ -1579,6 +1608,7 @@ function DesignPanel({
   onRotate: () => void;
   onShapeOp: (op: "union" | "intersect" | "difference" | "xor") => void;
   onToggleNodes: () => void;
+  onFlip: (axis: "h" | "v") => void;
   onSubdivide: () => void;
   nodeEdit: boolean;
 }) {
@@ -1801,14 +1831,14 @@ function DesignPanel({
     setExporting(kind);
     try {
       if (kind === "png") {
-        const r = await engineRender(doc);
+        const r = await engineRender(visible(doc));
         downloadDataUrl(
           `data:image/png;base64,${r.image}`,
           "motive-design.png",
         );
       } else {
         downloadText(
-          (await engineSvg(doc)).svg,
+          (await engineSvg(visible(doc))).svg,
           "motive-design.svg",
           "image/svg+xml",
         );
@@ -1893,18 +1923,36 @@ function DesignPanel({
       >
         <ol className="space-y-1">
           {doc.layers.map((l, i) => (
-            <li key={i}>
+            <li key={i} className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={(e) => (e.shiftKey ? toggleSelect(i) : setSelected(i))}
                 aria-pressed={selection.includes(i)}
-                className={`w-full truncate rounded-md px-3 py-1.5 text-left text-sm ${CHROME.focus} ${
+                className={`min-w-0 flex-1 truncate rounded-md px-3 py-1.5 text-left text-sm ${CHROME.focus} ${
                   selection.includes(i)
                     ? "bg-motive-velvet text-motive-cream"
                     : "hover:bg-motive-wood/40"
-                }`}
+                } ${l.hidden ? "opacity-50 line-through" : ""}`}
               >
                 {i + 1}. {describe(l)}
+              </button>
+              <button
+                type="button"
+                aria-label={l.hidden ? `Show layer ${i + 1}` : `Hide layer ${i + 1}`}
+                title={l.hidden ? "Show" : "Hide"}
+                onClick={() => updateLayer(i, { hidden: !l.hidden })}
+                className={`rounded px-1.5 py-1 text-xs ${CHROME.focus} ${l.hidden ? "text-motive-muted" : "text-motive-tangerine"}`}
+              >
+                {l.hidden ? "◌" : "◉"}
+              </button>
+              <button
+                type="button"
+                aria-label={l.locked ? `Unlock layer ${i + 1}` : `Lock layer ${i + 1}`}
+                title={l.locked ? "Unlock" : "Lock (cannot be picked or dragged on the canvas)"}
+                onClick={() => updateLayer(i, { locked: !l.locked })}
+                className={`rounded px-1.5 py-1 text-xs ${CHROME.focus} ${l.locked ? "text-motive-tangerine" : "text-motive-muted"}`}
+              >
+                {l.locked ? "🔒" : "🔓"}
               </button>
             </li>
           ))}
@@ -2129,6 +2177,12 @@ function DesignPanel({
             </Button>
             <Button variant="secondary" disabled={!nodeEdit} onClick={onSubdivide}>
               Add nodes
+            </Button>
+            <Button variant="secondary" onClick={() => onFlip("h")}>
+              Flip ↔
+            </Button>
+            <Button variant="secondary" onClick={() => onFlip("v")}>
+              Flip ↕
             </Button>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -2779,7 +2833,7 @@ function ColorMotionPanel({
     try {
       const k = Math.min(1, 720 / Math.max(doc.width, doc.height));
       const r = await engineAnimate({
-        render: scaleRequest(doc, k),
+        render: scaleRequest(visible(doc), k),
         frames: motionFrames,
         fps: motionFps,
       });
@@ -3062,7 +3116,7 @@ function AutomateTab({
     setBusy(true);
     setMessage(null);
     try {
-      const r = await engineBatch(doc, rows);
+      const r = await engineBatch(visible(doc), rows);
       setResults(
         r.images.map((img, i) => ({
           url: `data:image/png;base64,${img.image}`,

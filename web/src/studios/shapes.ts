@@ -99,6 +99,13 @@ export function docToLocal(layer: ShapeLayer, px: number, py: number): [number, 
   return [(qx - x) / w, (qy - y) / h];
 }
 
+/** Mirror a path across its box (about the vertical or horizontal centre line). */
+export function flip(path: Contours, axis: "h" | "v"): Contours {
+  return path.map((ring) =>
+    ring.map(([x, y]) => (axis === "h" ? [1 - x, y] : [x, 1 - y]) as [number, number]).reverse(),
+  );
+}
+
 /** Add a node at the middle of every edge. */
 export function subdivide(path: Contours): Contours {
   return path.map((ring) =>

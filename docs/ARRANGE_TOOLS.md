@@ -40,3 +40,12 @@ This is not a full Inkscape replacement: there are no bezier paths, boolean path
 operations, persistent groups, layers, guides, stroke/fill separation, or
 text-on-path yet. Shape primitives are rect and ellipse, both already supported
 by the Rust engine.
+
+## Layer visibility, locking and flip
+
+- **Hide / show** (the ◉ button on each layer row): hidden layers are left out of the preview, PNG and SVG
+  export, motion and batch renders. They stay in the document and the AI collaborator can see the flag.
+- **Lock** (🔒): a locked layer cannot be picked, dragged or marquee-selected on the canvas; select it from
+  the layer list to edit its numbers or unlock it.
+- **Flip ↔ / ↕**: mirrors paths (hexagon, star, edited or combined shapes) across their box. Rectangles and
+  ellipses are symmetric; use Edit nodes to turn one into a path first.

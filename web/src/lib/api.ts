@@ -202,7 +202,13 @@ export interface EngineTexture {
   overlay?: boolean;
 }
 
-export interface EngineRectLayer {
+/** Editor-only flags; hidden layers are left out of every render and export. */
+export interface LayerFlags {
+  hidden?: boolean;
+  locked?: boolean;
+}
+
+export interface EngineRectLayer extends LayerFlags {
   type: "shape";
   shape: "rect" | "ellipse" | "polygon";
   /** For polygons: contours of [x, y] in 0..1 box coordinates, filled even-odd. */
@@ -220,7 +226,7 @@ export interface EngineRectLayer {
   animate?: EngineAnimateBlock;
 }
 
-export interface EngineImageLayer {
+export interface EngineImageLayer extends LayerFlags {
   type: "image";
   image: string;
   x: number;
@@ -243,7 +249,7 @@ export interface EngineGrade {
   vignette?: number;
 }
 
-export interface EngineTextLayer {
+export interface EngineTextLayer extends LayerFlags {
   type: "text";
   text: string;
   x: number;
