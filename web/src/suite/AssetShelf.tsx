@@ -23,6 +23,8 @@ export function AssetShelf({
             <img src={a.url} alt={a.name} className="mb-1 aspect-square w-full rounded object-cover" />
           ) : a.kind === "video" ? (
             <video src={a.url} className="mb-1 aspect-square w-full rounded object-cover" muted />
+          ) : a.kind === "audio" ? (
+            <audio src={a.url} controls className="mb-1 w-full" />
           ) : (
             <div className="mb-1 grid aspect-square place-items-center rounded bg-motive-bg">{a.kind}</div>
           )}

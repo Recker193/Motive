@@ -4,7 +4,7 @@
  * it (artist, ai or engine) and what it came from, which is the project lineage.
  */
 
-export type AppId = "vector" | "scene" | "video" | "promo" | "settings";
+export type AppId = "vector" | "scene" | "video" | "music" | "promo" | "settings";
 
 export type Origin = "artist" | "ai" | "engine";
 

@@ -50,6 +50,7 @@ import { PageFooter, Wordmark } from "./components/Brand";
 import Studios from "./studios/Studios";
 import SceneStudio from "./studios/scene/SceneStudio";
 import VideoStudio from "./studios/video/VideoStudio";
+import MusicStudio from "./studios/music/MusicStudio";
 import { AssetShelf } from "./suite/AssetShelf";
 import type { AppId, NewAsset, SuiteAsset } from "./suite/types";
 
@@ -57,6 +58,7 @@ const APPS: { id: AppId; label: string; hint: string; glyph: string }[] = [
   { id: "vector", label: "2D", hint: "Vector & layout", glyph: "✎" },
   { id: "scene", label: "3D", hint: "Scene & render", glyph: "◆" },
   { id: "video", label: "Video", hint: "Edit & colour", glyph: "▶" },
+  { id: "music", label: "Music", hint: "Beat & piano roll", glyph: "♫" },
   { id: "promo", label: "Promo", hint: "Posts from prompts", glyph: "✦" },
   { id: "settings", label: "Settings", hint: "AI key · agents", glyph: "⚙" },
 ];
@@ -859,6 +861,8 @@ export default function App() {
               <SceneStudio assets={shelf} publish={publish} />
             ) : mode === "video" ? (
               <VideoStudio assets={shelf} publish={publish} />
+            ) : mode === "music" ? (
+              <MusicStudio assets={shelf} publish={publish} />
             ) : (
               <Studios seed={null} only={["agents"]} />
             )}
