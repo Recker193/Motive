@@ -1,0 +1,237 @@
+/** The document the video app edits and hands to the AI collaborator. */
+
+export interface ClipGrade {
+  /** -1..1, mapped to brightness around 1. */
+  exposure: number;
+  /** -1..1, mapped to contrast around 1. */
+  contrast: number;
+  /** -1..1, mapped to saturation around 1. */
+  saturation: number;
+  /** -1..1, warm (positive) or cool (negative). */
+  temperature: number;
+}
+
+export const NEUTRAL_GRADE: ClipGrade = {
+  exposure: 0,
+  contrast: 0,
+  saturation: 0,
+  temperature: 0,
+};
+
+export type Transition = "cut" | "crossfade";
+
+export const CLIP_MOTIONS = ["none", "zoom-in", "zoom-out", "pan-left", "pan-right"] as const;
+export type ClipMotion = (typeof CLIP_MOTIONS)[number];
+
+export const TITLE_ANIMATIONS = ["fade", "slide", "none"] as const;
+export type TitleAnimation = (typeof TITLE_ANIMATIONS)[number];
+
+export const TITLE_ALIGNS = ["left", "center", "right"] as const;
+export type TitleAlign = (typeof TITLE_ALIGNS)[number];
+
+export function isClipMotion(value: unknown): value is ClipMotion {
+  return CLIP_MOTIONS.includes(value as ClipMotion);
+}
+
+export function isTitleAnimation(value: unknown): value is TitleAnimation {
+  return TITLE_ANIMATIONS.includes(value as TitleAnimation);
+}
+
+export function isTitleAlign(value: unknown): value is TitleAlign {
+  return TITLE_ALIGNS.includes(value as TitleAlign);
+}
+
+export interface VideoClip {
+  id: string;
+  /** SuiteAsset id on the shared shelf. */
+  assetId: string;
+  name: string;
+  /** Seconds into the source. */
+  trim: number;
+  /** Seconds on the timeline. */
+  duration: number;
+  /** How this clip joins the next one. */
+  transition: Transition;
+  /** Slow camera move over the still. */
+  motion: ClipMotion;
+  grade: ClipGrade;
+}
+
+export interface TitleCard {
+  id: string;
+  text: string;
+  start: number;
+  duration: number;
+  size: number;
+  color: string;
+  /** Canvas fractions, 0..1. */
+  x: number;
+  y: number;
+  align: TitleAlign;
+  animation: TitleAnimation;
+}
+
+export interface VideoTimeline {
+  /** Read by the backend prompt; describes this document's own format. */
+  schema: string;
+  width: number;
+  height: number;
+  fps: number;
+  clips: VideoClip[];
+  titles: TitleCard[];
+}
+
+export const TIMELINE_SCHEMA = [
+  "Motive video timeline: {schema, width, height, fps, clips:[{id, assetId, name, trim, duration, transition, grade}], titles:[{id, text, start, duration, size, color, x, y}]}.",
+  "clips play in array order; trim is seconds into the source; duration is seconds; transition is 'cut' or 'crossfade' and joins this clip to the next.",
+  "motion is 'none', 'zoom-in', 'zoom-out', 'pan-left' or 'pan-right'; grade is {exposure, contrast, saturation, temperature} in -1..1.",
+  "title x/y are 0..1 canvas fractions, align is 'left', 'center' or 'right', animation is 'fade', 'slide' or 'none'; all times are seconds.",
+].join("\n");
+
+export function emptyTimeline(width = 1080, height = 1080): VideoTimeline {
+  return {
+    schema: TIMELINE_SCHEMA,
+    width,
+    height,
+    fps: 30,
+    clips: [],
+    titles: [],
+  };
+}
+
+export function clamp(value: number, min: number, max: number): number {
+  if (!Number.isFinite(value)) return min;
+  return Math.min(max, Math.max(min, value));
+}
+
+export function uid(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+  return `v-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+export function totalDuration(timeline: VideoTimeline): number {
+  return timeline.clips.reduce(
+    (total, clip) => total + Math.max(0, clip.duration),
+    0,
+  );
+}
+
+export interface ActiveClip {
+  index: number;
+  clip: VideoClip;
+  start: number;
+  end: number;
+  /** Seconds into this clip, including its trim. */
+  local: number;
+}
+
+export function clipAt(
+  timeline: VideoTimeline,
+  time: number,
+): ActiveClip | null {
+  let start = 0;
+  for (const [index, clip] of timeline.clips.entries()) {
+    const end = start + Math.max(0, clip.duration);
+    if (time >= start && time < end) {
+      return { index, clip, start, end, local: time - start };
+    }
+    start = end;
+  }
+  const last = timeline.clips.length - 1;
+  if (last >= 0 && time >= start) {
+    const clip = timeline.clips[last];
+    return {
+      index: last,
+      clip,
+      start: start - clip.duration,
+      end: start,
+      local: clip.duration,
+    };
+  }
+  return null;
+}
+
+/** Split a clip at the playhead, returning the two halves or null at an edge. */
+export function splitClip(
+  timeline: VideoTimeline,
+  time: number,
+): [VideoClip, VideoClip] | null {
+  const active = clipAt(timeline, time);
+  if (!active) return null;
+  const offset = active.local;
+  if (offset <= 0.1 || offset >= active.clip.duration - 0.1) return null;
+  return [
+    { ...active.clip, duration: offset, transition: "cut" },
+    {
+      ...active.clip,
+      id: uid(),
+      trim: active.clip.trim + offset,
+      duration: active.clip.duration - offset,
+    },
+  ];
+}
+
+export function formatTime(seconds: number): string {
+  const safe = Math.max(0, seconds);
+  const minutes = Math.floor(safe / 60);
+  const rest = safe - minutes * 60;
+  return `${minutes}:${rest.toFixed(1).padStart(4, "0")}`;
+}
+
+/**
+ * Shape check for AI-edited documents. Values are clamped by the app after this;
+ * here we only insist on the fields that make the timeline drawable.
+ */
+export function isTimeline(value: unknown): value is VideoTimeline {
+  if (!value || typeof value !== "object") return false;
+  const doc = value as Record<string, unknown>;
+  if (typeof doc.schema !== "string") return false;
+  if (
+    typeof doc.width !== "number" ||
+    typeof doc.height !== "number" ||
+    typeof doc.fps !== "number"
+  ) {
+    return false;
+  }
+  if (!Array.isArray(doc.clips) || !Array.isArray(doc.titles)) return false;
+
+  const clipsOk = doc.clips.every((item) => {
+    if (!item || typeof item !== "object") return false;
+    const clip = item as Record<string, unknown>;
+    const grade = clip.grade as Record<string, unknown> | undefined;
+    return (
+      typeof clip.id === "string" &&
+      typeof clip.assetId === "string" &&
+      typeof clip.name === "string" &&
+      typeof clip.trim === "number" &&
+      typeof clip.duration === "number" &&
+      (clip.transition === "cut" || clip.transition === "crossfade") &&
+      (clip.motion === undefined || isClipMotion(clip.motion)) &&
+      !!grade &&
+      typeof grade.exposure === "number" &&
+      typeof grade.contrast === "number" &&
+      typeof grade.saturation === "number" &&
+      typeof grade.temperature === "number"
+    );
+  });
+  if (!clipsOk) return false;
+
+  return doc.titles.every((item) => {
+    if (!item || typeof item !== "object") return false;
+    const title = item as Record<string, unknown>;
+    return (
+      typeof title.id === "string" &&
+      typeof title.text === "string" &&
+      typeof title.start === "number" &&
+      typeof title.duration === "number" &&
+      typeof title.size === "number" &&
+      typeof title.color === "string" &&
+      typeof title.x === "number" &&
+      typeof title.y === "number" &&
+      (title.align === undefined || isTitleAlign(title.align)) &&
+      (title.animation === undefined || isTitleAnimation(title.animation))
+    );
+  });
+}

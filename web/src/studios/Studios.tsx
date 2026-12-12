@@ -9,6 +9,7 @@ import {
   engineAnimate,
   engineBatch,
   engineHealth,
+  enginePalette,
   engineRender,
   engineSvg,
   generateConcept,
@@ -22,6 +23,25 @@ import {
 } from "../lib/api";
 import { fileToPngDataUrl, dataUrlToBase64 } from "../lib/raster";
 import { FILTERS, downloadDataUrl } from "../lib/lineage";
+import {
+  POSTER_STYLES,
+  applyPosterStyle,
+  bestInk,
+  colourRoles,
+  contrastReport,
+  documentColours,
+  uniqueColours,
+  type PosterStyle,
+} from "../lib/colour";
+import {
+  LAYOUT_PRESETS,
+  TYPOGRAPHY_PRESETS,
+  applyLayout,
+  applyTypography,
+  hasText,
+  type LayoutPreset,
+  type TypographyPreset,
+} from "../lib/typography";
 import { Badge, Button, CHROME, Panel, TextField } from "../components/ui";
 import { Copilot } from "../suite/Copilot";
 import { FONT_FAMILY, emSize, fontReady, textWidth } from "./textMetrics";
@@ -1149,7 +1169,137 @@ function DesignPanel({
   onError: (m: string | null) => void;
 }) {
   const [exporting, setExporting] = useState<"png" | "svg" | null>(null);
+  const [extractedPalette, setExtractedPalette] = useState<string[] | null>(null);
+  const [paletteBusy, setPaletteBusy] = useState(false);
+  const [colourNote, setColourNote] = useState<string | null>(null);
+  const [styleHistory, setStyleHistory] = useState<EngineRenderRequest[]>([]);
+  const [styleNote, setStyleNote] = useState<string | null>(null);
+  const [typeHistory, setTypeHistory] = useState<EngineRenderRequest[]>([]);
+  const [typeNote, setTypeNote] = useState<string | null>(null);
+  const [layoutHistory, setLayoutHistory] = useState<EngineRenderRequest[]>([]);
+  const [layoutNote, setLayoutNote] = useState<string | null>(null);
   const layer = doc.layers[selected];
+
+  const palette = uniqueColours(extractedPalette ?? documentColours(doc));
+  const roles = colourRoles(palette, doc.background);
+  const textChecks = doc.layers.flatMap((item, index) =>
+    item.type === "text"
+      ? [
+          {
+            index,
+            text: item.text,
+            report: contrastReport(item.color, doc.background, item.size),
+          },
+        ]
+      : [],
+  );
+  const failingText = textChecks.filter((check) => !check.report.pass);
+  const roleCards = [
+    { label: "Background", hex: roles.background, detail: "canvas base" },
+    {
+      label: "Ink",
+      hex: roles.ink,
+      detail: `${contrastReport(roles.ink, roles.background).ratio.toFixed(1)}:1`,
+    },
+    {
+      label: "Accent",
+      hex: roles.accent,
+      detail: `${contrastReport(roles.accent, roles.background).ratio.toFixed(1)}:1`,
+    },
+    {
+      label: "Surface",
+      hex: roles.surface,
+      detail: `${contrastReport(roles.surface, roles.background).ratio.toFixed(1)}:1`,
+    },
+  ];
+
+  async function analyseColours() {
+    const image = doc.layers.find((item) => item.type === "image");
+    if (!image) {
+      const colours = documentColours(doc);
+      setExtractedPalette(colours);
+      setColourNote(
+        `Read ${colours.length} colours from the document. Add an image layer to sample the photo too.`,
+      );
+      return;
+    }
+    setPaletteBusy(true);
+    try {
+      const colours = uniqueColours(await enginePalette(image.image, 6));
+      setExtractedPalette(colours);
+      setColourNote(`Read ${colours.length} colours from the image layer.`);
+      onError(null);
+    } catch (cause) {
+      onError(errorText(cause));
+    } finally {
+      setPaletteBusy(false);
+    }
+  }
+
+  function fixTextContrast() {
+    if (!textChecks.length) return;
+    const ink = bestInk(doc.background);
+    setDoc((current) => ({
+      ...current,
+      layers: current.layers.map((item) =>
+        item.type === "text" ? { ...item, color: ink } : item,
+      ),
+    }));
+    setColourNote(
+      `Set ${textChecks.length} text layer${textChecks.length === 1 ? "" : "s"} to ${ink} (${contrastReport(ink, doc.background).ratio.toFixed(1)}:1).`,
+    );
+  }
+
+  function applyStyle(posterStyle: PosterStyle) {
+    setStyleHistory((history) => [...history, doc]);
+    setExtractedPalette(null);
+    setDoc(() => applyPosterStyle(doc, posterStyle));
+    setStyleNote(
+      `Applied ${posterStyle.name}. Colours and the photo look changed; the layout stayed put.`,
+    );
+  }
+
+  function undoStyle() {
+    const previous = styleHistory[styleHistory.length - 1];
+    if (!previous) return;
+    setDoc(() => previous);
+    setStyleHistory((history) => history.slice(0, -1));
+    setStyleNote("Style undone. The previous colours and photo look are back.");
+  }
+
+  function applyTypePreset(preset: TypographyPreset) {
+    if (!hasText(doc)) return;
+    setTypeHistory((history) => [...history, doc]);
+    setDoc(() => applyTypography(doc, preset));
+    setTypeNote(
+      `Applied ${preset.name} typography. Text sizes and case changed; positions were left alone.`,
+    );
+  }
+
+  function undoType() {
+    const previous = typeHistory[typeHistory.length - 1];
+    if (!previous) return;
+    setDoc(() => previous);
+    setTypeHistory((history) => history.slice(0, -1));
+    setTypeNote("Typography undone.");
+  }
+
+  function applyLayoutPreset(preset: LayoutPreset) {
+    if (!hasText(doc)) return;
+    setLayoutHistory((history) => [...history, doc]);
+    setDoc(() => applyLayout(doc, preset));
+    setLayoutNote(
+      `Applied ${preset.name}. Text and rules moved; images and panels stayed.`,
+    );
+  }
+
+  function undoLayout() {
+    const previous = layoutHistory[layoutHistory.length - 1];
+    if (!previous) return;
+    setDoc(() => previous);
+    setLayoutHistory((history) => history.slice(0, -1));
+    setLayoutNote("Layout undone.");
+  }
 
   async function exportAs(kind: "png" | "svg") {
     setExporting(kind);
@@ -1361,6 +1511,266 @@ function DesignPanel({
             />
           </label>
         </div>
+      </Panel>
+
+      <Panel
+        title="Colour system"
+        subtitle="Reads the artwork into roles, then checks every text layer against the canvas."
+        aside={
+          <Button
+            variant="secondary"
+            busy={paletteBusy}
+            busyLabel="Reading"
+            onClick={() => void analyseColours()}
+          >
+            Analyse artwork
+          </Button>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-1" aria-label="Artwork palette">
+            {palette.map((colour) => (
+              <span
+                key={colour}
+                title={`${colour} · ${contrastReport(colour, doc.background).ratio.toFixed(1)}:1 on the canvas`}
+                className="size-6 rounded border border-black/20"
+                style={{ backgroundColor: colour }}
+              />
+            ))}
+          </div>
+          {extractedPalette ? (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setExtractedPalette(null);
+                setColourNote("Showing colours from the document.");
+              }}
+            >
+              Use document colours
+            </Button>
+          ) : null}
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {roleCards.map((role) => (
+            <div
+              key={role.label}
+              className="rounded-lg border border-motive-wood p-2"
+            >
+              <span
+                className="block h-12 rounded"
+                style={{ backgroundColor: role.hex }}
+              />
+              <p className="mt-2 text-xs font-semibold text-motive-tangerine">
+                {role.label}
+              </p>
+              <code className="block text-[10px]">{role.hex}</code>
+              <p className={`text-[10px] ${CHROME.muted}`}>{role.detail}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-4">
+          <p className="text-xs font-semibold text-motive-tangerine">
+            Text contrast on {doc.background}
+          </p>
+          {textChecks.length === 0 ? (
+            <p className={`mt-1 text-sm ${CHROME.muted}`}>
+              No text layers yet. Add a title to check its contrast.
+            </p>
+          ) : (
+            <ul className="mt-2 space-y-1">
+              {textChecks.map((check) => (
+                <li
+                  key={check.index}
+                  className="flex flex-wrap items-center gap-2 text-xs"
+                >
+                  <span className="min-w-0 flex-1 truncate">
+                    Text {check.index + 1}: {check.text || "(empty)"}
+                  </span>
+                  <Badge tone={check.report.tone}>{check.report.grade}</Badge>
+                  <span className={`font-mono ${CHROME.muted}`}>
+                    {check.report.ratio.toFixed(1)}:1
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Button
+            variant="secondary"
+            className="mt-2"
+            disabled={!failingText.length}
+            onClick={fixTextContrast}
+          >
+            {failingText.length
+              ? `Fix ${failingText.length} text contrast`
+              : textChecks.length
+                ? "Text passes AA"
+                : "No text layers"}
+          </Button>
+        </div>
+
+        {colourNote ? (
+          <p role="status" className="mt-3 text-xs">
+            {colourNote}
+          </p>
+        ) : null}
+      </Panel>
+
+      <Panel
+        title="Styles"
+        subtitle="Curated looks recolour text, panels, rules and the photo without moving a layer."
+        aside={
+          styleHistory.length ? (
+            <Button variant="ghost" onClick={undoStyle}>
+              Undo style
+            </Button>
+          ) : null
+        }
+      >
+        <div className="grid gap-2 sm:grid-cols-2">
+          {POSTER_STYLES.map((posterStyle) => (
+            <button
+              key={posterStyle.id}
+              type="button"
+              onClick={() => applyStyle(posterStyle)}
+              className={`rounded-lg border border-motive-wood p-2 text-left hover:border-motive-tangerine ${CHROME.focus}`}
+            >
+              <span className="flex gap-1" aria-hidden="true">
+                {[
+                  posterStyle.background,
+                  posterStyle.panel,
+                  posterStyle.ink,
+                  posterStyle.accent,
+                ].map((colour) => (
+                  <span
+                    key={colour}
+                    className="h-5 flex-1 rounded-sm border border-black/20"
+                    style={{ backgroundColor: colour }}
+                  />
+                ))}
+              </span>
+              <span className="mt-2 block text-sm font-semibold">
+                {posterStyle.name}
+              </span>
+              <span className={`block text-xs ${CHROME.muted}`}>
+                {posterStyle.note}
+              </span>
+            </button>
+          ))}
+        </div>
+        {styleNote ? (
+          <p role="status" className="mt-3 text-xs">
+            {styleNote}
+          </p>
+        ) : null}
+      </Panel>
+
+      <Panel
+        title="Typography"
+        subtitle="Type scales that resize the title and supporting text without moving the layout."
+        aside={
+          typeHistory.length ? (
+            <Button variant="ghost" onClick={undoType}>
+              Undo typography
+            </Button>
+          ) : null
+        }
+      >
+        {!hasText(doc) ? (
+          <p className={`text-sm ${CHROME.muted}`}>
+            Add a text layer to apply a type scale.
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {TYPOGRAPHY_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => applyTypePreset(preset)}
+                className={`rounded-lg border border-motive-wood p-2 text-left hover:border-motive-tangerine ${CHROME.focus}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="block font-bold leading-none text-motive-cream"
+                  style={{ fontSize: `${Math.round(20 + preset.titleFactor * 80)}px` }}
+                >
+                  Aa
+                </span>
+                <span className="mt-2 block text-sm font-semibold">
+                  {preset.name}
+                </span>
+                <span className={`block text-xs ${CHROME.muted}`}>
+                  {preset.note}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+        {typeNote ? (
+          <p role="status" className="mt-3 text-xs">
+            {typeNote}
+          </p>
+        ) : null}
+      </Panel>
+
+      <Panel
+        title="Layout"
+        subtitle="Move the text block and accent rules into a new composition; images and panels stay put."
+        aside={
+          layoutHistory.length ? (
+            <Button variant="ghost" onClick={undoLayout}>
+              Undo layout
+            </Button>
+          ) : null
+        }
+      >
+        {!hasText(doc) ? (
+          <p className={`text-sm ${CHROME.muted}`}>
+            Add a text layer to apply a layout.
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {LAYOUT_PRESETS.map((preset) => {
+              const justify =
+                preset.kind === "lower"
+                  ? "justify-end"
+                  : preset.kind === "top"
+                    ? "justify-start"
+                    : "justify-center";
+              const align =
+                preset.kind === "center" ? "self-center" : "self-start";
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyLayoutPreset(preset)}
+                  className={`rounded-lg border border-motive-wood p-2 text-left hover:border-motive-tangerine ${CHROME.focus}`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-14 flex-col gap-1 rounded border border-motive-wood bg-motive-bg p-1.5 ${justify}`}
+                  >
+                    <span className={`h-1.5 w-4/5 bg-motive-tangerine ${align}`} />
+                    <span className={`h-1 w-3/5 bg-motive-cream/70 ${align}`} />
+                    <span className={`h-1 w-2/5 bg-motive-cream/40 ${align}`} />
+                  </span>
+                  <span className="mt-2 block text-sm font-semibold">
+                    {preset.name}
+                  </span>
+                  <span className={`block text-xs ${CHROME.muted}`}>
+                    {preset.note}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {layoutNote ? (
+          <p role="status" className="mt-3 text-xs">
+            {layoutNote}
+          </p>
+        ) : null}
       </Panel>
 
       {layer ? (

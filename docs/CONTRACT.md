@@ -238,6 +238,19 @@ dependency the slice does not add.
 `{"colors": ["#0b0d1a", ...]}`. The engine is not called for an SVG asset
 (same `422 asset_not_raster`).
 
+### Parented uploads and studio text output
+
+`POST /api/v1/projects/{id}/assets` accepts two optional form fields beside
+`file`: `origin` (`artist` default, `engine` allowed, `ai` refused) and
+`parent_asset_id`. The parent must belong to the same project and the same owner
+(`404 asset_not_found` otherwise), so a studio output hangs off the poster asset
+it came from.
+
+`.svg` is not a normal upload type and stays that way. Vector output is saved as
+text instead: `POST /api/v1/projects/{id}/assets/text` with
+`{"filename", "content", "parent_asset_id"}` returns a `text` asset
+(`mime_type` `text/plain`, `origin` `engine`) and the same parent rules.
+
 ### Error mapping
 
 | Situation | API response |

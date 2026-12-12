@@ -1,10 +1,1086 @@
-import type { AppProps } from "../../suite/types";
-import Studios from "../Studios";
+import { useEffect, useRef, useState } from "react";
 
-/**
- * Video app (DaVinci Resolve-like). Owned by the video agent: replace this.
- * Until then it shows the colour grade and motion timeline that already work.
- */
-export default function VideoStudio({ publish }: AppProps) {
-  return <Studios seed={null} only={["color"]} publish={publish} />;
+import { AssetShelf } from "../../suite/AssetShelf";
+import { Copilot } from "../../suite/Copilot";
+import type { AppProps, SuiteAsset } from "../../suite/types";
+import { Badge, Button, CHROME, Panel } from "../../components/ui";
+import {
+  CLIP_MOTIONS,
+  NEUTRAL_GRADE,
+  TIMELINE_SCHEMA,
+  TITLE_ALIGNS,
+  TITLE_ANIMATIONS,
+  clamp,
+  isClipMotion,
+  isTitleAlign,
+  isTitleAnimation,
+  emptyTimeline,
+  formatTime,
+  isTimeline,
+  splitClip,
+  totalDuration,
+  uid,
+  type ClipGrade,
+  type VideoClip,
+  type VideoTimeline,
+} from "./model";
+import { drawTimeline, type ImageCache } from "./render";
+
+const DRAWABLE = new Set(["image", "gif", "svg"]);
+
+const MOTION_LABELS = {
+  none: "Still",
+  "zoom-in": "Zoom in",
+  "zoom-out": "Zoom out",
+  "pan-left": "Pan left",
+  "pan-right": "Pan right",
+} as const;
+
+const ALIGN_LABELS = { left: "Left", center: "Centre", right: "Right" } as const;
+const ANIMATION_LABELS = { fade: "Fade", slide: "Slide up", none: "Hard cut" } as const;
+
+interface ExportedVideo {
+  url: string;
+  filename: string;
+  size: number;
+}
+
+interface LogEntry {
+  by: "artist" | "ai";
+  text: string;
+  at: string;
+}
+
+function isDrawable(asset: SuiteAsset): boolean {
+  return DRAWABLE.has(asset.kind);
+}
+
+function GradeSlider({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <label className="block text-xs font-semibold text-motive-tangerine">
+      <span className="flex justify-between">
+        {label}
+        <span className="font-mono text-motive-cream/80">{value.toFixed(2)}</span>
+      </span>
+      <input
+        type="range"
+        min={-1}
+        max={1}
+        step={0.05}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+        className="w-full accent-motive-tangerine"
+      />
+    </label>
+  );
+}
+
+export default function VideoStudio({ assets, publish }: AppProps) {
+  const [timeline, setTimeline] = useState<VideoTimeline>(() =>
+    emptyTimeline(1080, 1080),
+  );
+  const [page, setPage] = useState<"edit" | "colour">("edit");
+  const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  const [playhead, setPlayhead] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [imageVersion, setImageVersion] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const [exported, setExported] = useState<ExportedVideo | null>(null);
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const [beforeAi, setBeforeAi] = useState<VideoTimeline | null>(null);
+  const [aiEditApplied, setAiEditApplied] = useState(false);
+
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const imageCache = useRef<ImageCache>(new Map());
+  const playheadRef = useRef(0);
+
+  const total = totalDuration(timeline);
+  const selectedClip =
+    timeline.clips.find((clip) => clip.id === selectedClipId) ?? null;
+  const assetById = new Map(assets.map((asset) => [asset.id, asset]));
+  const addable = assets.filter(isDrawable);
+
+  useEffect(() => {
+    playheadRef.current = playhead;
+  }, [playhead]);
+
+  // Preload every drawable shelf asset once, so edits and scrubs draw immediately.
+  useEffect(() => {
+    let cancelled = false;
+    for (const asset of assets) {
+      if (!isDrawable(asset) || imageCache.current.has(asset.id)) continue;
+      const image = new Image();
+      image.onload = () => {
+        if (cancelled) return;
+        imageCache.current.set(asset.id, image);
+        setImageVersion((version) => version + 1);
+      };
+      image.src = asset.url;
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [assets]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    drawTimeline(context, timeline, imageCache.current, Math.min(playhead, total));
+  }, [timeline, playhead, imageVersion, total]);
+
+  // Realtime playback: the playhead advances only while playing.
+  useEffect(() => {
+    if (!playing || total <= 0) return;
+    let frame = 0;
+    const from = Math.min(playheadRef.current, total);
+    const started = performance.now();
+    const tick = (now: number) => {
+      const next = from + (now - started) / 1000;
+      if (next >= total) {
+        playheadRef.current = total;
+        setPlayhead(total);
+        setPlaying(false);
+        return;
+      }
+      playheadRef.current = next;
+      setPlayhead(next);
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [playing, total]);
+
+  function togglePlay() {
+    if (playing) {
+      setPlaying(false);
+      return;
+    }
+    if (total <= 0) return;
+    if (playhead >= total - 0.01) {
+      playheadRef.current = 0;
+      setPlayhead(0);
+    }
+    setPlaying(true);
+  }
+
+  function logEntry(by: LogEntry["by"], text: string) {
+    setLog((current) => [
+      ...current,
+      { by, text, at: new Date().toLocaleTimeString() },
+    ]);
+  }
+
+  /** Clamp AI output and drop clips whose shelf asset no longer exists. */
+  function normaliseTimeline(next: VideoTimeline): VideoTimeline {
+    const known = new Map(assets.map((asset) => [asset.id, asset]));
+    const clips = next.clips
+      .filter((clip) => known.has(clip.assetId))
+      .map((clip): VideoClip => ({
+        ...clip,
+        id: clip.id || uid(),
+        name: known.get(clip.assetId)?.name ?? clip.name,
+        trim: clamp(clip.trim, 0, 600),
+        duration: clamp(clip.duration, 0.2, 60),
+        transition: clip.transition === "crossfade" ? "crossfade" : "cut",
+        motion: isClipMotion(clip.motion) ? clip.motion : "none",
+        grade: {
+          exposure: clamp(clip.grade.exposure, -1, 1),
+          contrast: clamp(clip.grade.contrast, -1, 1),
+          saturation: clamp(clip.grade.saturation, -1, 1),
+          temperature: clamp(clip.grade.temperature, -1, 1),
+        },
+      }));
+    const duration = clips.reduce((sum, clip) => sum + clip.duration, 0);
+    const titles = next.titles.slice(0, 20).map((title) => ({
+      ...title,
+      id: title.id || uid(),
+      text: title.text.slice(0, 200),
+      start: clamp(title.start, 0, Math.max(0, duration - 0.1)),
+      duration: clamp(title.duration, 0.2, 60),
+      size: clamp(title.size, 8, Math.round(1080 * 0.3)),
+      color: /^#[0-9a-f]{6}$/i.test(title.color) ? title.color : "#F3E6D3",
+      x: clamp(title.x, 0, 1),
+      y: clamp(title.y, 0, 1),
+      align: isTitleAlign(title.align) ? title.align : "center",
+      animation: isTitleAnimation(title.animation) ? title.animation : "fade",
+    }));
+    return {
+      schema: TIMELINE_SCHEMA,
+      width: 1080,
+      height: next.height === 1920 ? 1920 : 1080,
+      fps: clamp(Math.round(next.fps), 12, 60),
+      clips,
+      titles,
+    };
+  }
+
+  function applyAiEdit(next: VideoTimeline, summary: string) {
+    const normalised = normaliseTimeline(next);
+    setBeforeAi(timeline);
+    setTimeline(normalised);
+    setSelectedClipId(normalised.clips[0]?.id ?? null);
+    setAiEditApplied(true);
+    logEntry("ai", summary);
+    setNote(`AI edit applied: ${summary}`);
+  }
+
+  function undoAiEdit() {
+    if (!beforeAi) return;
+    setTimeline(beforeAi);
+    setBeforeAi(null);
+    setAiEditApplied(false);
+    logEntry("artist", "Undid the AI edit");
+    setNote("AI edit undone. The timeline is back to the artist's cut.");
+  }
+
+  function addClip(asset: SuiteAsset) {
+    const clip: VideoClip = {
+      id: uid(),
+      assetId: asset.id,
+      name: asset.name,
+      trim: 0,
+      duration: 3,
+      transition: "cut",
+      motion: "none",
+      grade: { ...NEUTRAL_GRADE },
+    };
+    setTimeline((current) => ({ ...current, clips: [...current.clips, clip] }));
+    setSelectedClipId(clip.id);
+    setNote(`Added “${asset.name}” to the timeline.`);
+    logEntry("artist", `Added “${asset.name}” as a clip`);
+  }
+
+  function updateClip(id: string, patch: Partial<VideoClip>) {
+    setTimeline((current) => ({
+      ...current,
+      clips: current.clips.map((clip) =>
+        clip.id === id ? { ...clip, ...patch } : clip,
+      ),
+    }));
+  }
+
+  function updateGrade(id: string, key: keyof ClipGrade, value: number) {
+    setTimeline((current) => ({
+      ...current,
+      clips: current.clips.map((clip) =>
+        clip.id === id
+          ? { ...clip, grade: { ...clip.grade, [key]: clamp(value, -1, 1) } }
+          : clip,
+      ),
+    }));
+  }
+
+  function copyGradeToAll() {
+    if (!selectedClip) return;
+    const grade = { ...selectedClip.grade };
+    setTimeline((current) => ({
+      ...current,
+      clips: current.clips.map((clip) => ({ ...clip, grade: { ...grade } })),
+    }));
+    setNote(`Copied the grade from “${selectedClip.name}” to all ${timeline.clips.length} clips.`);
+    logEntry("artist", `Copied the grade to all ${timeline.clips.length} clips`);
+  }
+
+  function resetGrade() {
+    if (!selectedClip) return;
+    updateClip(selectedClip.id, { grade: { ...NEUTRAL_GRADE } });
+    setNote("Clip grade reset.");
+  }
+
+  function removeClip(id: string) {
+    const remaining = timeline.clips.filter((clip) => clip.id !== id);
+    setTimeline((current) => ({ ...current, clips: remaining }));
+    setSelectedClipId(null);
+    if (remaining.length === 0) setPlaying(false);
+    setNote("Clip removed.");
+    logEntry("artist", "Removed a clip");
+  }
+
+  function duplicateClip(id: string) {
+    const index = timeline.clips.findIndex((clip) => clip.id === id);
+    const source = timeline.clips[index];
+    if (!source) return;
+    const copy: VideoClip = {
+      ...source,
+      id: uid(),
+      name: `${source.name} copy`,
+      grade: { ...source.grade },
+    };
+    setTimeline((current) => {
+      const clips = [...current.clips];
+      clips.splice(index + 1, 0, copy);
+      return { ...current, clips };
+    });
+    setSelectedClipId(copy.id);
+    setNote(`Duplicated “${source.name}”.`);
+    logEntry("artist", "Duplicated a clip");
+  }
+
+  function moveClip(id: string, by: -1 | 1) {
+    setTimeline((current) => {
+      const from = current.clips.findIndex((clip) => clip.id === id);
+      const to = from + by;
+      if (from < 0 || to < 0 || to >= current.clips.length) return current;
+      const clips = [...current.clips];
+      [clips[from], clips[to]] = [clips[to], clips[from]];
+      return { ...current, clips };
+    });
+    logEntry("artist", "Moved a clip");
+  }
+
+  function splitSelected() {
+    const halves = splitClip(timeline, playhead);
+    if (!halves) {
+      setNote("Put the playhead inside a clip, away from its edges, to split it.");
+      return;
+    }
+    setTimeline((current) => {
+      const index = current.clips.findIndex((clip) => clip.id === halves[0].id);
+      if (index < 0) return current;
+      const clips = [...current.clips];
+      clips.splice(index, 1, halves[0], halves[1]);
+      return { ...current, clips };
+    });
+    setSelectedClipId(halves[1].id);
+    setNote("Clip split at the playhead.");
+    logEntry("artist", "Split a clip at the playhead");
+  }
+
+  async function exportVideo() {
+    if (exporting) return;
+    if (timeline.clips.length === 0 || total <= 0) {
+      setNote("Add clips before exporting.");
+      return;
+    }
+    if (typeof MediaRecorder === "undefined") {
+      setNote("This browser cannot record WebM (MediaRecorder is unavailable).");
+      return;
+    }
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext("2d");
+    if (!canvas || !context) {
+      setNote("The preview canvas is not available, so the export cannot start.");
+      return;
+    }
+
+    setPlaying(false);
+    setExporting(true);
+    setExported(null);
+    setNote("Recording the timeline to WebM…");
+
+    let stream: MediaStream | null = null;
+    try {
+      stream = canvas.captureStream(timeline.fps);
+      const mimeType =
+        [
+          "video/webm;codecs=vp9",
+          "video/webm;codecs=vp8",
+          "video/webm",
+        ].find((type) => MediaRecorder.isTypeSupported(type)) ?? "";
+      const recorder = new MediaRecorder(stream, {
+        ...(mimeType ? { mimeType } : {}),
+        videoBitsPerSecond: 5_000_000,
+      });
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.push(event.data);
+      };
+      const stopped = new Promise<void>((resolve, reject) => {
+        recorder.onstop = () => resolve();
+        recorder.onerror = () => reject(new Error("The WebM recorder failed."));
+      });
+
+      recorder.start(100);
+      const started = performance.now();
+      await new Promise<void>((resolve) => {
+        const tick = () => {
+          const time = Math.min(total, (performance.now() - started) / 1000);
+          drawTimeline(context, timeline, imageCache.current, time);
+          setPlayhead(time);
+          if (time < total) {
+            requestAnimationFrame(tick);
+          } else {
+            resolve();
+          }
+        };
+        requestAnimationFrame(tick);
+      });
+      // Give the encoder a moment to capture the final frame.
+      await new Promise((resolve) => window.setTimeout(resolve, 150));
+      recorder.stop();
+      await stopped;
+
+      const blob = new Blob(chunks, { type: mimeType || "video/webm" });
+      if (blob.size === 0) throw new Error("The recorder returned an empty file.");
+      const url = URL.createObjectURL(blob);
+      const filename = `motive-video-${Date.now()}.webm`;
+      setExported({ url, filename, size: blob.size });
+      publish({
+        name: filename,
+        kind: "video",
+        url,
+        origin: aiEditApplied ? "ai" : "artist",
+        app: "video",
+        parentId: timeline.clips[0]?.assetId,
+      });
+      setNote(
+        `Exported ${filename} (${(blob.size / 1024 / 1024).toFixed(1)} MB) and published it to the shelf.`,
+      );
+      logEntry("artist", `Exported ${filename} to the shelf`);
+    } catch (cause) {
+      setNote(
+        cause instanceof Error
+          ? `Export failed: ${cause.message}`
+          : "Export failed.",
+      );
+    } finally {
+      stream?.getTracks().forEach((track) => track.stop());
+      setExporting(false);
+    }
+  }
+
+  function addTitle() {
+    const title = {
+      id: uid(),
+      text: "NEW TITLE",
+      start:
+        Math.round(Math.min(playhead, Math.max(0, total - 2)) * 100) / 100,
+      duration: 2,
+      size: Math.round(timeline.width * 0.075),
+      color: "#F3E6D3",
+      x: 0.5,
+      y: 0.82,
+      align: "center" as const,
+      animation: "fade" as const,
+    };
+    setTimeline((current) => ({
+      ...current,
+      titles: [...current.titles, title],
+    }));
+    setNote("Title added. Edit it below.");
+  }
+
+  function updateTitle(id: string, patch: Partial<(typeof timeline.titles)[number]>) {
+    setTimeline((current) => ({
+      ...current,
+      titles: current.titles.map((title) =>
+        title.id === id ? { ...title, ...patch } : title,
+      ),
+    }));
+  }
+
+  function removeTitle(id: string) {
+    setTimeline((current) => ({
+      ...current,
+      titles: current.titles.filter((title) => title.id !== id),
+    }));
+  }
+
+  function changeFormat(height: number) {
+    setTimeline((current) => ({ ...current, width: 1080, height }));
+    setNote(height === 1080 ? "Square 1080×1080 preview." : "Vertical 1080×1920 preview.");
+  }
+
+  const shownPlayhead = Math.min(playhead, total);
+  const progress = total > 0 ? (shownPlayhead / total) * 100 : 0;
+
+  return (
+    <div className="space-y-6">
+      <nav className="flex flex-wrap gap-2" aria-label="Video pages">
+        {(
+          [
+            { id: "edit", label: "Edit", hint: "Timeline and titles" },
+            { id: "colour", label: "Colour", hint: "Per-clip grade" },
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={page === item.id}
+            onClick={() => setPage(item.id)}
+            className={`rounded-lg border px-4 py-2 text-left text-sm ${CHROME.focus} ${
+              page === item.id
+                ? "border-motive-tangerine bg-motive-velvet text-motive-cream"
+                : "border-motive-wood text-motive-cream/80 hover:border-motive-tangerine"
+            }`}
+          >
+            <span className="block font-semibold">{item.label}</span>
+            <span className="block text-xs opacity-80">{item.hint}</span>
+          </button>
+        ))}
+      </nav>
+
+      <div className="grid gap-6 lg:grid-cols-[1.05fr_1fr]">
+        <Panel
+          title="Program monitor"
+          subtitle={`${timeline.width}×${timeline.height} · ${timeline.fps} fps · canvas preview`}
+          aside={
+            <select
+              aria-label="Video format"
+              value={timeline.height}
+              onChange={(event) => changeFormat(Number(event.target.value))}
+              className={`rounded-lg border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+            >
+              <option value={1080}>Square 1080×1080</option>
+              <option value={1920}>Vertical 1080×1920</option>
+            </select>
+          }
+        >
+          <div className="mx-auto" style={{ maxWidth: timeline.height > timeline.width ? 300 : 440 }}>
+            <canvas
+              ref={canvasRef}
+              width={timeline.width}
+              height={timeline.height}
+              className="block h-auto w-full rounded-lg border border-motive-wood bg-motive-bg"
+              aria-label="Video preview"
+            />
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Button onClick={togglePlay} disabled={total <= 0}>
+              {playing ? "Pause" : "Play"}
+            </Button>
+            <span className="font-mono text-sm">
+              {formatTime(shownPlayhead)} / {formatTime(total)}
+            </span>
+            <input
+              aria-label="Playhead"
+              type="range"
+              min={0}
+              max={Math.max(total, 0.01)}
+              step={0.01}
+              value={shownPlayhead}
+              onChange={(event) => {
+                setPlaying(false);
+                setPlayhead(Number(event.target.value));
+              }}
+              className="min-w-40 flex-1 accent-motive-tangerine"
+            />
+          </div>
+          <p className={`mt-2 text-xs ${CHROME.muted}`}>
+            The canvas draws at full {timeline.width}×{timeline.height}; the browser scales it down.
+          </p>
+        </Panel>
+
+        {page === "edit" ? (
+          <Panel
+            title="Shelf"
+            subtitle="Add an image, GIF, 2D design or 3D render as a clip."
+            aside={<Badge tone="mock">{addable.length} usable</Badge>}
+          >
+            {addable.length === 0 ? (
+              <p className={`text-sm ${CHROME.muted}`}>
+                The shelf has nothing drawable yet. Publish an image from the 2D app, or a render from 3D.
+              </p>
+            ) : (
+              <AssetShelf assets={addable} onPick={addClip} pickLabel="Add clip" />
+            )}
+          </Panel>
+        ) : (
+          <Panel
+            title="Colour"
+            subtitle="Grade the selected clip, then copy the look to the whole timeline."
+            aside={<Badge tone="accent">per clip</Badge>}
+          >
+            {timeline.clips.length === 0 ? (
+              <p className={`text-sm ${CHROME.muted}`}>
+                Add clips on the Edit page before grading.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                <label className="block text-xs font-semibold text-motive-tangerine">
+                  Clip
+                  <select
+                    value={selectedClip?.id ?? ""}
+                    onChange={(event) => setSelectedClipId(event.target.value)}
+                    className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  >
+                    <option value="" disabled>
+                      Select a clip
+                    </option>
+                    {timeline.clips.map((clip, index) => (
+                      <option key={clip.id} value={clip.id}>
+                        {index + 1}. {clip.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {selectedClip ? (
+                  <>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <GradeSlider
+                        label="Exposure"
+                        value={selectedClip.grade.exposure}
+                        onChange={(value) => updateGrade(selectedClip.id, "exposure", value)}
+                      />
+                      <GradeSlider
+                        label="Contrast"
+                        value={selectedClip.grade.contrast}
+                        onChange={(value) => updateGrade(selectedClip.id, "contrast", value)}
+                      />
+                      <GradeSlider
+                        label="Saturation"
+                        value={selectedClip.grade.saturation}
+                        onChange={(value) => updateGrade(selectedClip.id, "saturation", value)}
+                      />
+                      <GradeSlider
+                        label="Temperature"
+                        value={selectedClip.grade.temperature}
+                        onChange={(value) => updateGrade(selectedClip.id, "temperature", value)}
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button onClick={copyGradeToAll}>Copy grade to all</Button>
+                      <Button variant="secondary" onClick={resetGrade}>
+                        Reset grade
+                      </Button>
+                    </div>
+                    <p className={`text-xs ${CHROME.muted}`}>
+                      Exposure, contrast, saturation and temperature are stored per clip in the timeline document.
+                    </p>
+                  </>
+                ) : (
+                  <p className={`text-sm ${CHROME.muted}`}>Select a clip to grade it.</p>
+                )}
+              </div>
+            )}
+          </Panel>
+        )}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Copilot
+          studio="video"
+          document={timeline}
+          validate={isTimeline}
+          suggestions={[
+            "Trim the first clip to two seconds and add a title",
+            "Make every cut a crossfade and warm up the grade",
+            "Add a closing title over the last clip",
+          ]}
+          onApply={applyAiEdit}
+        />
+        <Panel
+          title="Collaboration log"
+          subtitle="Who changed what. The AI never overwrites without an undo."
+          aside={
+            beforeAi ? (
+              <Button variant="ghost" onClick={undoAiEdit}>
+                Undo AI edit
+              </Button>
+            ) : null
+          }
+        >
+          {log.length ? (
+            <ol className="space-y-1 text-sm">
+              {log.map((entry, index) => (
+                <li key={`${entry.at}-${index}`} className="flex gap-2">
+                  <Badge tone={entry.by === "ai" ? "accent" : "neutral"}>
+                    {entry.by}
+                  </Badge>
+                  <span className="flex-1">{entry.text}</span>
+                  <span className={CHROME.muted}>{entry.at}</span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className={`text-sm ${CHROME.muted}`}>
+              Edit by hand or ask the AI; both show up here.
+            </p>
+          )}
+        </Panel>
+      </div>
+
+      {page === "edit" ? (
+        <>
+      <Panel
+        title="Timeline"
+        subtitle="One video track, left to right. Select a clip to trim, split, reorder or set its transition."
+        aside={
+          <div className="flex flex-wrap gap-2">
+            <Badge tone="neutral">{timeline.clips.length} clips</Badge>
+            <Badge tone="accent">{formatTime(total)}</Badge>
+          </div>
+        }
+      >
+        {timeline.clips.length === 0 ? (
+          <p className={`text-sm ${CHROME.muted}`}>
+            Add a clip from the shelf to start the video track.
+          </p>
+        ) : (
+          <div className="relative">
+            <div className="flex h-24 gap-1 overflow-x-auto rounded-lg border border-motive-wood bg-motive-bg p-1">
+              {timeline.clips.map((clip, index) => {
+                const asset = assetById.get(clip.assetId);
+                return (
+                  <button
+                    key={clip.id}
+                    type="button"
+                    onClick={() => setSelectedClipId(clip.id)}
+                    aria-pressed={clip.id === selectedClipId}
+                    style={{
+                      width: `${Math.max(8, (clip.duration / total) * 100)}%`,
+                    }}
+                    className={`relative min-w-14 overflow-hidden rounded border text-left ${CHROME.focus} ${
+                      clip.id === selectedClipId
+                        ? "border-motive-tangerine ring-2 ring-motive-tangerine/40"
+                        : "border-motive-wood"
+                    }`}
+                  >
+                    {asset ? (
+                      <img
+                        src={asset.url}
+                        alt=""
+                        className="absolute inset-0 h-full w-full object-cover opacity-60"
+                      />
+                    ) : null}
+                    <span className="absolute inset-x-0 bottom-0 bg-motive-bg/80 px-1 py-0.5 text-[10px]">
+                      {index + 1}. {clip.name} · {clip.duration.toFixed(1)}s
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="relative mt-1 h-8 overflow-hidden rounded-lg border border-motive-wood bg-motive-bg">
+              <span className={`absolute left-2 top-0.5 text-[10px] ${CHROME.muted}`}>Titles</span>
+              {timeline.titles.map((title) => (
+                <span
+                  key={title.id}
+                  title={title.text}
+                  style={{
+                    left: `${total > 0 ? (title.start / total) * 100 : 0}%`,
+                    width: `${total > 0 ? Math.max(4, (title.duration / total) * 100) : 100}%`,
+                  }}
+                  className="absolute bottom-0.5 top-0.5 truncate rounded bg-motive-velvet px-1 text-[10px] leading-6 text-motive-cream"
+                >
+                  {title.text}
+                </span>
+              ))}
+            </div>
+
+            <div
+              className="pointer-events-none absolute inset-y-0 w-0.5 bg-motive-tangerine"
+              style={{ left: `${progress}%` }}
+              aria-hidden="true"
+            />
+          </div>
+        )}
+
+        {selectedClip ? (
+          <div className="mt-4 space-y-3">
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="text-xs font-semibold text-motive-tangerine">
+                Duration (s)
+                <input
+                  type="number"
+                  min={0.2}
+                  step={0.1}
+                  value={selectedClip.duration}
+                  onChange={(event) =>
+                    updateClip(selectedClip.id, {
+                      duration: clamp(Number(event.target.value), 0.2, 60),
+                    })
+                  }
+                  className={`mt-1 block w-24 rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                />
+              </label>
+              <label className="text-xs font-semibold text-motive-tangerine">
+                Trim in (s)
+                <input
+                  type="number"
+                  min={0}
+                  step={0.1}
+                  value={selectedClip.trim}
+                  onChange={(event) =>
+                    updateClip(selectedClip.id, {
+                      trim: clamp(Number(event.target.value), 0, 60),
+                    })
+                  }
+                  className={`mt-1 block w-24 rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                />
+              </label>
+              <label className="text-xs font-semibold text-motive-tangerine">
+                Transition to next
+                <select
+                  value={selectedClip.transition}
+                  onChange={(event) =>
+                    updateClip(selectedClip.id, {
+                      transition: event.target.value === "crossfade" ? "crossfade" : "cut",
+                    })
+                  }
+                  className={`mt-1 block rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                >
+                  <option value="cut">Cut</option>
+                  <option value="crossfade">Crossfade (0.6s)</option>
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-motive-tangerine">
+                Camera motion
+                <select
+                  value={selectedClip.motion}
+                  onChange={(event) =>
+                    updateClip(selectedClip.id, {
+                      motion: isClipMotion(event.target.value)
+                        ? event.target.value
+                        : "none",
+                    })
+                  }
+                  className={`mt-1 block rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                >
+                  {CLIP_MOTIONS.map((motion) => (
+                    <option key={motion} value={motion}>
+                      {MOTION_LABELS[motion]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" onClick={() => duplicateClip(selectedClip.id)}>
+                  Duplicate
+                </Button>
+                <Button variant="secondary" onClick={() => moveClip(selectedClip.id, -1)}>
+                  Move left
+                </Button>
+                <Button variant="secondary" onClick={() => moveClip(selectedClip.id, 1)}>
+                  Move right
+                </Button>
+                <Button variant="secondary" onClick={splitSelected}>
+                  Split at playhead
+                </Button>
+                <Button variant="ghost" onClick={() => removeClip(selectedClip.id)}>
+                  Remove
+                </Button>
+              </div>
+            </div>
+            <p className={`text-xs ${CHROME.muted}`}>
+              {selectedClip.name} · trim starts at {selectedClip.trim.toFixed(1)}s · {selectedClip.transition}
+            </p>
+          </div>
+        ) : (
+          <p className={`mt-4 text-sm ${CHROME.muted}`}>Select a clip to edit it.</p>
+        )}
+      </Panel>
+
+      <Panel
+        title="Titles track"
+        subtitle="Overlay text on the video track. Times are seconds from the start."
+        aside={<Button variant="secondary" onClick={addTitle}>Add title</Button>}
+      >
+        {timeline.titles.length === 0 ? (
+          <p className={`text-sm ${CHROME.muted}`}>No titles yet.</p>
+        ) : (
+          <div className="space-y-3">
+            {timeline.titles.map((title, index) => (
+              <div key={title.id} className="space-y-2">
+                <div className="grid gap-2 sm:grid-cols-[1.6fr_.6fr_.6fr_auto]">
+                <label className={`text-xs font-semibold text-motive-tangerine`}>
+                  Title {index + 1}
+                  <input
+                    value={title.text}
+                    onChange={(event) => updateTitle(title.id, { text: event.target.value })}
+                    className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  />
+                </label>
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  Start (s)
+                  <input
+                    type="number"
+                    min={0}
+                    step={0.1}
+                    value={title.start}
+                    onChange={(event) =>
+                      updateTitle(title.id, {
+                        start: clamp(Number(event.target.value), 0, Math.max(0, total)),
+                      })
+                    }
+                    className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  />
+                </label>
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  Duration (s)
+                  <input
+                    type="number"
+                    min={0.2}
+                    step={0.1}
+                    value={title.duration}
+                    onChange={(event) =>
+                      updateTitle(title.id, {
+                        duration: clamp(Number(event.target.value), 0.2, 60),
+                      })
+                    }
+                    className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  />
+                </label>
+                <Button variant="ghost" onClick={() => removeTitle(title.id)}>
+                  Remove
+                </Button>
+              </div>
+              <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  Size
+                  <input
+                    type="number"
+                    min={8}
+                    max={Math.round(timeline.width * 0.3)}
+                    step={1}
+                    value={title.size}
+                    onChange={(event) =>
+                      updateTitle(title.id, {
+                        size: clamp(
+                          Number(event.target.value),
+                          8,
+                          Math.round(timeline.width * 0.3),
+                        ),
+                      })
+                    }
+                    className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  />
+                </label>
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  Colour
+                  <input
+                    type="color"
+                    value={/^#[0-9a-f]{6}$/i.test(title.color) ? title.color : "#F3E6D3"}
+                    onChange={(event) => updateTitle(title.id, { color: event.target.value })}
+                    className="mt-1 block h-8 w-full rounded-md border border-motive-wood bg-motive-bg"
+                  />
+                </label>
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  Align
+                  <select
+                    value={title.align}
+                    onChange={(event) =>
+                      updateTitle(title.id, {
+                        align: isTitleAlign(event.target.value)
+                          ? event.target.value
+                          : "center",
+                      })
+                    }
+                    className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  >
+                    {TITLE_ALIGNS.map((align) => (
+                      <option key={align} value={align}>
+                        {ALIGN_LABELS[align]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  X (0–1)
+                  <input
+                    type="number"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={title.x}
+                    onChange={(event) =>
+                      updateTitle(title.id, {
+                        x: clamp(Number(event.target.value), 0, 1),
+                      })
+                    }
+                    className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  />
+                </label>
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  Y (0–1)
+                  <input
+                    type="number"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={title.y}
+                    onChange={(event) =>
+                      updateTitle(title.id, {
+                        y: clamp(Number(event.target.value), 0, 1),
+                      })
+                    }
+                    className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  />
+                </label>
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  Animation
+                  <select
+                    value={title.animation}
+                    onChange={(event) =>
+                      updateTitle(title.id, {
+                        animation: isTitleAnimation(event.target.value)
+                          ? event.target.value
+                          : "fade",
+                      })
+                    }
+                    className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  >
+                    {TITLE_ANIMATIONS.map((animation) => (
+                      <option key={animation} value={animation}>
+                        {ANIMATION_LABELS[animation]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+        </>
+      ) : null}
+
+      <Panel
+        title="Export"
+        subtitle="Render the timeline in realtime to WebM, publish it to the shelf and download it."
+        aside={<Badge tone="accent">canvas.captureStream</Badge>}
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            onClick={() => void exportVideo()}
+            busy={exporting}
+            busyLabel="Recording"
+            disabled={timeline.clips.length === 0}
+          >
+            Export WebM
+          </Button>
+          {exported ? (
+            <a
+              href={exported.url}
+              download={exported.filename}
+              className={`rounded-lg bg-motive-wood px-4 py-2 text-sm font-semibold text-motive-cream ${CHROME.focus}`}
+            >
+              Download {exported.filename}
+            </a>
+          ) : null}
+        </div>
+        {exported ? (
+          <p className={`mt-3 text-xs ${CHROME.muted}`}>
+            {(exported.size / 1024 / 1024).toFixed(1)} MB · published as a video asset, parented to the first clip.
+          </p>
+        ) : (
+          <p className={`mt-3 text-xs ${CHROME.muted}`}>
+            The export plays through the timeline at {timeline.fps} fps; keep this tab visible while it records.
+          </p>
+        )}
+      </Panel>
+
+      {note ? (
+        <p role="status" className="rounded-lg border border-motive-wood bg-motive-wood/20 p-3 text-sm">
+          {note}
+        </p>
+      ) : null}
+    </div>
+  );
 }

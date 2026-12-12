@@ -18,6 +18,13 @@ import {
   type Project,
 } from "./lib/api";
 import { conceptFromBrief, conceptToPrompt, type Concept } from "./lib/mockConcept";
+import { POSTER_STYLES } from "./lib/colour";
+import {
+  LAYOUT_PRESETS,
+  TYPOGRAPHY_PRESETS,
+  applyLayout,
+  applyTypography,
+} from "./lib/typography";
 import { blobToPngDataUrl, dataUrlToBase64, fileToPngDataUrl } from "./lib/raster";
 import {
   FILTERS,
@@ -130,6 +137,12 @@ function highestContrast(colours: string[], background: string): string {
 
 const POSTER_BACKGROUND = "#0B0D1A";
 
+interface PosterDesign {
+  lookId: string;
+  typeId: string;
+  layoutId: string;
+}
+
 function slug(input: string): string {
   return (
     input
@@ -179,6 +192,83 @@ function halveRequest(request: EngineRenderRequest): EngineRenderRequest {
   };
 }
 
+function PosterPresetControls({
+  lookId,
+  setLookId,
+  typeId,
+  setTypeId,
+  layoutId,
+  setLayoutId,
+}: {
+  lookId: string;
+  setLookId: (value: string) => void;
+  typeId: string;
+  setTypeId: (value: string) => void;
+  layoutId: string;
+  setLayoutId: (value: string) => void;
+}) {
+  const look = POSTER_STYLES.find((item) => item.id === lookId);
+  return (
+    <fieldset className="rounded-lg border border-motive-wood p-3">
+      <legend className="px-1 text-sm font-semibold text-motive-tangerine">
+        Poster design
+      </legend>
+      <div className="mt-1 grid gap-3 sm:grid-cols-3">
+        <label className="text-xs font-semibold text-motive-tangerine">
+          Look
+          <select
+            value={lookId}
+            onChange={(event) => setLookId(event.target.value)}
+            className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+          >
+            <option value="original">Reference palette</option>
+            {POSTER_STYLES.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs font-semibold text-motive-tangerine">
+          Typography
+          <select
+            value={typeId}
+            onChange={(event) => setTypeId(event.target.value)}
+            className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+          >
+            <option value="classic">Classic fit</option>
+            {TYPOGRAPHY_PRESETS.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs font-semibold text-motive-tangerine">
+          Layout
+          <select
+            value={layoutId}
+            onChange={(event) => setLayoutId(event.target.value)}
+            className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+          >
+            <option value="original">Original composition</option>
+            {LAYOUT_PRESETS.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className={`mt-2 text-xs ${CHROME.muted}`}>
+        {look
+          ? `${look.name}: ${look.note}. The look sets its own accent and photo treatment.`
+          : "Uses the accent sampled from the reference and your chosen filter."}
+      </p>
+    </fieldset>
+  );
+}
+
 export default function App() {
   /* ---------------------------------------------------------- session */
   const [signedIn, setSignedIn] = useState(false);
@@ -225,6 +315,9 @@ export default function App() {
   const [title, setTitle] = useState("");
   const [filter, setFilter] = useState<FilterName>("neon");
   const [accent, setAccent] = useState("#E07A1F");
+  const [lookId, setLookId] = useState("original");
+  const [typeId, setTypeId] = useState("classic");
+  const [layoutId, setLayoutId] = useState("original");
   const [versions, setVersions] = useState<Version[]>([]);
   const [currentVersion, setCurrentVersion] = useState(0);
   const [rendering, setRendering] = useState(false);
@@ -243,7 +336,11 @@ export default function App() {
   // The studios open on the full current poster (with its image), not the sanitized lineage copy.
   const studioSeed =
     seedVersion && selectedReference
-      ? buildRequest(selectedReference, seedVersion.title, seedVersion.filter, seedVersion.accent)
+      ? buildRequest(selectedReference, seedVersion.title, seedVersion.filter, seedVersion.accent, {
+          lookId: seedVersion.lookId ?? "original",
+          typeId: seedVersion.typeId ?? "classic",
+          layoutId: seedVersion.layoutId ?? "original",
+        })
       : null;
   const activeVersion = versions[currentVersion] ?? null;
   const furthest = versions.length > 0 ? 5 : selectedReference ? 4 : concept ? 3 : project ? 2 : 1;
@@ -399,12 +496,17 @@ export default function App() {
     posterTitle: string,
     posterFilter: FilterName,
     posterAccent: string,
+    design?: PosterDesign,
   ): EngineRenderRequest {
+    const look = POSTER_STYLES.find(
+      (item) => item.id === (design?.lookId ?? lookId),
+    );
+    const background = look?.background ?? POSTER_BACKGROUND;
     const size = fitTitleSize(posterTitle);
-    return {
+    const base: EngineRenderRequest = {
       width: 1080,
       height: 1350,
-      background: POSTER_BACKGROUND,
+      background,
       layers: [
         {
           type: "image",
@@ -414,7 +516,7 @@ export default function App() {
           w: 1080,
           h: 760,
           fit: "cover",
-          filter: posterFilter,
+          filter: look?.filter ?? posterFilter,
         },
         // Fade the photo into the background instead of ending on a hard edge.
         {
@@ -424,11 +526,18 @@ export default function App() {
           y: 460,
           w: 1080,
           h: 300,
-          color: POSTER_BACKGROUND,
+          color: background,
           opacity: 0,
           to_opacity: 1,
         },
-        { type: "text", text: posterTitle, x: 80, y: 800, size, color: "#F3E6D3" },
+        {
+          type: "text",
+          text: posterTitle,
+          x: 80,
+          y: 800,
+          size,
+          color: look?.ink ?? "#F3E6D3",
+        },
         {
           type: "shape",
           shape: "rect",
@@ -436,10 +545,19 @@ export default function App() {
           y: 800 + size + 28,
           w: 320,
           h: 14,
-          color: posterAccent,
+          color: look?.accent ?? posterAccent,
         },
       ],
     };
+
+    const typePreset = TYPOGRAPHY_PRESETS.find(
+      (item) => item.id === (design?.typeId ?? typeId),
+    );
+    const withType = typePreset ? applyTypography(base, typePreset) : base;
+    const layout = LAYOUT_PRESETS.find(
+      (item) => item.id === (design?.layoutId ?? layoutId),
+    );
+    return layout ? applyLayout(withType, layout) : withType;
   }
 
   async function renderArtwork(
@@ -451,13 +569,15 @@ export default function App() {
     setError(null);
     setRendering(true);
     try {
-      const request = buildRequest(selectedReference, posterTitle, posterFilter, posterAccent);
+      const design = { lookId, typeId, layoutId };
+      const request = buildRequest(selectedReference, posterTitle, posterFilter, posterAccent, design);
       const response = await engineRender(request);
       const version: Version = {
         index: versions.length + 1,
         title: posterTitle,
         filter: posterFilter,
         accent: posterAccent,
+        ...design,
         pngDataUrl: `data:image/png;base64,${response.image}`,
         request: withoutPayloads(request),
         createdAt: new Date().toISOString(),
@@ -479,12 +599,19 @@ export default function App() {
     setTitle(version.title);
     setFilter(version.filter);
     setAccent(version.accent);
+    if (version.lookId) setLookId(version.lookId);
+    if (version.typeId) setTypeId(version.typeId);
+    if (version.layoutId) setLayoutId(version.layoutId);
   }
 
   /** The still that produced the current version, at half size, with motion. */
   function animationRequest(version: Version, reference: Reference): EngineAnimateRequest {
     const still = halveRequest(
-      buildRequest(reference, version.title, version.filter, version.accent),
+      buildRequest(reference, version.title, version.filter, version.accent, {
+        lookId: version.lookId ?? "original",
+        typeId: version.typeId ?? "classic",
+        layoutId: version.layoutId ?? "original",
+      }),
     );
     const last = still.layers.length - 1;
     const layers = still.layers.map((layer, index) => {
@@ -944,6 +1071,17 @@ export default function App() {
                   </ul>
                 )}
 
+                <div className="mt-5">
+                  <PosterPresetControls
+                    lookId={lookId}
+                    setLookId={setLookId}
+                    typeId={typeId}
+                    setTypeId={setTypeId}
+                    layoutId={layoutId}
+                    setLayoutId={setLayoutId}
+                  />
+                </div>
+
                 <div className="mt-5 flex flex-wrap gap-3">
                   <Button
                     onClick={() => void handleMakeArtwork()}
@@ -972,7 +1110,7 @@ export default function App() {
             {step === 4 ? (
               <Panel
                 title="4 · Artwork"
-                subtitle="1080×1350: reference image, palette accent rule, concept title as a text layer."
+                subtitle="1080×1350: reference image, your look and type scale, concept title as a text layer."
                 aside={palette ? <Badge tone="accent">palette</Badge> : null}
               >
                 {palette ? (
@@ -1001,7 +1139,8 @@ export default function App() {
                   </p>
                 ) : (
                   <p className={`text-sm ${CHROME.muted}`}>
-                    The artwork uses “{title || concept?.title}” with the neon filter.
+                    The artwork uses “{title || concept?.title}” with{" "}
+                    {POSTER_STYLES.find((item) => item.id === lookId)?.name ?? "the reference palette"}.
                   </p>
                 )}
                 <div className="mt-4 flex flex-wrap gap-3">
@@ -1033,6 +1172,14 @@ export default function App() {
                       label="Poster title"
                       value={title}
                       onChange={(event) => setTitle(event.target.value)}
+                    />
+                    <PosterPresetControls
+                      lookId={lookId}
+                      setLookId={setLookId}
+                      typeId={typeId}
+                      setTypeId={setTypeId}
+                      layoutId={layoutId}
+                      setLayoutId={setLayoutId}
                     />
                     <fieldset>
                       <legend className="text-sm font-semibold text-motive-tangerine">Filter</legend>

@@ -92,6 +92,96 @@ def test_upload_can_keep_an_engine_origin(client: TestClient, make_user) -> None
     assert upload.json()["parent_asset_id"] is None
 
 
+def test_upload_can_point_at_a_parent_in_the_same_project(
+    client: TestClient, make_user
+) -> None:
+    alice = make_user("alice")
+    project_id = _create_project(client, alice["headers"])
+
+    parent = client.post(
+        f"/api/v1/projects/{project_id}/assets",
+        files={"file": ("reference.png", PNG_BYTES, "image/png")},
+        headers=alice["headers"],
+    ).json()
+
+    child = client.post(
+        f"/api/v1/projects/{project_id}/assets",
+        files={"file": ("poster.png", PNG_BYTES, "image/png")},
+        data={"origin": "engine", "parent_asset_id": str(parent["id"])},
+        headers=alice["headers"],
+    )
+    assert child.status_code == 201, child.text
+    assert child.json()["parent_asset_id"] == parent["id"]
+    assert child.json()["origin"] == "engine"
+
+
+def test_upload_rejects_a_parent_from_another_project(
+    client: TestClient, make_user
+) -> None:
+    alice = make_user("alice")
+    first = _create_project(client, alice["headers"])
+    second = _create_project(client, alice["headers"])
+    parent = client.post(
+        f"/api/v1/projects/{second}/assets",
+        files={"file": ("reference.png", PNG_BYTES, "image/png")},
+        headers=alice["headers"],
+    ).json()
+
+    child = client.post(
+        f"/api/v1/projects/{first}/assets",
+        files={"file": ("poster.png", PNG_BYTES, "image/png")},
+        data={"parent_asset_id": str(parent["id"])},
+        headers=alice["headers"],
+    )
+    assert child.status_code == 404
+    assert child.json()["code"] == "asset_not_found"
+
+
+def test_text_asset_keeps_svg_as_text(client: TestClient, make_user) -> None:
+    alice = make_user("alice")
+    project_id = _create_project(client, alice["headers"])
+    parent = client.post(
+        f"/api/v1/projects/{project_id}/assets",
+        files={"file": ("reference.png", PNG_BYTES, "image/png")},
+        headers=alice["headers"],
+    ).json()
+    svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>'
+
+    saved = client.post(
+        f"/api/v1/projects/{project_id}/assets/text",
+        json={"filename": "design.svg", "content": svg, "parent_asset_id": parent["id"]},
+        headers=alice["headers"],
+    )
+    assert saved.status_code == 201, saved.text
+    asset = saved.json()
+    assert asset["kind"] == "text"
+    assert asset["mime_type"] == "text/plain"
+    assert asset["origin"] == "engine"
+    assert asset["parent_asset_id"] == parent["id"]
+    assert asset["path"].startswith("generated/")
+
+    file_response = client.get(
+        f"/api/v1/assets/{asset['id']}/file", headers=alice["headers"]
+    )
+    assert file_response.status_code == 200
+    assert file_response.text == svg
+
+
+def test_svg_is_still_not_a_regular_upload_type(
+    client: TestClient, make_user
+) -> None:
+    alice = make_user("alice")
+    project_id = _create_project(client, alice["headers"])
+
+    rejected = client.post(
+        f"/api/v1/projects/{project_id}/assets",
+        files={"file": ("design.svg", b"<svg/>", "image/svg+xml")},
+        headers=alice["headers"],
+    )
+    assert rejected.status_code == 400
+    assert rejected.json()["code"] == "unsupported_file_type"
+
+
 def test_upload_rejects_an_ai_origin(client: TestClient, make_user) -> None:
     alice = make_user("alice")
     project_id = _create_project(client, alice["headers"])
