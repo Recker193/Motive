@@ -15,8 +15,9 @@ from app.database import get_db
 from app.models.asset import Asset
 from app.models.post import Post
 from app.models.user import User
-from app.schemas.asset import AssetList, AssetRead
+from app.schemas.asset import AssetList, AssetRead, TextAssetCreate
 from app.services.projects import get_owned_project
+from app.services.rendering import get_project_asset
 from app.services.storage import (
     StorageService,
     get_storage_service,
@@ -60,11 +61,17 @@ def upload_asset(
     # Engine-produced files (a motion GIF) are uploaded through this route too.
     # ``ai`` stays reserved for the generation endpoints.
     origin: Literal["artist", "engine"] = Form("artist"),
+    parent_asset_id: int | None = Form(None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     storage: StorageService = Depends(get_storage_service),
 ):
     project = get_owned_project(db, project_id, current_user)
+    parent = (
+        get_project_asset(db, project, current_user, parent_asset_id)
+        if parent_asset_id is not None
+        else None
+    )
 
     # Validate the extension and MIME type before reading the body.
     upload = validate_upload(file.filename or "", file.content_type)
@@ -87,7 +94,70 @@ def upload_asset(
         size_bytes=stored.size_bytes,
         source="upload",
         origin=origin,
-        parent_asset_id=None,
+        parent_asset_id=parent.id if parent else None,
+        prompt=None,
+    )
+    db.add(asset)
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        storage.delete(stored.relative_path)
+        raise
+    db.refresh(asset)
+    return asset
+
+
+@router.post(
+    "/projects/{project_id}/assets/text",
+    response_model=AssetRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Save engine text output (such as an SVG) as a text asset",
+)
+def upload_text_asset(
+    project_id: int,
+    payload: TextAssetCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    storage: StorageService = Depends(get_storage_service),
+):
+    """Store SVG source as a text asset without widening the upload allow-list.
+
+    ``.svg`` is not an accepted upload type because the engine cannot decode it.
+    The Design studio still keeps the vector source, so it arrives here as text.
+    """
+    project = get_owned_project(db, project_id, current_user)
+    parent = (
+        get_project_asset(db, project, current_user, payload.parent_asset_id)
+        if payload.parent_asset_id is not None
+        else None
+    )
+
+    data = payload.content.encode("utf-8")
+    if len(data) > settings.max_upload_size_bytes:
+        raise AppError(
+            413,
+            f"Text is too large. Maximum size is {settings.max_upload_size_mb} MB.",
+            "file_too_large",
+        )
+
+    stored = storage.save(
+        data=data,
+        filename=payload.filename,
+        subdir="generated",
+        mime_type="text/plain",
+    )
+    asset = Asset(
+        project_id=project.id,
+        owner_id=current_user.id,
+        kind="text",
+        filename=stored.filename,
+        path=stored.relative_path,
+        mime_type="text/plain",
+        size_bytes=stored.size_bytes,
+        source="generated",
+        origin="engine",
+        parent_asset_id=parent.id if parent else None,
         prompt=None,
     )
     db.add(asset)

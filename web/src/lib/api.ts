@@ -137,7 +137,7 @@ export interface Project {
   updated_at: string;
 }
 
-export type AssetKind = "image" | "audio" | "video";
+export type AssetKind = "image" | "audio" | "video" | "text";
 export type AssetSource = "upload" | "generated";
 export type AssetOrigin = "artist" | "ai" | "engine";
 
@@ -298,14 +298,37 @@ export async function uploadAsset(
   projectId: number,
   file: File,
   origin: "artist" | "engine" = "artist",
+  parentAssetId: number | null = null,
 ): Promise<Asset> {
   const form = new FormData();
   form.append("file", file);
   form.append("origin", origin);
+  if (parentAssetId !== null) {
+    form.append("parent_asset_id", String(parentAssetId));
+  }
   return request<Asset>(`${API_BASE}/projects/${projectId}/assets`, {
     method: "POST",
     headers: authHeaders(),
     body: form,
+  });
+}
+
+/** SVG source is stored as text; the upload route does not accept .svg files. */
+export async function uploadTextAsset(
+  projectId: number,
+  input: {
+    filename: string;
+    content: string;
+    parentAssetId: number | null;
+  },
+): Promise<Asset> {
+  return apiJson<Asset>(`/projects/${projectId}/assets/text`, {
+    method: "POST",
+    json: {
+      filename: input.filename,
+      content: input.content,
+      parent_asset_id: input.parentAssetId,
+    },
   });
 }
 

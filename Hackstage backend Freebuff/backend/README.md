@@ -91,6 +91,13 @@ engine is a separate process; start it first from `engine/` with
 Uploads accept an optional form field `origin`. It defaults to `artist`; the
 web UI sends `origin=engine` for the motion GIF that comes back from the engine.
 `ai` is refused because only the generation endpoints may create AI assets.
+Uploads also accept `parent_asset_id`: the parent must belong to the same
+project and the same owner, otherwise the API answers `404 asset_not_found`.
+
+`.svg` is **not** a normal upload type. Engine vector output is saved through
+`POST /api/v1/projects/{id}/assets/text` (JSON `{"filename", "content",
+"parent_asset_id"}`), which stores the source as a `text` asset with
+`text/plain`. The Design studio uses this and says the SVG was stored as text.
 
 Only the project owner can use them, and an `asset_id` must belong to that same
 project. An SVG reference returns `422 asset_not_raster` because the engine only

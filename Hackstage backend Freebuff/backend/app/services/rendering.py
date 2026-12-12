@@ -27,10 +27,10 @@ RASTERISE_DETAIL = (
 )
 
 
-def get_project_image(
+def get_project_asset(
     db: Session, project: Project, user: User, asset_id: int
 ) -> Asset:
-    """Return an image asset of this project owned by this user.
+    """Return an asset of this project owned by this user.
 
     A missing asset, another project's asset and another user's asset all get
     the same 404, so the API does not confirm that an id exists elsewhere.
@@ -38,6 +38,14 @@ def get_project_image(
     asset = db.get(Asset, asset_id)
     if asset is None or asset.project_id != project.id or asset.owner_id != user.id:
         raise AppError(404, "Asset not found in this project.", "asset_not_found")
+    return asset
+
+
+def get_project_image(
+    db: Session, project: Project, user: User, asset_id: int
+) -> Asset:
+    """Like ``get_project_asset``, but the asset must be an image."""
+    asset = get_project_asset(db, project, user, asset_id)
     if asset.kind != "image":
         raise AppError(
             422,
