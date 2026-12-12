@@ -9,15 +9,16 @@ HD export (×2 upscale) comes after an accepted correction.
 This folder is self-contained: it does not import or change any other part of
 the repository.
 
-**Lane split:** `sketch_data.py`, `train_sketch.py`, `sketch_fix.py` and
-`tests/test_sketch.py` belong to Claude's lane. This lane owns `app.py`,
-`editors.py`, `pipeline.py`, `static/index.html` and `tests/test_api.py`.
+**What can be corrected today:** hands. The reader names hands, feet, arms,
+faces, eyes and ears, but only hands are changed. It cannot add a missing finger.
 
 ## Requirements
 
 - Windows, Python 3.12 (CPU only).
 - About 8 MB for the optional HD export model, downloaded once into `models/`
-  (git-ignored). The sketch model belongs to `sketch_fix.py`.
+  (git-ignored).
+- The reader model `models/sketch_reader.onnx` is also git-ignored, so a fresh
+  clone has to train it once (see "Train the reader").
 
 ## Setup
 
@@ -30,6 +31,20 @@ py -3.12 -m venv .venv
 
 `download_models.py` uses plain HTTPS with `Range` requests, so an interrupted
 download resumes where it stopped. It never runs during an API request.
+
+## Train the reader
+
+Needs about 1.5 GB of disk for PyTorch and 25 minutes on a laptop CPU.
+
+```bash
+py -3.12 -m venv .venv-train
+.venv-train/Scripts/python.exe -m pip install torch numpy==2.2.1 opencv-python-headless==4.10.0.84 onnx
+.venv-train/Scripts/python.exe sketch_data.py
+.venv-train/Scripts/python.exe train_sketch.py --minutes 25
+```
+
+`sketch_data.py` downloads about 100 MB of Google Quick, Draw! drawings
+(CC BY 4.0). Training prints the accuracy on drawings it never trained on.
 
 ## Run
 
@@ -48,7 +63,7 @@ download resumes where it stopped. It never runs during an API request.
 |---|---|---|
 | `GET /health` | — | `{"status": "ok", "models": {"upscale": ..., "sketch_fix": ...}}` |
 | `POST /analyze` | `image` file | `{"parts": [{"part", "box", "confidence"}]}` |
-| `POST /sketch-fix` | `image`, optional `part`, `strength` (0..1), `box` | `{"image": "<base64 PNG>", "part", "confidence_before", "confidence_after", "max_shift_px", "changed_percent", "kept", "reason"}` |
+| `POST /sketch-fix` | `image`, `box`, optional `part`, `strength` (0..1) | `{"image": "<base64 PNG>", "part", "confidence_before", "confidence_after", "max_shift_px", "changed_percent", "kept", "reason", "moved_mask"}` |
 | `POST /edit` | `image`, `mode` (`auto`/`manual`), optional `operation` | auto: the parts to pick from; manual: HD export (`upscale`) |
 
 `sketch_fix` interface used here (implemented in `sketch_fix.py`):
