@@ -3,20 +3,33 @@ import { useEffect, useRef, useState } from "react";
 import { Badge, Button, CHROME, Panel } from "../../components/ui";
 import type { AppProps } from "../../suite/types";
 import {
+  INSTRUMENTS,
   MUSIC_SCHEMA,
+  MUSIC_THEMES,
   ROOTS,
   SCALES,
+  SONG_SCHEMA,
   STEPS_PER_BAR,
+  cloneComposition,
+  composeThemeSong,
   defaultComposition,
+  defaultSong,
+  instrumentPresets,
   isComposition,
+  isSong,
   midiToName,
   normaliseComposition,
+  normaliseSong,
+  presetFor,
   scaleRow,
+  songSeconds,
+  themeById,
   totalSteps,
   type Instrument,
   type MusicComposition,
   type MusicKey,
   type MusicMode,
+  type MusicSong,
 } from "./model";
 
 const DRUM_ROWS: Instrument[] = ["kick", "snare", "hat", "clap"];
@@ -102,25 +115,38 @@ function playDrum(
 
 function playNote(
   ctx: BaseAudioContext,
-  instrument: "bass" | "lead",
+  family: "bass" | "lead",
   midi: number,
   time: number,
   volume: number,
+  presetId: string | undefined,
 ): void {
+  const preset = presetFor(presetId, family);
   const osc = ctx.createOscillator();
   const filter = ctx.createBiquadFilter();
   const gain = ctx.createGain();
-  osc.type = instrument === "bass" ? "triangle" : "sawtooth";
+  const peak = preset.gain * Math.max(0.02, volume);
+  const attackEnd = time + preset.attack;
+  const decayEnd = attackEnd + preset.decay;
+  const releaseEnd = decayEnd + preset.release;
+
+  osc.type = preset.oscillator;
   osc.frequency.value = midiToHz(midi);
   filter.type = "lowpass";
-  filter.frequency.value = instrument === "bass" ? 650 : 2400;
-  const peak = (instrument === "bass" ? 0.18 : 0.075) * Math.max(0.02, volume);
+  filter.frequency.value = preset.cutoff;
+  filter.Q.value = preset.resonance;
+
   gain.gain.setValueAtTime(0.0001, time);
-  gain.gain.exponentialRampToValueAtTime(peak, time + 0.012);
-  gain.gain.exponentialRampToValueAtTime(0.0001, time + (instrument === "bass" ? 0.3 : 0.2));
+  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), attackEnd);
+  gain.gain.exponentialRampToValueAtTime(
+    Math.max(0.0002, peak * preset.sustain),
+    decayEnd,
+  );
+  gain.gain.exponentialRampToValueAtTime(0.0001, releaseEnd);
+
   osc.connect(filter).connect(gain).connect(ctx.destination);
   osc.start(time);
-  osc.stop(time + 0.34);
+  osc.stop(releaseEnd + 0.03);
 }
 
 function playStep(
@@ -137,7 +163,9 @@ function playStep(
     }
     if (track.instrument === "bass" || track.instrument === "lead") {
       const note = track.notes?.[step] ?? -1;
-      if (note >= 0) playNote(ctx, track.instrument, note, time, track.volume);
+      if (note >= 0) {
+        playNote(ctx, track.instrument, note, time, track.volume, track.preset);
+      }
     }
   }
 }
@@ -175,21 +203,30 @@ function encodeWav(buffer: AudioBuffer): Blob {
   return new Blob([view], { type: "audio/wav" });
 }
 
+function formatSeconds(seconds: number): string {
+  return `${Math.max(0, seconds).toFixed(1)}s`;
+}
+
 export default function MusicStudio({ publish }: AppProps) {
-  const [composition, setComposition] = useState<MusicComposition>(() => defaultComposition());
+  const [song, setSong] = useState<MusicSong>(() => defaultSong());
+  const [activeIndex, setActiveIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [playhead, setPlayhead] = useState(-1);
+  const [playhead, setPlayhead] = useState<{ pattern: number; step: number } | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exported, setExported] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const compositionRef = useRef(composition);
+  const [themeChoice, setThemeChoice] = useState(MUSIC_THEMES[0].id);
+  const songRef = useRef(song);
 
+  const active = Math.min(activeIndex, song.patterns.length - 1);
+  const composition = song.patterns[active];
   const steps = totalSteps(composition);
   const stepSeconds = 60 / composition.tempo / 4;
+  const totalSeconds = songSeconds(song);
 
   useEffect(() => {
-    compositionRef.current = composition;
-  }, [composition]);
+    songRef.current = song;
+  }, [song]);
 
   function togglePlay() {
     if (playing) {
@@ -214,28 +251,49 @@ export default function MusicStudio({ publish }: AppProps) {
     if (!Ctor) return;
     const ctx = new Ctor();
     const noise = noiseBuffer(ctx);
-    const current = compositionRef.current;
-    const count = totalSteps(current);
-    const duration = 60 / current.tempo / 4;
+    const current = songRef.current;
+    const schedule = current.patterns.flatMap((pattern, patternIndex) => {
+      const duration = 60 / pattern.tempo / 4;
+      return Array.from({ length: totalSteps(pattern) }, (_, step) => ({
+        pattern: patternIndex,
+        step,
+        duration,
+      }));
+    });
+    if (!schedule.length) return;
+
     let next = ctx.currentTime + 0.06;
-    let step = 0;
+    let cursor = 0;
     const timer = window.setInterval(() => {
       while (next < ctx.currentTime + 0.12) {
-        playStep(ctx, compositionRef.current, step, next, noise);
-        setPlayhead(step);
-        next += duration;
-        step = (step + 1) % count;
+        const event = schedule[cursor];
+        playStep(ctx, current.patterns[event.pattern], event.step, next, noise);
+        setPlayhead({ pattern: event.pattern, step: event.step });
+        next += event.duration;
+        cursor = (cursor + 1) % schedule.length;
       }
     }, 25);
     return () => {
       window.clearInterval(timer);
       void ctx.close();
-      setPlayhead(-1);
+      setPlayhead(null);
     };
   }, [playing]);
 
+  function editComposition(updater: (current: MusicComposition) => MusicComposition) {
+    setSong((current) => {
+      const index = Math.min(active, current.patterns.length - 1);
+      return {
+        ...current,
+        patterns: current.patterns.map((pattern, i) =>
+          i === index ? updater(pattern) : pattern,
+        ),
+      };
+    });
+  }
+
   function updateTrack(id: string, patch: Partial<MusicComposition["tracks"][number]>) {
-    setComposition((current) => ({
+    editComposition((current) => ({
       ...current,
       tracks: current.tracks.map((track) => (track.id === id ? { ...track, ...patch } : track)),
     }));
@@ -258,7 +316,7 @@ export default function MusicStudio({ publish }: AppProps) {
 
   function changeBars(bars: number) {
     const nextBars = Math.max(1, Math.min(8, Math.round(bars)));
-    setComposition((current) => {
+    editComposition((current) => {
       const nextSteps = nextBars * STEPS_PER_BAR;
       return {
         ...current,
@@ -275,12 +333,116 @@ export default function MusicStudio({ publish }: AppProps) {
     });
   }
 
+  function updatePatternTitle(index: number, title: string) {
+    setSong((current) => ({
+      ...current,
+      patterns: current.patterns.map((pattern, i) => (i === index ? { ...pattern, title } : pattern)),
+    }));
+  }
+
+  function duplicatePattern() {
+    const copy = cloneComposition(composition);
+    copy.title = `${composition.title} copy`;
+    const at = active + 1;
+    setSong((current) => {
+      const patterns = [...current.patterns];
+      patterns.splice(at, 0, copy);
+      return { ...current, patterns };
+    });
+    setActiveIndex(at);
+    setPlaying(false);
+    setNote(`Duplicated “${composition.title}”.`);
+  }
+
+  function addPattern() {
+    const blank = {
+      ...defaultComposition(),
+      title: `Pattern ${song.patterns.length + 1}`,
+      tempo: composition.tempo,
+      key: composition.key,
+      mode: composition.mode,
+    };
+    const at = active + 1;
+    setSong((current) => {
+      const patterns = [...current.patterns];
+      patterns.splice(at, 0, blank);
+      return { ...current, patterns };
+    });
+    setActiveIndex(at);
+    setPlaying(false);
+    setNote("Added a new pattern after the current one.");
+  }
+
+  function removePattern(index: number) {
+    if (song.patterns.length <= 1) {
+      setNote("A playlist needs at least one pattern.");
+      return;
+    }
+    setSong((current) => ({
+      ...current,
+      patterns: current.patterns.filter((_, i) => i !== index),
+    }));
+    setPlaying(false);
+    setActiveIndex((current) => {
+      if (current > index) return current - 1;
+      if (current === index) return Math.max(0, index - 1);
+      return current;
+    });
+    setNote("Pattern removed from the playlist.");
+  }
+
+  function movePattern(index: number, direction: -1 | 1) {
+    const to = index + direction;
+    if (to < 0 || to >= song.patterns.length) return;
+    setSong((current) => {
+      const patterns = [...current.patterns];
+      [patterns[index], patterns[to]] = [patterns[to], patterns[index]];
+      return { ...current, patterns };
+    });
+    setActiveIndex((current) => {
+      if (current === index) return to;
+      if (current === to) return index;
+      return current;
+    });
+    setNote("Playlist order updated.");
+  }
+
+  function generateTheme() {
+    const theme = themeById(themeChoice);
+    setSong(composeThemeSong(theme.id));
+    setActiveIndex(0);
+    setPlaying(false);
+    setNote(`Generated the “${theme.name}” set: ${theme.mood}.`);
+  }
+
+  function applyPreset(family: "bass" | "lead", presetId: string) {
+    const track = composition.tracks.find((item) => item.instrument === family);
+    if (!track) return;
+    updateTrack(track.id, { preset: presetId });
+    setNote(`Applied ${presetFor(presetId, family).name} to ${track.name}.`);
+  }
+
   async function importComposition(file: File | undefined) {
     if (!file) return;
     try {
       const parsed = JSON.parse(await file.text()) as unknown;
-      if (!isComposition(parsed)) throw new Error(`Expected a ${MUSIC_SCHEMA} JSON file.`);
-      setComposition(normaliseComposition(parsed));
+      if (isSong(parsed)) {
+        setSong(normaliseSong(parsed));
+        setActiveIndex(0);
+        setPlaying(false);
+        setNote(`Loaded the “${parsed.title}” playlist from a music MCP song.`);
+        return;
+      }
+      if (!isComposition(parsed)) {
+        throw new Error(`Expected a ${MUSIC_SCHEMA} composition or ${SONG_SCHEMA} playlist.`);
+      }
+      setSong({
+        schema: SONG_SCHEMA,
+        title: parsed.title,
+        patterns: [normaliseComposition(parsed)],
+      });
+      setActiveIndex(0);
+      setPlaying(false);
       setNote(`Loaded “${parsed.title}” from a music MCP composition.`);
     } catch (cause) {
       setNote(cause instanceof Error ? cause.message : "Could not read that composition.");
@@ -293,27 +455,33 @@ export default function MusicStudio({ publish }: AppProps) {
     try {
       const Offline = window.OfflineAudioContext;
       if (!Offline) throw new Error("This browser cannot render audio offline.");
-      const current = compositionRef.current;
-      const count = totalSteps(current);
-      const duration = 60 / current.tempo / 4;
-      const loops = 4;
-      const sampleRate = 44100;
-      const ctx = new Offline(
-        2,
-        Math.ceil((count * duration * loops + 0.5) * sampleRate),
-        sampleRate,
-      );
-      const noise = noiseBuffer(ctx);
-      for (let loop = 0; loop < loops; loop += 1) {
-        for (let step = 0; step < count; step += 1) {
-          playStep(ctx, current, step, loop * count * duration + step * duration, noise);
+      const current = songRef.current;
+      const events: { pattern: number; step: number; time: number }[] = [];
+      let seconds = 0;
+      for (const [patternIndex, pattern] of current.patterns.entries()) {
+        const duration = 60 / pattern.tempo / 4;
+        for (let step = 0; step < totalSteps(pattern); step += 1) {
+          events.push({ pattern: patternIndex, step, time: seconds });
+          seconds += duration;
         }
+      }
+      const sampleRate = 44100;
+      const ctx = new Offline(2, Math.ceil((seconds + 0.5) * sampleRate), sampleRate);
+      const noise = noiseBuffer(ctx);
+      for (const event of events) {
+        playStep(ctx, current.patterns[event.pattern], event.step, event.time, noise);
       }
       const buffer = await ctx.startRendering();
       const blob = encodeWav(buffer);
       const url = URL.createObjectURL(blob);
       setExported(url);
-      const file = `motive-beat-${Date.now()}.wav`;
+      const slug =
+        current.title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "")
+          .slice(0, 36) || "beat";
+      const file = `motive-${slug}-${Date.now()}.wav`;
       publish({
         name: file,
         kind: "audio",
@@ -321,7 +489,9 @@ export default function MusicStudio({ publish }: AppProps) {
         origin: "artist",
         app: "music",
       });
-      setNote(`Rendered ${file} (${(blob.size / 1024 / 1024).toFixed(1)} MB) and published it to the shelf.`);
+      setNote(
+        `Rendered ${file} (${formatSeconds(seconds)}, ${(blob.size / 1024 / 1024).toFixed(1)} MB) and published it to the shelf.`,
+      );
     } catch (cause) {
       setNote(cause instanceof Error ? cause.message : "WAV export failed.");
     } finally {
@@ -329,17 +499,18 @@ export default function MusicStudio({ publish }: AppProps) {
     }
   }
 
+  const playingPattern =
+    playhead && song.patterns[playhead.pattern] ? song.patterns[playhead.pattern].title : null;
+
   return (
     <div className="space-y-6">
       <Panel
         title="Transport"
-        subtitle="A browser step sequencer wired to the same motive.music.v1 pattern an agent writes."
+        subtitle="A browser arranger for motive.music.v1 patterns and playlists, wired to the motive-music MCP server."
         aside={<Badge tone={playing ? "accent" : "neutral"}>{playing ? "playing" : "stopped"}</Badge>}
       >
         <div className="flex flex-wrap items-end gap-3">
-          <Button onClick={togglePlay}>
-            {playing ? "Stop" : "Play"}
-          </Button>
+          <Button onClick={togglePlay}>{playing ? "Stop" : "Play"}</Button>
           <label className="text-xs font-semibold text-motive-tangerine">
             BPM
             <input
@@ -348,7 +519,7 @@ export default function MusicStudio({ publish }: AppProps) {
               max={240}
               value={composition.tempo}
               onChange={(event) =>
-                setComposition((current) => ({
+                editComposition((current) => ({
                   ...current,
                   tempo: Math.max(40, Math.min(240, Number(event.target.value))),
                 }))
@@ -372,7 +543,7 @@ export default function MusicStudio({ publish }: AppProps) {
             <select
               value={composition.key}
               onChange={(event) =>
-                setComposition((current) => ({ ...current, key: event.target.value as MusicKey }))
+                editComposition((current) => ({ ...current, key: event.target.value as MusicKey }))
               }
               className={`mt-1 block rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
             >
@@ -386,7 +557,7 @@ export default function MusicStudio({ publish }: AppProps) {
             <select
               value={composition.mode}
               onChange={(event) =>
-                setComposition((current) => ({ ...current, mode: event.target.value as MusicMode }))
+                editComposition((current) => ({ ...current, mode: event.target.value as MusicMode }))
               }
               className={`mt-1 block rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
             >
@@ -412,18 +583,111 @@ export default function MusicStudio({ publish }: AppProps) {
             />
           </label>
         </div>
-        {exported ? (
-          <audio controls src={exported} className="mt-4 w-full" />
-        ) : null}
+        {exported ? <audio controls src={exported} className="mt-4 w-full" /> : null}
         {note ? (
           <p role="status" className="mt-3 text-xs">
             {note}
           </p>
         ) : null}
         <p className={`mt-2 text-xs ${CHROME.muted}`}>
-          {steps} steps · {STEPS_PER_BAR} per bar · {Math.round(stepSeconds * 1000)} ms per step.
-          Import the JSON saved by the `motive-music` MCP server.
+          {song.patterns.length} pattern{song.patterns.length === 1 ? "" : "s"} · {formatSeconds(totalSeconds)} total ·{" "}
+          {steps} steps in this pattern · {Math.round(stepSeconds * 1000)} ms per step.
+          {playingPattern ? ` Playing “${playingPattern}”.` : ""}
         </p>
+      </Panel>
+
+      <Panel
+        title="Playlist"
+        subtitle="Patterns play left to right. Click one to edit it; duplicate a pattern for repeats, then export the whole set."
+        aside={
+          <Badge tone="accent">
+            {song.patterns.length} pattern{song.patterns.length === 1 ? "" : "s"}
+          </Badge>
+        }
+      >
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="text-xs font-semibold text-motive-tangerine">
+            Theme starter
+            <select
+              value={themeChoice}
+              onChange={(event) => setThemeChoice(event.target.value)}
+              className={`mt-1 block rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+            >
+              {MUSIC_THEMES.map((theme) => (
+                <option key={theme.id} value={theme.id}>
+                  {theme.name} — {theme.mood}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button onClick={generateTheme}>Generate theme</Button>
+          <Button variant="secondary" onClick={duplicatePattern}>
+            Duplicate pattern
+          </Button>
+          <Button variant="secondary" onClick={addPattern}>
+            New pattern
+          </Button>
+        </div>
+        <p className={`mt-2 text-xs ${CHROME.muted}`}>
+          The theme starter replaces the playlist with intro, groove and lift patterns using the theme's key, tempo and instrument patches.
+        </p>
+
+        <div className="mt-4 space-y-2">
+          {song.patterns.map((pattern, index) => (
+            <div
+              key={index}
+              className={`flex flex-wrap items-center gap-2 rounded-lg border p-2 ${
+                index === active ? "border-motive-tangerine bg-motive-velvet" : "border-motive-wood"
+              }`}
+            >
+              <button
+                type="button"
+                aria-pressed={index === active}
+                onClick={() => setActiveIndex(index)}
+                className={`size-8 rounded-md text-sm font-bold ${CHROME.focus} ${
+                  index === active
+                    ? "bg-motive-tangerine text-motive-bg"
+                    : "bg-motive-wood text-motive-cream"
+                }`}
+              >
+                {index + 1}
+              </button>
+              <input
+                aria-label={`Pattern ${index + 1} title`}
+                value={pattern.title}
+                onChange={(event) => updatePatternTitle(index, event.target.value)}
+                className={`min-w-40 flex-1 rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+              />
+              <span className={`text-xs ${CHROME.muted}`}>
+                {pattern.bars} bars · {pattern.tempo} BPM · {pattern.key} {pattern.mode}
+              </span>
+              <Button
+                variant="ghost"
+                aria-label={`Move pattern ${index + 1} up`}
+                onClick={() => movePattern(index, -1)}
+                disabled={index === 0}
+              >
+                ↑
+              </Button>
+              <Button
+                variant="ghost"
+                aria-label={`Move pattern ${index + 1} down`}
+                onClick={() => movePattern(index, 1)}
+                disabled={index === song.patterns.length - 1}
+              >
+                ↓
+              </Button>
+              <Button
+                variant="ghost"
+                aria-label={`Remove pattern ${index + 1}`}
+                onClick={() => removePattern(index)}
+                disabled={song.patterns.length <= 1}
+              >
+                Remove
+              </Button>
+            </div>
+          ))}
+        </div>
       </Panel>
 
       <Panel
@@ -467,7 +731,11 @@ export default function MusicStudio({ publish }: AppProps) {
                         value
                           ? "border-motive-tangerine bg-motive-tangerine"
                           : "border-motive-wood bg-motive-bg hover:border-motive-tangerine"
-                      } ${playhead === step ? "ring-2 ring-motive-cream/80" : ""}`}
+                      } ${
+                        playing && playhead?.pattern === active && playhead.step === step
+                          ? "ring-2 ring-motive-cream/80"
+                          : ""
+                      }`}
                     >
                       {step % 4 === 0 ? (
                         <span className="absolute inset-x-0 bottom-0.5 text-[8px] leading-none text-motive-bg">
@@ -490,12 +758,28 @@ export default function MusicStudio({ publish }: AppProps) {
           {composition.tracks
             .filter((track) => MELODIC_ROWS.includes(track.instrument))
             .map((track) => {
-              const octave = track.instrument === "bass" ? -1 : 0;
+              const family = track.instrument === "bass" ? "bass" : "lead";
+              const octave = family === "bass" ? -1 : 0;
               const rows = scaleRow(composition.key, composition.mode, octave);
               return (
                 <div key={track.id}>
-                  <div className="mb-1 flex items-center gap-2">
+                  <div className="mb-1 flex flex-wrap items-center gap-2">
                     <span className="w-16 text-xs font-semibold text-motive-tangerine">{track.name}</span>
+                    <label className="text-[10px] text-motive-cream/60">
+                      Instrument
+                      <select
+                        aria-label={`${track.name} instrument`}
+                        value={presetFor(track.preset, family).id}
+                        onChange={(event) => updateTrack(track.id, { preset: event.target.value })}
+                        className={`mt-1 block rounded-md border border-motive-wood bg-motive-bg px-2 py-0.5 text-xs text-motive-cream ${CHROME.focus}`}
+                      >
+                        {instrumentPresets(family).map((preset) => (
+                          <option key={preset.id} value={preset.id}>
+                            {preset.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                     <input
                       aria-label={`${track.name} level`}
                       type="range"
@@ -537,7 +821,11 @@ export default function MusicStudio({ publish }: AppProps) {
                                 track.notes?.[step] === midi
                                   ? "border-motive-tangerine bg-motive-tangerine"
                                   : "border-motive-wood/60 bg-motive-bg hover:border-motive-tangerine"
-                              } ${playhead === step ? "ring-1 ring-motive-cream/60" : ""}`}
+                              } ${
+                                playing && playhead?.pattern === active && playhead.step === step
+                                  ? "ring-1 ring-motive-cream/60"
+                                  : ""
+                              }`}
                             />
                           ))}
                         </div>
@@ -546,6 +834,32 @@ export default function MusicStudio({ publish }: AppProps) {
                 </div>
               );
             })}
+        </div>
+      </Panel>
+
+      <Panel
+        title="Free instrument library"
+        subtitle="Original WebAudio synth patches. No samples, no downloads; every patch is CC0 and available through the MCP server too."
+        aside={<Badge tone="accent">{INSTRUMENTS.length} patches</Badge>}
+      >
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {INSTRUMENTS.map((preset) => (
+            <div key={preset.id} className="rounded-lg border border-motive-wood bg-motive-bg/40 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-motive-cream">{preset.name}</span>
+                <Badge tone={preset.family === "bass" ? "neutral" : "accent"}>{preset.family}</Badge>
+              </div>
+              <p className={`mt-1 text-xs ${CHROME.muted}`}>{preset.description}</p>
+              <p className="mt-1 text-[10px] text-motive-cream/50">{preset.license}</p>
+              <Button
+                variant="secondary"
+                onClick={() => applyPreset(preset.family, preset.id)}
+                disabled={!composition.tracks.some((track) => track.instrument === preset.family)}
+              >
+                Use for {preset.family}
+              </Button>
+            </div>
+          ))}
         </div>
       </Panel>
     </div>

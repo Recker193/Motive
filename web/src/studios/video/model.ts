@@ -82,6 +82,19 @@ export interface TitleCard {
   animation: TitleAnimation;
 }
 
+export interface SoundtrackClip {
+  /** SuiteAsset id for a WAV/audio asset on the shared shelf. */
+  assetId: string;
+  name: string;
+  /** Seconds on the timeline where the audio starts. */
+  start: number;
+  /** Seconds into the source file. */
+  trim: number;
+  /** Seconds of the source to play. */
+  duration: number;
+  volume: number;
+}
+
 export interface VideoTimeline {
   /** Read by the backend prompt; describes this document's own format. */
   schema: string;
@@ -90,6 +103,7 @@ export interface VideoTimeline {
   fps: number;
   clips: VideoClip[];
   titles: TitleCard[];
+  soundtrack?: SoundtrackClip | null;
 }
 
 export const TIMELINE_SCHEMA = [
@@ -97,6 +111,7 @@ export const TIMELINE_SCHEMA = [
   "clips play in array order; trim is seconds into the source; duration is seconds; transition is 'cut', 'crossfade', 'dip', 'wipe-left' or 'wipe-right' and joins this clip to the next.",
   "motion is 'none', 'zoom-in', 'zoom-out', 'pan-left' or 'pan-right'; grade is {exposure, contrast, saturation, temperature} in -1..1.",
   "title x/y are 0..1 canvas fractions, align is 'left', 'center' or 'right', animation is 'fade', 'slide' or 'none'; all times are seconds.",
+  "soundtrack is optional: {assetId, name, start, trim, duration, volume}; it places an audio shelf asset under the video with start/trim/duration in seconds and volume 0..1.",
 ].join("\n");
 
 export function emptyTimeline(width = 1080, height = 1080): VideoTimeline {
@@ -107,6 +122,7 @@ export function emptyTimeline(width = 1080, height = 1080): VideoTimeline {
     fps: 30,
     clips: [],
     titles: [],
+    soundtrack: null,
   };
 }
 
@@ -207,6 +223,21 @@ export function isTimeline(value: unknown): value is VideoTimeline {
     return false;
   }
   if (!Array.isArray(doc.clips) || !Array.isArray(doc.titles)) return false;
+
+  if (doc.soundtrack !== undefined && doc.soundtrack !== null) {
+    if (!doc.soundtrack || typeof doc.soundtrack !== "object") return false;
+    const soundtrack = doc.soundtrack as Record<string, unknown>;
+    if (
+      typeof soundtrack.assetId !== "string" ||
+      typeof soundtrack.name !== "string" ||
+      typeof soundtrack.start !== "number" ||
+      typeof soundtrack.trim !== "number" ||
+      typeof soundtrack.duration !== "number" ||
+      typeof soundtrack.volume !== "number"
+    ) {
+      return false;
+    }
+  }
 
   const clipsOk = doc.clips.every((item) => {
     if (!item || typeof item !== "object") return false;

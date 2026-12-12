@@ -23,6 +23,7 @@ import {
   totalDuration,
   uid,
   type ClipGrade,
+  type SoundtrackClip,
   type VideoClip,
   type VideoTimeline,
 } from "./model";
@@ -62,6 +63,10 @@ interface LogEntry {
 
 function isDrawable(asset: SuiteAsset): boolean {
   return DRAWABLE.has(asset.kind);
+}
+
+function isAudio(asset: SuiteAsset): boolean {
+  return asset.kind === "audio";
 }
 
 function GradeSlider({
@@ -111,6 +116,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imageCache = useRef<ImageCache>(new Map());
   const playheadRef = useRef(0);
+  const soundtrackAudio = useRef<HTMLAudioElement | null>(null);
 
   const total = totalDuration(timeline);
   const selectedClip =
@@ -122,6 +128,11 @@ export default function VideoStudio({ assets, publish }: AppProps) {
     selectedClipIndex >= 0 && selectedClipIndex < timeline.clips.length - 1;
   const assetById = new Map(assets.map((asset) => [asset.id, asset]));
   const addable = assets.filter(isDrawable);
+  const audioAssets = assets.filter(isAudio);
+  const soundtrack = timeline.soundtrack ?? null;
+  const soundtrackAsset = soundtrack
+    ? assetById.get(soundtrack.assetId) ?? null
+    : null;
 
   useEffect(() => {
     playheadRef.current = playhead;
@@ -156,6 +167,25 @@ export default function VideoStudio({ assets, publish }: AppProps) {
   // Realtime playback: the playhead advances only while playing.
   useEffect(() => {
     if (!playing || total <= 0) return;
+    const audio = soundtrack && soundtrackAsset ? new Audio(soundtrackAsset.url) : null;
+    if (audio) {
+      audio.preload = "auto";
+      audio.volume = soundtrack?.volume ?? 0.8;
+      soundtrackAudio.current = audio;
+    }
+
+    function syncSoundtrack(time: number) {
+      if (!audio || !soundtrack) return;
+      const local = time - soundtrack.start;
+      if (local < 0 || local >= soundtrack.duration) {
+        if (!audio.paused) audio.pause();
+        return;
+      }
+      const target = soundtrack.trim + local;
+      if (Math.abs(audio.currentTime - target) > 0.2) audio.currentTime = target;
+      if (audio.paused) void audio.play().catch(() => undefined);
+    }
+
     let frame = 0;
     const from = Math.min(playheadRef.current, total);
     const started = performance.now();
@@ -169,11 +199,17 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       }
       playheadRef.current = next;
       setPlayhead(next);
+      syncSoundtrack(next);
       frame = requestAnimationFrame(tick);
     };
+    syncSoundtrack(from);
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [playing, total]);
+    return () => {
+      cancelAnimationFrame(frame);
+      audio?.pause();
+      soundtrackAudio.current = null;
+    };
+  }, [playing, total, soundtrack, soundtrackAsset]);
 
   function togglePlay() {
     if (playing) {
@@ -216,6 +252,17 @@ export default function VideoStudio({ assets, publish }: AppProps) {
         },
       }));
     const duration = clips.reduce((sum, clip) => sum + clip.duration, 0);
+    const soundtrackClip =
+      next.soundtrack && known.get(next.soundtrack.assetId)?.kind === "audio"
+        ? {
+            assetId: next.soundtrack.assetId,
+            name: known.get(next.soundtrack.assetId)?.name ?? next.soundtrack.name,
+            start: clamp(next.soundtrack.start, 0, Math.max(0, duration)),
+            trim: clamp(next.soundtrack.trim, 0, 600),
+            duration: clamp(next.soundtrack.duration, 0.2, 600),
+            volume: clamp(next.soundtrack.volume, 0, 1),
+          }
+        : null;
     const titles = next.titles.slice(0, 20).map((title) => ({
       ...title,
       id: title.id || uid(),
@@ -236,6 +283,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       fps: clamp(Math.round(next.fps), 12, 60),
       clips,
       titles,
+      soundtrack: soundtrackClip,
     };
   }
 
@@ -273,6 +321,40 @@ export default function VideoStudio({ assets, publish }: AppProps) {
     setSelectedClipId(clip.id);
     setNote(`Added “${asset.name}” to the timeline.`);
     logEntry("artist", `Added “${asset.name}” as a clip`);
+  }
+
+  function chooseSoundtrack(assetId: string) {
+    if (!assetId) {
+      setTimeline((current) => ({ ...current, soundtrack: null }));
+      setNote("Soundtrack removed. The video will export silent.");
+      logEntry("artist", "Removed the soundtrack");
+      return;
+    }
+    const asset = audioAssets.find((item) => item.id === assetId);
+    if (!asset) return;
+    const clip: SoundtrackClip = {
+      assetId: asset.id,
+      name: asset.name,
+      start: 0,
+      trim: 0,
+      duration: Math.min(600, Math.max(1, total || 8)),
+      volume: 0.8,
+    };
+    setTimeline((current) => ({ ...current, soundtrack: clip }));
+    setNote(`Added “${asset.name}” as the soundtrack.`);
+    logEntry("artist", `Added “${asset.name}” as the soundtrack`);
+  }
+
+  function updateSoundtrack(patch: Partial<SoundtrackClip>) {
+    setTimeline((current) =>
+      current.soundtrack
+        ? { ...current, soundtrack: { ...current.soundtrack, ...patch } }
+        : current,
+    );
+  }
+
+  function removeSoundtrack() {
+    chooseSoundtrack("");
   }
 
   function updateClip(id: string, patch: Partial<VideoClip>) {
@@ -394,10 +476,36 @@ export default function VideoStudio({ assets, publish }: AppProps) {
     setNote("Recording the timeline to WebM…");
 
     let stream: MediaStream | null = null;
+    let audioContext: AudioContext | null = null;
+    let exportAudio: HTMLAudioElement | null = null;
     try {
       stream = canvas.captureStream(timeline.fps);
+      const sound = timeline.soundtrack;
+      const soundAsset = sound ? assetById.get(sound.assetId) : null;
+      if (sound && soundAsset?.kind === "audio") {
+        const AudioCtor =
+          window.AudioContext ??
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtor) {
+          audioContext = new AudioCtor();
+          // Never await resume(): browsers can leave it pending when autoplay is
+          // blocked, which would stall the recorder before it starts.
+          void audioContext.resume().catch(() => undefined);
+          exportAudio = new Audio(soundAsset.url);
+          exportAudio.preload = "auto";
+          const source = audioContext.createMediaElementSource(exportAudio);
+          const gain = audioContext.createGain();
+          gain.gain.value = sound.volume;
+          const destination = audioContext.createMediaStreamDestination();
+          source.connect(gain).connect(destination);
+          const audioTrack = destination.stream.getAudioTracks()[0];
+          if (audioTrack) stream.addTrack(audioTrack);
+        }
+      }
       const mimeType =
         [
+          "video/webm;codecs=vp9,opus",
+          "video/webm;codecs=vp8,opus",
           "video/webm;codecs=vp9",
           "video/webm;codecs=vp8",
           "video/webm",
@@ -422,6 +530,20 @@ export default function VideoStudio({ assets, publish }: AppProps) {
           const time = Math.min(total, (performance.now() - started) / 1000);
           drawTimeline(context, timeline, imageCache.current, time);
           setPlayhead(time);
+          if (exportAudio && timeline.soundtrack) {
+            const local = time - timeline.soundtrack.start;
+            if (local >= 0 && local < timeline.soundtrack.duration) {
+              const target = timeline.soundtrack.trim + local;
+              if (Math.abs(exportAudio.currentTime - target) > 0.25) {
+                exportAudio.currentTime = target;
+              }
+              if (exportAudio.paused) {
+                void exportAudio.play().catch(() => undefined);
+              }
+            } else if (!exportAudio.paused) {
+              exportAudio.pause();
+            }
+          }
           if (time < total) {
             requestAnimationFrame(tick);
           } else {
@@ -433,7 +555,10 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       // Give the encoder a moment to capture the final frame.
       await new Promise((resolve) => window.setTimeout(resolve, 150));
       recorder.stop();
-      await stopped;
+      await Promise.race([
+        stopped,
+        new Promise((resolve) => window.setTimeout(resolve, 3000)),
+      ]);
 
       const blob = new Blob(chunks, { type: mimeType || "video/webm" });
       if (blob.size === 0) throw new Error("The recorder returned an empty file.");
@@ -459,6 +584,8 @@ export default function VideoStudio({ assets, publish }: AppProps) {
           : "Export failed.",
       );
     } finally {
+      exportAudio?.pause();
+      if (audioContext) void audioContext.close();
       stream?.getTracks().forEach((track) => track.stop());
       setExporting(false);
     }
@@ -674,6 +801,112 @@ export default function VideoStudio({ assets, publish }: AppProps) {
         )}
       </div>
 
+      {page === "edit" ? (
+        <Panel
+          title="Soundtrack"
+          subtitle="Place a WAV exported from Music under the timeline. It plays with the preview and is mixed into the WebM export."
+          aside={<Badge tone={soundtrack ? "accent" : "neutral"}>{soundtrack ? "1 wav" : "silent"}</Badge>}
+        >
+          {audioAssets.length === 0 ? (
+            <p className={`text-sm ${CHROME.muted}`}>
+              No audio on the shelf yet. Export a WAV from the Music app, then return here.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              <label className="block text-xs font-semibold text-motive-tangerine">
+                Audio asset
+                <select
+                  aria-label="Soundtrack asset"
+                  value={soundtrack?.assetId ?? ""}
+                  onChange={(event) => chooseSoundtrack(event.target.value)}
+                  className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                >
+                  <option value="">No soundtrack</option>
+                  {audioAssets.map((asset) => (
+                    <option key={asset.id} value={asset.id}>
+                      {asset.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {soundtrack && soundtrackAsset ? (
+                <>
+                  <audio controls src={soundtrackAsset.url} className="w-full" />
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <label className="text-xs font-semibold text-motive-tangerine">
+                      Start (s)
+                      <input
+                        aria-label="Soundtrack start"
+                        type="number"
+                        min={0}
+                        max={600}
+                        step={0.1}
+                        value={soundtrack.start}
+                        onChange={(event) =>
+                          updateSoundtrack({ start: clamp(Number(event.target.value), 0, 600) })
+                        }
+                        className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                      />
+                    </label>
+                    <label className="text-xs font-semibold text-motive-tangerine">
+                      Trim in (s)
+                      <input
+                        aria-label="Soundtrack trim"
+                        type="number"
+                        min={0}
+                        max={600}
+                        step={0.1}
+                        value={soundtrack.trim}
+                        onChange={(event) =>
+                          updateSoundtrack({ trim: clamp(Number(event.target.value), 0, 600) })
+                        }
+                        className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                      />
+                    </label>
+                    <label className="text-xs font-semibold text-motive-tangerine">
+                      Play for (s)
+                      <input
+                        aria-label="Soundtrack duration"
+                        type="number"
+                        min={0.2}
+                        max={600}
+                        step={0.1}
+                        value={soundtrack.duration}
+                        onChange={(event) =>
+                          updateSoundtrack({ duration: clamp(Number(event.target.value), 0.2, 600) })
+                        }
+                        className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                      />
+                    </label>
+                    <label className="text-xs font-semibold text-motive-tangerine">
+                      Volume
+                      <input
+                        aria-label="Soundtrack volume"
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={soundtrack.volume}
+                        onChange={(event) =>
+                          updateSoundtrack({ volume: clamp(Number(event.target.value), 0, 1) })
+                        }
+                        className="mt-2 w-full accent-motive-tangerine"
+                      />
+                    </label>
+                  </div>
+                  <Button variant="secondary" onClick={removeSoundtrack}>
+                    Remove soundtrack
+                  </Button>
+                </>
+              ) : (
+                <p className={`text-sm ${CHROME.muted}`}>Choose an audio asset to place it under the video.</p>
+              )}
+            </div>
+          )}
+        </Panel>
+      ) : null}
+
       <div className="grid gap-6 lg:grid-cols-2">
         <Copilot
           studio="video"
@@ -726,6 +959,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
           <div className="flex flex-wrap gap-2">
             <Badge tone="neutral">{timeline.clips.length} clips</Badge>
             <Badge tone="accent">{formatTime(total)}</Badge>
+            {soundtrack ? <Badge tone="mock">soundtrack</Badge> : null}
           </div>
         }
       >
@@ -767,6 +1001,22 @@ export default function VideoStudio({ assets, publish }: AppProps) {
                 );
               })}
             </div>
+
+            {soundtrack ? (
+              <div className="relative mt-1 h-8 overflow-hidden rounded-lg border border-motive-wood bg-motive-bg">
+                <span className={`absolute left-2 top-0.5 text-[10px] ${CHROME.muted}`}>Audio</span>
+                <span
+                  title={soundtrack.name}
+                  style={{
+                    left: `${total > 0 ? (soundtrack.start / total) * 100 : 0}%`,
+                    width: `${total > 0 ? Math.max(4, (soundtrack.duration / total) * 100) : 100}%`,
+                  }}
+                  className="absolute bottom-0.5 top-0.5 truncate rounded bg-motive-tangerine/25 px-1 text-[10px] leading-6 text-motive-cream"
+                >
+                  {soundtrack.name}
+                </span>
+              </div>
+            ) : null}
 
             <div className="relative mt-1 h-8 overflow-hidden rounded-lg border border-motive-wood bg-motive-bg">
               <span className={`absolute left-2 top-0.5 text-[10px] ${CHROME.muted}`}>Titles</span>
