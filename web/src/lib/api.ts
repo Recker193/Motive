@@ -1,0 +1,312 @@
+/**
+ * Thin typed fetch wrapper for the two local services.
+ *
+ * - Backend (Python/FastAPI, port 8000): routes under `/api/v1`. Errors look
+ *   like `{"detail": "...", "code": "..."}`.
+ * - Engine (Rust, port 8787): reached through `/engine`, prefix stripped by the
+ *   Vite dev proxy. Errors look like
+ *   `{"error": {"code": "...", "message": "...", "details": {...}}}`.
+ *
+ * Both shapes are normalised into `ApiError` so the UI can just show
+ * `error.message`. Requests never throw anything that is not an `ApiError`.
+ */
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api/v1";
+const ENGINE_BASE = (import.meta.env.VITE_ENGINE_BASE_URL as string | undefined) ?? "/engine";
+
+export const API_BASE_URL = API_BASE;
+export const ENGINE_BASE_URL = ENGINE_BASE;
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/** Bearer token lives in memory only — never in localStorage. */
+let authToken: string | null = null;
+
+export function setAuthToken(token: string | null): void {
+  authToken = token;
+}
+
+export function getAuthToken(): string | null {
+  return authToken;
+}
+
+type BackendErrorBody = {
+  code?: unknown;
+  message?: unknown;
+  detail?: unknown;
+  error?: { code?: unknown; message?: unknown; details?: unknown };
+};
+
+function isEngineUrl(url: string): boolean {
+  return url.startsWith(ENGINE_BASE);
+}
+
+function unreachable(url: string): ApiError {
+  const where = isEngineUrl(url)
+    ? "The Rust engine is not reachable on port 8787 — start it and check http://127.0.0.1:8787/health."
+    : "The backend is not reachable on port 8000 — start it and try again.";
+  return new ApiError(0, "network_error", `${where} (${url})`);
+}
+
+async function toApiError(response: Response): Promise<ApiError> {
+  let body: BackendErrorBody = {};
+  try {
+    body = (await response.json()) as BackendErrorBody;
+  } catch {
+    // Empty or non-JSON body: fall back to the status text.
+  }
+  const engineError = body.error;
+  const code =
+    (typeof engineError?.code === "string" && engineError.code) ||
+    (typeof body.code === "string" && body.code) ||
+    `http_${response.status}`;
+  const message =
+    (typeof engineError?.message === "string" && engineError.message) ||
+    (typeof body.message === "string" && body.message) ||
+    (typeof body.detail === "string" && body.detail) ||
+    response.statusText ||
+    "Request failed";
+  return new ApiError(response.status, code, message);
+}
+
+async function request<T>(url: string, init: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url, init);
+  } catch {
+    throw unreachable(url);
+  }
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  return (await response.json()) as T;
+}
+
+function authHeaders(): Record<string, string> {
+  return authToken ? { Authorization: `Bearer ${authToken}` } : {};
+}
+
+async function apiJson<T>(
+  path: string,
+  init: RequestInit & { json?: unknown } = {},
+): Promise<T> {
+  const { json, headers, ...rest } = init;
+  return request<T>(`${API_BASE}${path}`, {
+    ...rest,
+    headers: {
+      ...(json === undefined ? {} : { "Content-Type": "application/json" }),
+      ...authHeaders(),
+      ...(headers as Record<string, string> | undefined),
+    },
+    body: json === undefined ? rest.body : JSON.stringify(json),
+  });
+}
+
+async function engineJson<T>(path: string, json: unknown): Promise<T> {
+  return request<T>(`${ENGINE_BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(json),
+  });
+}
+
+/* ------------------------------------------------------------------ types */
+
+export type ProjectType = "image" | "music" | "video" | "mixed";
+
+export interface Project {
+  id: number;
+  owner_id: number;
+  title: string;
+  description: string;
+  type: ProjectType;
+  created_at: string;
+  updated_at: string;
+}
+
+export type AssetKind = "image" | "audio" | "video";
+export type AssetSource = "upload" | "generated";
+
+export interface Asset {
+  id: number;
+  project_id: number;
+  owner_id: number;
+  kind: AssetKind;
+  filename: string;
+  path: string;
+  mime_type: string;
+  size_bytes: number;
+  source: AssetSource;
+  prompt: string | null;
+  created_at: string;
+}
+
+export interface LoginResponse {
+  access_token: string;
+  token_type: string;
+}
+
+export interface EngineRectLayer {
+  type: "shape";
+  shape: "rect";
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  color: string;
+}
+
+export interface EngineImageLayer {
+  type: "image";
+  image: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  filter?: string;
+}
+
+export interface EngineTextLayer {
+  type: "text";
+  text: string;
+  x: number;
+  y: number;
+  size: number;
+  color: string;
+}
+
+export type EngineLayer = EngineRectLayer | EngineImageLayer | EngineTextLayer;
+
+export interface EngineRenderRequest {
+  width: number;
+  height: number;
+  background: string;
+  layers: EngineLayer[];
+}
+
+export interface EngineRenderResponse {
+  image: string;
+  width: number;
+  height: number;
+}
+
+export interface EnginePaletteResponse {
+  colors: string[];
+}
+
+export interface EngineHealth {
+  status: string;
+  version: string;
+}
+
+/* -------------------------------------------------------------- backend */
+
+export async function login(username: string, password: string): Promise<LoginResponse> {
+  const response = await apiJson<LoginResponse>("/auth/login", {
+    method: "POST",
+    json: { username, password },
+  });
+  setAuthToken(response.access_token);
+  return response;
+}
+
+export async function createProject(input: {
+  title: string;
+  description: string;
+  type?: ProjectType;
+}): Promise<Project> {
+  return apiJson<Project>("/projects", {
+    method: "POST",
+    json: { type: "mixed", ...input },
+  });
+}
+
+export async function generateImage(projectId: number, prompt: string): Promise<Asset> {
+  return apiJson<Asset>("/generate/image", {
+    method: "POST",
+    json: { project_id: projectId, prompt },
+  });
+}
+
+export async function uploadAsset(projectId: number, file: File): Promise<Asset> {
+  const form = new FormData();
+  form.append("file", file);
+  return request<Asset>(`${API_BASE}/projects/${projectId}/assets`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+/**
+ * Asset files are owner-only unless published, and `<img src>` cannot send an
+ * Authorization header, so the file is fetched with the token and handed to the
+ * <img> as an object URL. Callers own the URL and should revoke it.
+ */
+export async function fetchAssetObjectUrl(assetId: number): Promise<string> {
+  let response: Response;
+  const url = `${API_BASE}/assets/${assetId}/file`;
+  try {
+    response = await fetch(url, { headers: authHeaders() });
+  } catch {
+    throw unreachable(url);
+  }
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  return URL.createObjectURL(await response.blob());
+}
+
+/* --------------------------------------------------------------- engine */
+
+// shortcut: frontend calls engine directly until backend /render exists
+export async function enginePalette(image: string, count = 5): Promise<string[]> {
+  const response = await engineJson<EnginePaletteResponse>("/v1/palette", { image, count });
+  return response.colors;
+}
+
+// shortcut: frontend calls engine directly until backend /render exists
+export async function engineRender(
+  payload: EngineRenderRequest,
+): Promise<EngineRenderResponse> {
+  return engineJson<EngineRenderResponse>("/v1/render", payload);
+}
+
+export async function engineHealth(): Promise<EngineHealth> {
+  return request<EngineHealth>(`${ENGINE_BASE}/health`, { method: "GET" });
+}
+
+export interface ServiceProbe {
+  api: boolean;
+  engine: boolean;
+}
+
+async function isReachable(url: string): Promise<boolean> {
+  try {
+    await fetch(url, { headers: authHeaders() });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** True for a service that answered at all (even with 401), false only when down. */
+export async function probeServices(): Promise<ServiceProbe> {
+  const [api, engine] = await Promise.all([
+    isReachable(`${API_BASE}/projects`),
+    isReachable(`${ENGINE_BASE}/health`),
+  ]);
+  return { api, engine };
+}
