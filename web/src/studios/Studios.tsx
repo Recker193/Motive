@@ -861,7 +861,10 @@ function ColorMotionPanel({
             : "Add an image layer in Design to grade it."
         }
       >
-        <div className="grid gap-3 sm:grid-cols-2">
+        <fieldset
+          disabled={!imageIndexes.length}
+          className="grid gap-3 disabled:opacity-50 sm:grid-cols-2"
+        >
           <Slider
             label="Exposure"
             value={grade.exposure}
@@ -921,7 +924,7 @@ function ColorMotionPanel({
               ))}
             </select>
           </label>
-        </div>
+        </fieldset>
         <div className="mt-3">
           <Button
             variant="ghost"
