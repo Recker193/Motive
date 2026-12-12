@@ -173,7 +173,7 @@ export interface EngineAnimateBlock {
 
 export interface EngineRectLayer {
   type: "shape";
-  shape: "rect";
+  shape: "rect" | "ellipse";
   x: number;
   y: number;
   w: number;
@@ -181,6 +181,7 @@ export interface EngineRectLayer {
   color: string;
   opacity?: number;
   to_opacity?: number;
+  rotation?: number;
   animate?: EngineAnimateBlock;
 }
 
@@ -195,6 +196,7 @@ export interface EngineImageLayer {
   filter?: string;
   zoom?: number;
   grade?: EngineGrade;
+  rotation?: number;
   animate?: EngineAnimateBlock;
 }
 
@@ -213,6 +215,7 @@ export interface EngineTextLayer {
   y: number;
   size: number;
   color: string;
+  rotation?: number;
   animate?: EngineAnimateBlock;
 }
 

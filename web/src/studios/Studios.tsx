@@ -97,11 +97,36 @@ const MOTION_PRESETS: Record<
 function describe(layer: EngineLayer): string {
   if (layer.type === "text") return `Text · ${layer.text}`;
   if (layer.type === "image") return `Image · ${layer.w}×${layer.h}`;
-  return `Rect · ${layer.color}`;
+  return `${layer.shape === "ellipse" ? "Ellipse" : "Rect"} · ${layer.color}`;
 }
 
 type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 const HANDLES: Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+
+const rad = (l: EngineLayer) => ((l.rotation ?? 0) * Math.PI) / 180;
+
+/** Rotate a vector clockwise by `a` radians (screen coordinates, y down). */
+function turn(vx: number, vy: number, a: number) {
+  return { x: vx * Math.cos(a) - vy * Math.sin(a), y: vx * Math.sin(a) + vy * Math.cos(a) };
+}
+
+/** Is a canvas point inside the layer's (possibly rotated) box? */
+function contains(l: EngineLayer, px: number, py: number): boolean {
+  const b = box(l);
+  const local = turn(px - (b.x + b.w / 2), py - (b.y + b.h / 2), -rad(l));
+  return Math.abs(local.x) <= b.w / 2 && Math.abs(local.y) <= b.h / 2;
+}
+
+/** Axis-aligned bounds of the rotated box, for marquee selection. */
+function bounds(l: EngineLayer) {
+  const b = box(l);
+  const a = rad(l);
+  const ex = Math.abs((b.w / 2) * Math.cos(a)) + Math.abs((b.h / 2) * Math.sin(a));
+  const ey = Math.abs((b.w / 2) * Math.sin(a)) + Math.abs((b.h / 2) * Math.cos(a));
+  const cx = b.x + b.w / 2;
+  const cy = b.y + b.h / 2;
+  return { x0: cx - ex, y0: cy - ey, x1: cx + ex, y1: cy + ey };
+}
 
 /** Box of a layer in canvas pixels (text measured with the same font as the engine). */
 function box(layer: EngineLayer): {
@@ -296,6 +321,31 @@ export default function Studios({
   const [beforeAi, setBeforeAi] = useState<EngineRenderRequest | null>(null);
   const [doc, setDoc] = useState<EngineRenderRequest>(seed ?? EMPTY_DOC);
   const [selected, setSelected] = useState(0);
+  // Extra layers selected with Shift-click or a marquee; `selected` is the primary one.
+  const [group, setGroup] = useState<number[]>([]);
+  const selection = [selected, ...group.filter((i) => i !== selected && i < doc.layers.length)];
+  const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+
+  function selectOne(i: number) {
+    setSelected(i);
+    setGroup([]);
+  }
+
+  function toggleSelect(i: number) {
+    if (i === selected) {
+      if (group.length) {
+        setSelected(group[0]);
+        setGroup(group.slice(1));
+      }
+      return;
+    }
+    setGroup((g) => (g.includes(i) ? g.filter((x) => x !== i) : [...g, i]));
+  }
+
+  function removeMany(indexes: number[]) {
+    setDoc((d) => ({ ...d, layers: d.layers.filter((_, i) => !indexes.includes(i)) }));
+    selectOne(0);
+  }
   const [preview, setPreview] = useState<string | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -340,12 +390,7 @@ export default function Studios({
 
   function addLayer(layer: EngineLayer) {
     setDoc((d) => ({ ...d, layers: [...d.layers, layer] }));
-    setSelected(doc.layers.length);
-  }
-
-  function removeLayer(index: number) {
-    setDoc((d) => ({ ...d, layers: d.layers.filter((_, i) => i !== index) }));
-    setSelected(Math.max(0, index - 1));
+    selectOne(doc.layers.length);
   }
 
   function moveLayer(index: number, by: -1 | 1) {
@@ -356,7 +401,7 @@ export default function Studios({
       [layers[index], layers[to]] = [layers[to], layers[index]];
       return { ...d, layers };
     });
-    setSelected(to);
+    selectOne(to);
   }
 
   /* ------------------------------------------------------ undo / redo */
@@ -400,12 +445,14 @@ export default function Studios({
   }, []);
 
   const drag = useRef<{
-    mode: "move" | Handle;
+    mode: "move" | "rotate" | "marquee" | Handle;
     index: number;
     x: number;
     y: number;
     start: EngineLayer;
     scale: number;
+    items: { i: number; x: number; y: number }[];
+    origin: { x: number; y: number };
   } | null>(null);
 
   function toDoc(clientX: number, clientY: number) {
@@ -417,8 +464,7 @@ export default function Studios({
   /** Topmost layer under a canvas point, or -1. */
   function hit(px: number, py: number): number {
     for (let i = doc.layers.length - 1; i >= 0; i--) {
-      const b = box(doc.layers[i]);
-      if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) return i;
+      if (contains(doc.layers[i], px, py)) return i;
     }
     return -1;
   }
@@ -426,19 +472,40 @@ export default function Studios({
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (editing || tab !== "design") return;
     surface.current?.focus();
-    const handle = (event.target as HTMLElement).dataset.handle as Handle | undefined;
+    const handle = (event.target as HTMLElement).dataset.handle as Handle | "rotate" | undefined;
     const p = toDoc(event.clientX, event.clientY);
-    const index = handle ? selected : hit(p.x, p.y);
-    if (index < 0) return;
-    setSelected(index);
     event.currentTarget.setPointerCapture(event.pointerId);
+    const base = { x: event.clientX, y: event.clientY, scale: p.scale, origin: p, items: [] };
+    if (handle) {
+      drag.current = { ...base, mode: handle, index: selected, start: doc.layers[selected] };
+      return;
+    }
+    const index = event.altKey ? -1 : hit(p.x, p.y);
+    if (index < 0) {
+      // Empty canvas (or Alt): rubber-band selection (Shift adds to the current one).
+      if (!event.shiftKey) setGroup([]);
+      drag.current = { ...base, mode: "marquee", index: -1, start: doc.layers[selected] };
+      setMarquee({ x0: p.x, y0: p.y, x1: p.x, y1: p.y });
+      return;
+    }
+    if (event.shiftKey) {
+      toggleSelect(index);
+      return;
+    }
+    const inSelection = selection.includes(index);
+    if (inSelection) {
+      setSelected(index);
+      setGroup(selection.filter((i) => i !== index));
+    } else {
+      selectOne(index);
+    }
+    const moving = inSelection ? selection : [index];
     drag.current = {
-      mode: handle ?? "move",
+      ...base,
+      mode: "move",
       index,
-      x: event.clientX,
-      y: event.clientY,
       start: doc.layers[index],
-      scale: p.scale,
+      items: moving.map((i) => ({ i, x: doc.layers[i].x, y: doc.layers[i].y })),
     };
   }
 
@@ -449,36 +516,92 @@ export default function Studios({
     const dy = (event.clientY - d.y) * d.scale;
     const s = d.start;
     if (d.mode === "move") {
-      updateLayer(d.index, { x: Math.round(s.x + dx), y: Math.round(s.y + dy) });
+      setDoc((cur) => ({
+        ...cur,
+        layers: cur.layers.map((l, i) => {
+          const item = d.items.find((t) => t.i === i);
+          return item ? { ...l, x: Math.round(item.x + dx), y: Math.round(item.y + dy) } : l;
+        }),
+      }));
       return;
     }
-    const h = d.mode;
+    if (d.mode === "marquee") {
+      setMarquee({ x0: d.origin.x, y0: d.origin.y, x1: d.origin.x + dx, y1: d.origin.y + dy });
+      return;
+    }
     const b0 = box(s);
-    let w = b0.w + (h.includes("e") ? dx : h.includes("w") ? -dx : 0);
-    let ht = b0.h + (h.includes("s") ? dy : h.includes("n") ? -dy : 0);
+    const c0 = { x: b0.x + b0.w / 2, y: b0.y + b0.h / 2 };
+    if (d.mode === "rotate") {
+      const p = toDoc(event.clientX, event.clientY);
+      let deg = (Math.atan2(p.y - c0.y, p.x - c0.x) * 180) / Math.PI + 90;
+      if (event.shiftKey) deg = Math.round(deg / 15) * 15;
+      deg = ((((deg + 180) % 360) + 360) % 360) - 180;
+      updateLayer(d.index, { rotation: Math.round(deg * 10) / 10 });
+      return;
+    }
+    // Resize in the layer's own (rotated) frame, keeping the opposite handle fixed on screen.
+    const h = d.mode;
+    const a = rad(s);
+    const local = turn(dx, dy, -a);
+    let w = b0.w + (h.includes("e") ? local.x : h.includes("w") ? -local.x : 0);
+    let ht = b0.h + (h.includes("s") ? local.y : h.includes("n") ? -local.y : 0);
     if (s.type === "text" || (event.shiftKey && h.length === 2)) {
       // Text (and Shift on a corner) scales proportionally.
-      const f = Math.max(h.includes("e") || h.includes("w") ? w / b0.w : 0, h.includes("n") || h.includes("s") ? ht / b0.h : 0, 0.05);
+      const f = Math.max(
+        h.includes("e") || h.includes("w") ? w / b0.w : 0,
+        h.includes("n") || h.includes("s") ? ht / b0.h : 0,
+        0.05,
+      );
       w = b0.w * f;
       ht = b0.h * f;
     }
+    let size = 0;
+    if (s.type === "text") {
+      size = Math.min(512, Math.max(8, Math.round((s.size * ht) / b0.h)));
+      w = (b0.w * size) / s.size;
+      ht = size;
+    }
     w = Math.max(1, Math.round(w));
     ht = Math.max(1, Math.round(ht));
-    const x = h.includes("w") ? Math.round(b0.x + b0.w - w) : s.x;
-    const y = h.includes("n") ? Math.round(b0.y + b0.h - ht) : s.y;
-    if (s.type === "text") {
-      const size = Math.min(512, Math.max(8, Math.round((s.size * ht) / b0.h)));
-      updateLayer(d.index, { size, x, y: h.includes("n") ? Math.round(b0.y + b0.h - size) : s.y });
-    } else {
-      updateLayer(d.index, { x, y, w, h: ht });
-    }
+    const ax = h.includes("w") ? 1 : h.includes("e") ? 0 : 0.5;
+    const ay = h.includes("n") ? 1 : h.includes("s") ? 0 : 0.5;
+    const before = turn((ax - 0.5) * b0.w, (ay - 0.5) * b0.h, a);
+    const after = turn((ax - 0.5) * w, (ay - 0.5) * ht, a);
+    const cx = c0.x + before.x - after.x;
+    const cy = c0.y + before.y - after.y;
+    const x = Math.round(cx - w / 2);
+    const y = Math.round(cy - ht / 2);
+    if (s.type === "text") updateLayer(d.index, { size, x, y });
+    else updateLayer(d.index, { x, y, w, h: ht });
+  }
+
+  function onPointerUp() {
+    const d = drag.current;
+    drag.current = null;
+    if (d?.mode !== "marquee" || !marquee) return;
+    const r = {
+      x0: Math.min(marquee.x0, marquee.x1),
+      y0: Math.min(marquee.y0, marquee.y1),
+      x1: Math.max(marquee.x0, marquee.x1),
+      y1: Math.max(marquee.y0, marquee.y1),
+    };
+    setMarquee(null);
+    if (r.x1 - r.x0 < 4 && r.y1 - r.y0 < 4) return; // a click, not a drag
+    const picked = doc.layers.flatMap((l, i) => {
+      const b = bounds(l);
+      return b.x0 < r.x1 && b.x1 > r.x0 && b.y0 < r.y1 && b.y1 > r.y0 ? [i] : [];
+    });
+    if (!picked.length) return;
+    const merged = [...new Set([...group, ...picked])];
+    setSelected(picked[picked.length - 1]);
+    setGroup(merged.filter((i) => i !== picked[picked.length - 1]));
   }
 
   function onDoubleClick(event: React.MouseEvent<HTMLDivElement>) {
     const p = toDoc(event.clientX, event.clientY);
     const index = hit(p.x, p.y);
     if (index >= 0 && doc.layers[index].type === "text") {
-      setSelected(index);
+      selectOne(index);
       setEditing(true);
     }
   }
@@ -497,6 +620,17 @@ export default function Studios({
       redo();
       return;
     }
+    if (mod && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      const all = doc.layers.map((_, i) => i);
+      setSelected(all.length - 1);
+      setGroup(all.slice(0, -1));
+      return;
+    }
+    if (event.key === "Escape") {
+      setGroup([]);
+      return;
+    }
     const layer = doc.layers[selected];
     if (!layer) return;
     const step = event.shiftKey ? 10 : 1;
@@ -508,10 +642,14 @@ export default function Studios({
     };
     if (nudge[event.key]) {
       event.preventDefault();
-      updateLayer(selected, { x: layer.x + nudge[event.key][0], y: layer.y + nudge[event.key][1] });
+      const [nx, ny] = nudge[event.key];
+      setDoc((cur) => ({
+        ...cur,
+        layers: cur.layers.map((l, i) => (selection.includes(i) ? { ...l, x: l.x + nx, y: l.y + ny } : l)),
+      }));
     } else if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
-      removeLayer(selected);
+      removeMany(selection);
     } else if (event.key === "Enter" && layer.type === "text") {
       event.preventDefault();
       setEditing(true);
@@ -519,7 +657,6 @@ export default function Studios({
   }
 
   const current = doc.layers[selected];
-  const outline = current ? box(current) : null;
   const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 
   const canvas = (
@@ -531,7 +668,7 @@ export default function Studios({
         style={{ aspectRatio: `${doc.width} / ${doc.height}` }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
-        onPointerUp={() => (drag.current = null)}
+        onPointerUp={onPointerUp}
         onDoubleClick={onDoubleClick}
         onKeyDown={onKeyDown}
         aria-label="Canvas. Click to select, drag to move, drag handles to resize, double-click text to edit, arrows nudge, Delete removes, Ctrl+Z undoes."
@@ -544,32 +681,64 @@ export default function Studios({
             draggable={false}
           />
         ) : null}
-        {outline && tab === "design" ? (
+        {tab === "design"
+          ? selection.map((i) => {
+              const l = doc.layers[i];
+              if (!l) return null;
+              const b = box(l);
+              const single = selection.length === 1;
+              return (
+                <div
+                  key={i}
+                  className={`pointer-events-none absolute border-dashed ${
+                    single ? "border-2 border-motive-tangerine" : "border border-motive-cream"
+                  }`}
+                  style={{
+                    left: pct(b.x, doc.width),
+                    top: pct(b.y, doc.height),
+                    width: pct(b.w, doc.width),
+                    height: pct(b.h, doc.height),
+                    transform: `rotate(${l.rotation ?? 0}deg)`,
+                  }}
+                >
+                  {single ? (
+                    <>
+                      {HANDLES.map((h) => (
+                        <span
+                          key={h}
+                          data-handle={h}
+                          aria-hidden="true"
+                          className="pointer-events-auto absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-sm border border-motive-bg bg-motive-tangerine"
+                          style={{
+                            left: h.includes("w") ? "0%" : h.includes("e") ? "100%" : "50%",
+                            top: h.includes("n") ? "0%" : h.includes("s") ? "100%" : "50%",
+                            cursor: `${h}-resize`,
+                          }}
+                        />
+                      ))}
+                      <span aria-hidden="true" className="absolute left-1/2 -top-6 h-6 w-px bg-motive-tangerine" />
+                      <span
+                        data-handle="rotate"
+                        aria-hidden="true"
+                        title="Drag to rotate (Shift snaps to 15°)"
+                        className="pointer-events-auto absolute left-1/2 -top-8 size-3.5 -translate-x-1/2 cursor-grab rounded-full border border-motive-bg bg-motive-cream"
+                      />
+                    </>
+                  ) : null}
+                </div>
+              );
+            })
+          : null}
+        {marquee ? (
           <div
-            className="pointer-events-none absolute border-2 border-dashed border-motive-tangerine"
+            className="pointer-events-none absolute border border-motive-tangerine bg-motive-tangerine/10"
             style={{
-              left: pct(outline.x, doc.width),
-              top: pct(outline.y, doc.height),
-              width: pct(outline.w, doc.width),
-              height: pct(outline.h, doc.height),
+              left: pct(Math.min(marquee.x0, marquee.x1), doc.width),
+              top: pct(Math.min(marquee.y0, marquee.y1), doc.height),
+              width: pct(Math.abs(marquee.x1 - marquee.x0), doc.width),
+              height: pct(Math.abs(marquee.y1 - marquee.y0), doc.height),
             }}
-          >
-            {editing || current?.type === "image" || current?.type === "shape" || current?.type === "text"
-              ? HANDLES.map((h) => (
-                  <span
-                    key={h}
-                    data-handle={h}
-                    aria-hidden="true"
-                    className="pointer-events-auto absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-sm border border-motive-bg bg-motive-tangerine"
-                    style={{
-                      left: h.includes("w") ? "0%" : h.includes("e") ? "100%" : "50%",
-                      top: h.includes("n") ? "0%" : h.includes("s") ? "100%" : "50%",
-                      cursor: `${h}-resize`,
-                    }}
-                  />
-                ))
-              : null}
-          </div>
+          />
         ) : null}
         {editing && current?.type === "text" ? (
           <input
@@ -590,8 +759,9 @@ export default function Studios({
             style={{
               left: pct(current.x, doc.width),
               top: pct(current.y, doc.height),
-              minWidth: pct(outline?.w ?? 100, doc.width),
+              width: pct(box(current).w, doc.width),
               height: pct(current.size, doc.height),
+              transform: `rotate(${current.rotation ?? 0}deg)`,
               fontFamily: `"${FONT_FAMILY}"`,
               fontSize: `${(emSize(current.size) / doc.width) * 100}cqw`,
               color: current.color.startsWith("#") ? current.color : "#F3E6D3",
@@ -611,7 +781,7 @@ export default function Studios({
             <button type="button" className={`underline ${CHROME.focus}`} onClick={redo}>
               Redo
             </button>
-            <span>Click select · drag move · handles resize (Shift keeps ratio) · double-click text to edit · arrows nudge</span>
+            <span>Click select · Shift-click or drag a box (Alt over layers) to multi-select · handles resize (Shift keeps ratio) · top knob rotates (Shift snaps) · double-click text to edit · arrows nudge · Ctrl+A</span>
           </>
         ) : null}
       </div>
@@ -740,10 +910,12 @@ export default function Studios({
               doc={doc}
               setDoc={setDoc}
               selected={selected}
-              setSelected={setSelected}
+              setSelected={selectOne}
+              selection={selection}
+              toggleSelect={toggleSelect}
+              removeMany={removeMany}
               updateLayer={updateLayer}
               addLayer={addLayer}
-              removeLayer={removeLayer}
               moveLayer={moveLayer}
               onError={setError}
             />
@@ -768,9 +940,11 @@ function DesignPanel({
   setDoc,
   selected,
   setSelected,
+  selection,
+  toggleSelect,
+  removeMany,
   updateLayer,
   addLayer,
-  removeLayer,
   moveLayer,
   onError,
 }: {
@@ -778,9 +952,11 @@ function DesignPanel({
   setDoc: (fn: (d: EngineRenderRequest) => EngineRenderRequest) => void;
   selected: number;
   setSelected: (i: number) => void;
+  selection: number[];
+  toggleSelect: (i: number) => void;
+  removeMany: (indexes: number[]) => void;
   updateLayer: (i: number, patch: Partial<EngineLayer>) => void;
   addLayer: (l: EngineLayer) => void;
-  removeLayer: (i: number) => void;
   moveLayer: (i: number, by: -1 | 1) => void;
   onError: (m: string | null) => void;
 }) {
@@ -856,10 +1032,10 @@ function DesignPanel({
             <li key={i}>
               <button
                 type="button"
-                onClick={() => setSelected(i)}
-                aria-pressed={i === selected}
+                onClick={(e) => (e.shiftKey ? toggleSelect(i) : setSelected(i))}
+                aria-pressed={selection.includes(i)}
                 className={`w-full truncate rounded-md px-3 py-1.5 text-left text-sm ${CHROME.focus} ${
-                  i === selected
+                  selection.includes(i)
                     ? "bg-motive-velvet text-motive-cream"
                     : "hover:bg-motive-wood/40"
                 }`}
@@ -901,6 +1077,22 @@ function DesignPanel({
           >
             + Rect
           </Button>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              addLayer({
+                type: "shape",
+                shape: "ellipse",
+                x: 120,
+                y: 120,
+                w: 240,
+                h: 240,
+                color: "#7A1F2B",
+              })
+            }
+          >
+            + Ellipse
+          </Button>
           <label
             className={`cursor-pointer rounded-lg bg-motive-wood px-4 py-2 text-sm font-semibold ${CHROME.focus}`}
           >
@@ -928,7 +1120,7 @@ function DesignPanel({
               >
                 ↓
               </Button>
-              <Button variant="ghost" onClick={() => removeLayer(selected)}>
+              <Button variant="ghost" onClick={() => removeMany(selection)}>
                 Delete
               </Button>
             </>
@@ -996,6 +1188,13 @@ function DesignPanel({
               value={layer.y}
               onChange={(y) => updateLayer(selected, { y })}
             />
+            <NumberField
+              label="rotation °"
+              value={layer.rotation ?? 0}
+              min={-360}
+              max={360}
+              onChange={(rotation) => updateLayer(selected, { rotation })}
+            />
             {layer.type === "text" ? (
               <NumberField
                 label="size"
@@ -1048,6 +1247,19 @@ function DesignPanel({
                 }
                 className="mt-1 h-8 w-full rounded-md border border-motive-wood bg-motive-bg"
               />
+            </label>
+          ) : null}
+          {layer.type === "shape" ? (
+            <label className="mt-3 block text-xs font-semibold text-motive-tangerine">
+              Shape
+              <select
+                className={`mt-1 w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                value={layer.shape}
+                onChange={(e) => updateLayer(selected, { shape: e.target.value as "rect" | "ellipse" })}
+              >
+                <option value="rect">rectangle</option>
+                <option value="ellipse">ellipse</option>
+              </select>
             </label>
           ) : null}
           {layer.type === "shape" ? (

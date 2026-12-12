@@ -33,7 +33,8 @@ COMMON = (
 STUDIO_GUIDES: dict[str, str] = {
     "vector": (
         "Document: a 2D poster {width, height, background:'#rrggbb', layers:[...]} drawn "
-        "in order. Layer types: shape {type:'shape', shape:'rect', x, y, w, h, color, "
+        "in order. Every layer may have rotation (degrees, clockwise, around its box centre). "
+        "Layer types: shape {type:'shape', shape:'rect'|'ellipse', x, y, w, h, color, "
         "opacity?, to_opacity?}, text {type:'text', text (<=200 chars), x, y (top of the "
         "text box), size (8-512), color}, image {type:'image', image:'@asset:N', x, y, w, "
         "h, fit?:'cover'|'fill', filter?:'neon'|'noir'|'warm'|'posterize', grade?}. Colours "
