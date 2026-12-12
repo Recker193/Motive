@@ -99,7 +99,7 @@ function authHeaders(): Record<string, string> {
   return authToken ? { Authorization: `Bearer ${authToken}` } : {};
 }
 
-async function apiJson<T>(
+export async function apiJson<T>(
   path: string,
   init: RequestInit & { json?: unknown } = {},
 ): Promise<T> {
@@ -246,6 +246,7 @@ export async function uploadAsset(projectId: number, file: File): Promise<Asset>
   form.append("file", file);
   return request<Asset>(`${API_BASE}/projects/${projectId}/assets`, {
     method: "POST",
+    headers: authHeaders(), // the backend requires the login token for uploads
     body: form,
   });
 }

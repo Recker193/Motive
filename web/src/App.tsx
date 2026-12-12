@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ENGINE_BASE_URL } from './lib/api'
 import { LANGS, setLang, useI18n, type Lang } from './lib/i18n'
+import { ChatDock } from './suite/ChatDock'
+import { Files } from './suite/Files'
+import { LoginBar } from './suite/LoginBar'
+import { QuickDrop } from './suite/QuickDrop'
+import { SessionProvider, useSession } from './suite/session'
+import { Reminders, Tasks } from './suite/Tasks'
 
 type Plugin = { id: string; name: string; description: string }
 
@@ -167,8 +173,13 @@ function Kits() {
   )
 }
 
-export default function App() {
+const TABS = [
+  ['files', 'tabFiles'], ['tasks', 'tabTasks'], ['kits', 'tabKits'], ['integrations', 'tabIntegrations'],
+] as const
+
+function Shell() {
   const { lang, t } = useI18n()
+  const { projectId, view, setView } = useSession()
   return (
     <main className="min-h-screen bg-[#8B5A2B] p-8">
       <h1 className="text-[#FFAD00]">Motive</h1>
@@ -181,8 +192,27 @@ export default function App() {
           ))}
         </select>
       </label>
-      <Kits />
-      <Plugins />
+      {projectId === null && <LoginBar />}
+      <nav className="mt-4 flex gap-3 text-white" aria-label="windows">
+        {TABS.map(([id, key]) => (
+          <button key={id} onClick={() => setView(id)} aria-current={view === id} className={view === id ? 'font-bold underline' : ''}>{t(key)}</button>
+        ))}
+      </nav>
+      {view === 'files' && <Files />}
+      {view === 'tasks' && <Tasks />}
+      {view === 'kits' && <Kits />}
+      {view === 'integrations' && <Plugins />}
+      <QuickDrop />
+      <Reminders />
+      <ChatDock />
     </main>
+  )
+}
+
+export default function App() {
+  return (
+    <SessionProvider>
+      <Shell />
+    </SessionProvider>
   )
 }
