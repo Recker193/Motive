@@ -286,6 +286,7 @@ export async function uploadAsset(projectId: number, file: File): Promise<Asset>
   form.append("file", file);
   return request<Asset>(`${API_BASE}/projects/${projectId}/assets`, {
     method: "POST",
+    headers: authHeaders(),
     body: form,
   });
 }
