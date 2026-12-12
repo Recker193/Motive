@@ -12,6 +12,7 @@ import re
 import secrets
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -36,7 +37,10 @@ MAX_MOTIVE_OBJECTS = 100
 MAX_STR_LEN = 64
 JOB_TIMEOUT_SECONDS = 30.0
 ALLOWED_ORIGINS = frozenset({"http://localhost:5173", "http://127.0.0.1:5173"})
+ALLOWED_HOSTS = frozenset({"127.0.0.1:8788", "localhost:8788", "127.0.0.1", "localhost"})
 HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+AUTH_FAIL_WINDOW_SECONDS = 60.0
+AUTH_MAX_FAILURES = 15
 
 _server: ThreadingHTTPServer | None = None
 _server_thread: threading.Thread | None = None
@@ -44,6 +48,8 @@ _job_queue: queue.Queue[tuple[str, str, Any, queue.Queue[tuple[int, dict[str, An
 _bridge_token: str = ""
 _timer_registered = False
 _snapshot_data: dict[str, Any] | None = None
+_auth_failures: list[float] = []
+_auth_lock = threading.Lock()
 
 
 class BridgeValidationError(Exception):
@@ -79,6 +85,8 @@ def _validate_color(val: Any, field: str = "color") -> str:
 def _validate_name(val: Any, field: str = "name") -> str:
     if not isinstance(val, str) or not val.strip() or len(val) > MAX_STR_LEN:
         raise BridgeValidationError(f"'{field}' must be a non-empty string <= {MAX_STR_LEN} chars")
+    if any(ord(ch) < 32 for ch in val):
+        raise BridgeValidationError(f"'{field}' contains invalid control characters")
     return val
 
 
@@ -604,14 +612,42 @@ class _MotiveHandler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Motive-Token")
             self.send_header("Access-Control-Allow-Private-Network", "true")
 
+    def _send_security_headers(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Frame-Options", "DENY")
+
     def _send_json(self, status: int, payload: dict[str, Any]) -> None:
         raw = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self._send_cors_headers()
+        self._send_security_headers()
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
+
+    def _check_host_and_origin(self) -> bool:
+        host = (self.headers.get("Host") or "").strip().lower()
+        if host and host not in ALLOWED_HOSTS:
+            self._send_json(403, {"error": "Disallowed Host header"})
+            return False
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin and origin not in ALLOWED_ORIGINS:
+            self._send_json(403, {"error": "Disallowed Origin"})
+            return False
+        return True
+
+    def _is_auth_rate_limited(self) -> bool:
+        now = time.monotonic()
+        with _auth_lock:
+            _auth_failures[:] = [t for t in _auth_failures if now - t < AUTH_FAIL_WINDOW_SECONDS]
+            return len(_auth_failures) >= AUTH_MAX_FAILURES
+
+    def _record_auth_failure(self) -> None:
+        now = time.monotonic()
+        with _auth_lock:
+            _auth_failures.append(now)
 
     def _check_auth(self, path: str) -> bool:
         if path == "/v1/status":
@@ -622,6 +658,10 @@ class _MotiveHandler(BaseHTTPRequestHandler):
         return hmac.compare_digest(provided, _bridge_token)
 
     def _read_json_body(self) -> tuple[bool, Any]:
+        te = (self.headers.get("Transfer-Encoding") or "").lower()
+        if "chunked" in te:
+            self._send_json(411, {"error": "Chunked transfer encoding is not supported"})
+            return False, None
         length_hdr = self.headers.get("Content-Length")
         if not length_hdr:
             return True, None
@@ -646,8 +686,14 @@ class _MotiveHandler(BaseHTTPRequestHandler):
             return False, None
 
     def _dispatch(self, method: str) -> None:
+        if not self._check_host_and_origin():
+            return
         path = self.path.split("?", 1)[0]
+        if path != "/v1/status" and self._is_auth_rate_limited():
+            self._send_json(429, {"error": "Too many failed authentication attempts; wait 60s"})
+            return
         if not self._check_auth(path):
+            self._record_auth_failure()
             self._send_json(401, {"error": "Missing or invalid X-Motive-Token"})
             return
         ok, body = self._read_json_body() if method == "POST" else (True, None)
@@ -663,8 +709,11 @@ class _MotiveHandler(BaseHTTPRequestHandler):
         self._send_json(status, payload)
 
     def do_OPTIONS(self) -> None:
+        if not self._check_host_and_origin():
+            return
         self.send_response(204)
         self._send_cors_headers()
+        self._send_security_headers()
         self.send_header("Content-Length", "0")
         self.end_headers()
 
@@ -688,6 +737,15 @@ def start_bridge(token: str | None = None) -> str:
     if not _timer_registered and not bpy.app.timers.is_registered(_timer_callback):
         bpy.app.timers.register(_timer_callback, first_interval=0.05, persistent=True)
         _timer_registered = True
+    return _bridge_token
+
+
+def rotate_token() -> str:
+    """Generate a new bridge token, invalidating the previous one."""
+    global _bridge_token
+    _bridge_token = secrets.token_urlsafe(32)
+    with _auth_lock:
+        _auth_failures.clear()
     return _bridge_token
 
 
@@ -736,6 +794,17 @@ class MOTIVE_OT_copy_token(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class MOTIVE_OT_rotate_token(bpy.types.Operator):
+    bl_idname = "motive.rotate_token"
+    bl_label = "Rotate Token"
+    bl_description = "Generate a fresh bridge token and invalidate the old one"
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        if _server is not None:
+            rotate_token()
+        return {"FINISHED"}
+
+
 class MOTIVE_PT_bridge_panel(bpy.types.Panel):
     bl_label = "Motive Bridge"
     bl_idname = "MOTIVE_PT_bridge_panel"
@@ -752,7 +821,9 @@ class MOTIVE_PT_bridge_panel(bpy.types.Panel):
             box = layout.box()
             box.label(text="Token:")
             box.label(text=_bridge_token)
-            box.operator("motive.copy_token", icon="COPYDOWN")
+            row = box.row(align=True)
+            row.operator("motive.copy_token", icon="COPYDOWN")
+            row.operator("motive.rotate_token", icon="FILE_REFRESH")
         else:
             layout.operator("motive.start_bridge", icon="PLAY")
 
@@ -761,6 +832,7 @@ _CLASSES = (
     MOTIVE_OT_start_bridge,
     MOTIVE_OT_stop_bridge,
     MOTIVE_OT_copy_token,
+    MOTIVE_OT_rotate_token,
     MOTIVE_PT_bridge_panel,
 )
 

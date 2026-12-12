@@ -49,6 +49,7 @@ interface SceneDoc {
 }
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+const BASE64_RE = /^[A-Za-z0-9+/=]+$/;
 
 function isVec3(v: unknown): v is [number, number, number] {
   return (
@@ -199,6 +200,17 @@ export default function SceneStudio({ publish }: AppProps) {
   const [aiTouched, setAiTouched] = useState(false);
   const [log, setLog] = useState<LogEntry[]>([]);
   const mountedRef = useRef(true);
+
+  const handleDisconnect = useCallback(() => {
+    setBridgeToken("");
+    setTokenInput("");
+    setScene(null);
+    setSelectedName(null);
+    setRenderUrl(null);
+    setHasSnapshot(false);
+    setConn("disconnected");
+    setError(null);
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -382,6 +394,9 @@ export default function SceneStudio({ publish }: AppProps) {
     setError(null);
     try {
       const res = await blenderRender({ width: 960, height: 960, samples: 32, engine: renderEngine });
+      if (!BASE64_RE.test(res.png_base64)) {
+        throw new Error("Invalid PNG payload received from Blender bridge.");
+      }
       setRenderUrl(`data:image/png;base64,${res.png_base64}`);
       setLog((l) => [...l, { by: "artist", text: `Rendered ${res.width}×${res.height} (${renderEngine})`, at: nowLabel() }]);
     } catch (cause) {
@@ -397,6 +412,9 @@ export default function SceneStudio({ publish }: AppProps) {
     setError(null);
     try {
       const res = await blenderViewport();
+      if (!BASE64_RE.test(res.png_base64)) {
+        throw new Error("Invalid PNG payload received from Blender bridge.");
+      }
       setRenderUrl(`data:image/png;base64,${res.png_base64}`);
       setLog((l) => [...l, { by: "artist", text: `Captured viewport (${res.width}×${res.height})`, at: nowLabel() }]);
     } catch (cause) {
@@ -493,6 +511,11 @@ export default function SceneStudio({ publish }: AppProps) {
             />
           </div>
           <Button type="submit">Connect</Button>
+          {connected || tokenInput ? (
+            <Button variant="secondary" onClick={handleDisconnect}>
+              Disconnect
+            </Button>
+          ) : null}
         </form>
         {error ? (
           <p className="mt-3 rounded-lg border border-motive-velvet bg-motive-velvet/30 px-3 py-2 text-sm text-motive-cream" role="alert">

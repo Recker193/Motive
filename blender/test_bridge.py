@@ -28,6 +28,7 @@ def _req(
     path: str,
     token: str | None = None,
     body: Any = None,
+    extra_headers: dict[str, str] | None = None,
 ) -> tuple[int, dict[str, Any]]:
     data = json.dumps(body).encode("utf-8") if body is not None else None
     headers: dict[str, str] = {}
@@ -35,9 +36,13 @@ def _req(
         headers["Content-Type"] = "application/json"
     if token is not None:
         headers["X-Motive-Token"] = token
+    if extra_headers:
+        headers.update(extra_headers)
     req = urllib.request.Request(f"{BASE_URL}{path}", data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=35) as resp:
+            assert resp.headers.get("X-Content-Type-Options") == "nosniff"
+            assert resp.headers.get("Cache-Control") == "no-store"
             return resp.status, json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         raw = exc.read().decode("utf-8")
@@ -56,6 +61,21 @@ def _run_suite(token: str) -> None:
     assert status == 401, f"Expected 401 without token, got {status}"
     status, _ = _req("GET", "/v1/scene", token="wrong-token")
     assert status == 401, f"Expected 401 with wrong token, got {status}"
+
+    # 2b. Disallowed Origin & Host (DNS rebinding protection) -> 403
+    status, _ = _req("GET", "/v1/status", extra_headers={"Origin": "https://evil.example"})
+    assert status == 403, f"Expected 403 for disallowed Origin, got {status}"
+    status, _ = _req("GET", "/v1/status", extra_headers={"Host": "evil.example:8788"})
+    assert status == 403, f"Expected 403 for disallowed Host, got {status}"
+
+    # 2c. Control characters in object name -> 400
+    status, _ = _req(
+        "POST",
+        "/v1/ops",
+        token=token,
+        body={"ops": [{"op": "add_primitive", "kind": "cube", "name": "Bad\nName"}]},
+    )
+    assert status == 400, f"Expected 400 for control chars in name, got {status}"
 
     # 3. Valid token -> 200 /v1/scene
     status, scene = _req("GET", "/v1/scene", token=token)
@@ -149,6 +169,13 @@ def _run_suite(token: str) -> None:
     # 9. Delete motive cube
     status, _ = _req("POST", "/v1/ops", token=token, body={"ops": [{"op": "delete", "name": "MotiveCube"}]})
     assert status == 200
+
+    # 10. Rotate token invalidates old token
+    new_token = motive_bridge.rotate_token()
+    status, _ = _req("GET", "/v1/scene", token=token)
+    assert status == 401, f"Expected 401 for rotated-out token, got {status}"
+    status, _ = _req("GET", "/v1/scene", token=new_token)
+    assert status == 200, f"Expected 200 for new rotated token, got {status}"
 
 
 def main() -> int:
