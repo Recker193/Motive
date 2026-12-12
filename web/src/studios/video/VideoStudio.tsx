@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 
 import { AssetShelf } from "../../suite/AssetShelf";
+import { Copilot } from "../../suite/Copilot";
 import type { AppProps, SuiteAsset } from "../../suite/types";
 import { Badge, Button, CHROME, Panel } from "../../components/ui";
 import {
   NEUTRAL_GRADE,
+  TIMELINE_SCHEMA,
   clamp,
   emptyTimeline,
   formatTime,
+  isTimeline,
   splitClip,
   totalDuration,
   uid,
@@ -23,6 +26,12 @@ interface ExportedVideo {
   url: string;
   filename: string;
   size: number;
+}
+
+interface LogEntry {
+  by: "artist" | "ai";
+  text: string;
+  at: string;
 }
 
 function isDrawable(asset: SuiteAsset): boolean {
@@ -69,6 +78,9 @@ export default function VideoStudio({ assets, publish }: AppProps) {
   const [imageVersion, setImageVersion] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [exported, setExported] = useState<ExportedVideo | null>(null);
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const [beforeAi, setBeforeAi] = useState<VideoTimeline | null>(null);
+  const [aiEditApplied, setAiEditApplied] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imageCache = useRef<ImageCache>(new Map());
@@ -145,6 +157,73 @@ export default function VideoStudio({ assets, publish }: AppProps) {
     setPlaying(true);
   }
 
+  function logEntry(by: LogEntry["by"], text: string) {
+    setLog((current) => [
+      ...current,
+      { by, text, at: new Date().toLocaleTimeString() },
+    ]);
+  }
+
+  /** Clamp AI output and drop clips whose shelf asset no longer exists. */
+  function normaliseTimeline(next: VideoTimeline): VideoTimeline {
+    const known = new Map(assets.map((asset) => [asset.id, asset]));
+    const clips = next.clips
+      .filter((clip) => known.has(clip.assetId))
+      .map((clip): VideoClip => ({
+        ...clip,
+        id: clip.id || uid(),
+        name: known.get(clip.assetId)?.name ?? clip.name,
+        trim: clamp(clip.trim, 0, 600),
+        duration: clamp(clip.duration, 0.2, 60),
+        transition: clip.transition === "crossfade" ? "crossfade" : "cut",
+        grade: {
+          exposure: clamp(clip.grade.exposure, -1, 1),
+          contrast: clamp(clip.grade.contrast, -1, 1),
+          saturation: clamp(clip.grade.saturation, -1, 1),
+          temperature: clamp(clip.grade.temperature, -1, 1),
+        },
+      }));
+    const duration = clips.reduce((sum, clip) => sum + clip.duration, 0);
+    const titles = next.titles.slice(0, 20).map((title) => ({
+      ...title,
+      id: title.id || uid(),
+      text: title.text.slice(0, 200),
+      start: clamp(title.start, 0, Math.max(0, duration - 0.1)),
+      duration: clamp(title.duration, 0.2, 60),
+      size: clamp(title.size, 8, Math.round(1080 * 0.3)),
+      color: /^#[0-9a-f]{6}$/i.test(title.color) ? title.color : "#F3E6D3",
+      x: clamp(title.x, 0, 1),
+      y: clamp(title.y, 0, 1),
+    }));
+    return {
+      schema: TIMELINE_SCHEMA,
+      width: 1080,
+      height: next.height === 1920 ? 1920 : 1080,
+      fps: clamp(Math.round(next.fps), 12, 60),
+      clips,
+      titles,
+    };
+  }
+
+  function applyAiEdit(next: VideoTimeline, summary: string) {
+    const normalised = normaliseTimeline(next);
+    setBeforeAi(timeline);
+    setTimeline(normalised);
+    setSelectedClipId(normalised.clips[0]?.id ?? null);
+    setAiEditApplied(true);
+    logEntry("ai", summary);
+    setNote(`AI edit applied: ${summary}`);
+  }
+
+  function undoAiEdit() {
+    if (!beforeAi) return;
+    setTimeline(beforeAi);
+    setBeforeAi(null);
+    setAiEditApplied(false);
+    logEntry("artist", "Undid the AI edit");
+    setNote("AI edit undone. The timeline is back to the artist's cut.");
+  }
+
   function addClip(asset: SuiteAsset) {
     const clip: VideoClip = {
       id: uid(),
@@ -158,6 +237,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
     setTimeline((current) => ({ ...current, clips: [...current.clips, clip] }));
     setSelectedClipId(clip.id);
     setNote(`Added “${asset.name}” to the timeline.`);
+    logEntry("artist", `Added “${asset.name}” as a clip`);
   }
 
   function updateClip(id: string, patch: Partial<VideoClip>) {
@@ -188,6 +268,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       clips: current.clips.map((clip) => ({ ...clip, grade: { ...grade } })),
     }));
     setNote(`Copied the grade from “${selectedClip.name}” to all ${timeline.clips.length} clips.`);
+    logEntry("artist", `Copied the grade to all ${timeline.clips.length} clips`);
   }
 
   function resetGrade() {
@@ -202,6 +283,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
     setSelectedClipId(null);
     if (remaining.length === 0) setPlaying(false);
     setNote("Clip removed.");
+    logEntry("artist", "Removed a clip");
   }
 
   function moveClip(id: string, by: -1 | 1) {
@@ -230,6 +312,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
     });
     setSelectedClipId(halves[1].id);
     setNote("Clip split at the playhead.");
+    logEntry("artist", "Split a clip at the playhead");
   }
 
   async function exportVideo() {
@@ -305,13 +388,14 @@ export default function VideoStudio({ assets, publish }: AppProps) {
         name: filename,
         kind: "video",
         url,
-        origin: "artist",
+        origin: aiEditApplied ? "ai" : "artist",
         app: "video",
         parentId: timeline.clips[0]?.assetId,
       });
       setNote(
         `Exported ${filename} (${(blob.size / 1024 / 1024).toFixed(1)} MB) and published it to the shelf.`,
       );
+      logEntry("artist", `Exported ${filename} to the shelf`);
     } catch (cause) {
       setNote(
         cause instanceof Error
@@ -529,6 +613,49 @@ export default function VideoStudio({ assets, publish }: AppProps) {
             )}
           </Panel>
         )}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Copilot
+          studio="video"
+          document={timeline}
+          validate={isTimeline}
+          suggestions={[
+            "Trim the first clip to two seconds and add a title",
+            "Make every cut a crossfade and warm up the grade",
+            "Add a closing title over the last clip",
+          ]}
+          onApply={applyAiEdit}
+        />
+        <Panel
+          title="Collaboration log"
+          subtitle="Who changed what. The AI never overwrites without an undo."
+          aside={
+            beforeAi ? (
+              <Button variant="ghost" onClick={undoAiEdit}>
+                Undo AI edit
+              </Button>
+            ) : null
+          }
+        >
+          {log.length ? (
+            <ol className="space-y-1 text-sm">
+              {log.map((entry, index) => (
+                <li key={`${entry.at}-${index}`} className="flex gap-2">
+                  <Badge tone={entry.by === "ai" ? "accent" : "neutral"}>
+                    {entry.by}
+                  </Badge>
+                  <span className="flex-1">{entry.text}</span>
+                  <span className={CHROME.muted}>{entry.at}</span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className={`text-sm ${CHROME.muted}`}>
+              Edit by hand or ask the AI; both show up here.
+            </p>
+          )}
+        </Panel>
       </div>
 
       {page === "edit" ? (
