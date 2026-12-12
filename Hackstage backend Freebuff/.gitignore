@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Local configuration and database
+.env
+*.db
+*.sqlite3
+
+# Uploaded/generated files (keep the folder itself)
+backend/storage/*
+!backend/storage/.gitkeep
+
+# Logs
+*.log
+
+# Editor/OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
