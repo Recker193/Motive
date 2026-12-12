@@ -9,7 +9,7 @@ import app.models  # noqa: F401  Import registers every model with SQLAlchemy.
 from app.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.database import Base, engine
-from app.routers import assets, auth, generate, posts, projects, users
+from app.routers import assets, auth, concept, generate, posts, projects, users
 from app.services.storage import get_storage_service
 
 settings = get_settings()
@@ -55,6 +55,7 @@ def create_app() -> FastAPI:
     application.include_router(users.router, prefix=settings.api_v1_prefix)
     application.include_router(projects.router, prefix=settings.api_v1_prefix)
     application.include_router(assets.router, prefix=settings.api_v1_prefix)
+    application.include_router(concept.router, prefix=settings.api_v1_prefix)
     application.include_router(generate.router, prefix=settings.api_v1_prefix)
     application.include_router(posts.router, prefix=settings.api_v1_prefix)
     return application

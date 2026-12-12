@@ -26,6 +26,7 @@ Rules: one row per item; add the row in the same PR that introduces the item; "U
 | gif | 0.14.2 (via image feature `gif`) | https://crates.io/crates/gif/0.14.2 | MIT OR Apache-2.0 | GIF encoding for `/v1/animate` | feat/rust-local-app | Claude Code (AI-assisted) | 2026-12-12 |
 | color_quant | 1.1.0 (via image feature `gif`) | https://crates.io/crates/color_quant/1.1.0 | MIT | Palette quantisation for GIF frames | feat/rust-local-app | Claude Code (AI-assisted) | 2026-12-12 |
 | weezl | 0.1.12 (via image feature `gif`) | https://crates.io/crates/weezl/0.1.12 | MIT OR Apache-2.0 | LZW compression inside GIF | feat/rust-local-app | Claude Code (AI-assisted) | 2026-12-12 |
+| anthropic (Python SDK) | 2.20.0 | https://pypi.org/project/anthropic/2.20.0/ | Apache-2.0 (PyPI metadata) | Backend `/generate/concept`: calls the Claude Messages API with the user's or the server's key | feat/studios | Claude Code (AI-assisted) | 2026-12-12 |
 
 ## B. Datasets
 
@@ -45,6 +46,7 @@ Rules: one row per item; add the row in the same PR that introduces the item; "U
 | OpenCode (AI coding agent) | session model: big-pickle (provider opencode) | Team member account (local session) | AI-assisted Rust engine scaffold, endpoint stub, tests, and docs | To verify |
 | Codebuff (AI coding agent) | DeepSeek V4.1 Flash | Team member account (local session) | AI-assisted text layers, alpha-blending fix, layer tests, demo fixture, benchmark record and contract/README updates | To verify |
 | Claude Code (AI coding assistant) | Claude Opus 5.5 / Claude Sonnet 5.5 | PRSro (own account) | Project README and idea framing, agent prompts, branch integration/merges, end-to-end checks, engine shape opacity/fade | To verify |
+| Claude API (runtime, in the product) | claude-opus-5-5 (configurable via MOTIVE_AI_MODEL) | The user's own key (browser Settings) or the deployer's `ANTHROPIC_API_KEY` | Writes the concept card (title, mood words, composition, colour direction) from the brief; output is labelled "AI" in the UI, and the offline concept is labelled when no key is set | To verify |
 
 ## E. AI-generated and AI-assisted parts
 
@@ -61,6 +63,7 @@ Use "AI-generated" when the output was used mostly as produced; "AI-assisted" wh
 | `engine/src/lib.rs` image layer `fit: cover` (aspect-safe centre crop), 3 tests, docs | AI-assisted | Claude Code (Claude Opus 5.5) | Reviewed by PRSro (pending) | N/A (code) | feat/rust-local-app | 2026-12-12 |
 | `engine/src/animate.rs` motion stage `/v1/animate` (GIF), image `zoom`, `compose()` refactor, `tests/animate.rs`, `fixtures/demo_animate.json`, smoke checks, smoke.ps1 `Test-Path` fix, docs | AI-assisted | Claude Code (Claude Opus 5.5) | Reviewed by PRSro (pending) | N/A (code) | feat/rust-local-app | 2026-12-12 |
 | `engine/src/grade.rs` colour grade, `engine/src/svg.rs` SVG export (outlined text in `text.rs`), `engine/src/batch.rs` template batch, `engine::call` dispatcher, `engine/src/bin/motive-mcp.rs` MCP stdio server, `.mcp.json`, `tests/studios.rs`, docs | AI-assisted | Claude Code (Claude Opus 5.5) | Reviewed by PRSro (pending) | N/A (code) | feat/rust-local-app | 2026-12-12 |
+| `web/src/studios/Studios.tsx` (Design / Colour & Motion / Automation / AI & Agents studios), Workflow/Studios switch and AI concept in `web/src/App.tsx`, `web/src/lib/api.ts` additions and the upload auth-header fix, backend `app/routers/concept.py` + `tests/test_concept.py` | AI-assisted | Claude Code (Claude Opus 5.5) | Reviewed by PRSro (pending) | N/A (code) | feat/studios | 2026-12-12 |
 | `blend_pixel` fix in `engine/src/lib.rs`: the `u16` channel arithmetic overflowed for any partially transparent source (antialiased text edges); now `u32`, with a 50 %-coverage unit test | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | N/A (code) | feat/rust-palette-filter (pending PR) | 2026-12-12 |
 | New tests: five `text` unit tests (ink inside the declared box, exact glyph colour, determinism, y-is-top, off-canvas clipping), three text endpoint tests (glyph colour with no ink above `y`, deterministic bytes, 422 for empty/201-char text, size 7/513 and bad colour), the JPEG and WebP layer tests, the 5000x5000-header rejection test and the demo-fixture render test | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | N/A (code) | feat/rust-palette-filter (pending PR) | 2026-12-12 |
 | `.github/workflows/engine.yml` — engine CI: path-filtered push/PR triggers, ubuntu + windows matrix, SHA-pinned checkout/toolchain/cache, fmt + clippy + test + smoke steps, read-only token | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | N/A (CI config) | feat/engine-bridge (pending PR) | 2026-12-12 |

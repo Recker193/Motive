@@ -7,6 +7,7 @@ import {
   enginePalette,
   engineRender,
   fetchAssetBlob,
+  generateConcept,
   generateImage,
   generateMusic,
   login,
@@ -39,6 +40,7 @@ import {
   type StepInfo,
 } from "./components/ui";
 import { PageFooter, Wordmark } from "./components/Brand";
+import Studios from "./studios/Studios";
 
 const STEPS: readonly StepInfo[] = [
   { id: 1, label: "Idea" },
@@ -178,6 +180,8 @@ export default function App() {
   const [project, setProject] = useState<Project | null>(null);
   const [concept, setConcept] = useState<Concept | null>(null);
   const [conceptBusy, setConceptBusy] = useState(false);
+  const [conceptBy, setConceptBy] = useState<string | null>(null);
+  const [mode, setMode] = useState<"workflow" | "studios">("workflow");
   const [references, setReferences] = useState<Reference[]>([]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [generatingRef, setGeneratingRef] = useState(false);
@@ -201,6 +205,12 @@ export default function App() {
   const [checking, setChecking] = useState(false);
 
   const selectedReference = references.find((item) => item.key === selectedKey) ?? null;
+  const seedVersion = versions[currentVersion];
+  // The studios open on the full current poster (with its image), not the sanitized lineage copy.
+  const studioSeed =
+    seedVersion && selectedReference
+      ? buildRequest(selectedReference, seedVersion.title, seedVersion.filter, seedVersion.accent)
+      : null;
   const activeVersion = versions[currentVersion] ?? null;
   const furthest = versions.length > 0 ? 5 : selectedReference ? 4 : concept ? 3 : project ? 2 : 1;
 
@@ -246,7 +256,22 @@ export default function App() {
         type: "image",
       });
       setProject(created);
-      setConcept(conceptFromBrief(brief));
+      try {
+        const ai = await generateConcept(brief);
+        const [a = "", b = "", c = ""] = ai.moodWords;
+        setConcept({
+          ...conceptFromBrief(brief),
+          title: ai.title,
+          moodWords: [a, b, c],
+          composition: ai.composition,
+          colorDirection: ai.colorDirection,
+        });
+        setConceptBy(`AI · ${ai.model}`);
+      } catch {
+        // No key, offline or declined: the labelled offline concept keeps the demo moving.
+        setConcept(conceptFromBrief(brief));
+        setConceptBy("offline concept");
+      }
       setStep(2);
     } catch (cause) {
       fail(cause);
@@ -605,11 +630,35 @@ export default function App() {
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-motive-wood/60 pb-6">
           <Wordmark compact />
           <div className="flex flex-wrap items-center gap-2 text-sm">
+            <div className="flex rounded-lg border border-motive-wood p-0.5" role="group" aria-label="Mode">
+              {(["workflow", "studios"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={mode === m}
+                  onClick={() => setMode(m)}
+                  className={`rounded-md px-3 py-1 font-semibold capitalize ${CHROME.focus} ${
+                    mode === m ? "bg-motive-tangerine text-motive-bg" : "text-motive-cream/80"
+                  }`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+            {conceptBy ? (
+              <Badge tone={conceptBy.startsWith("AI") ? "accent" : "mock"}>{conceptBy}</Badge>
+            ) : null}
             <Badge tone="mock">demo backend</Badge>
             <span className={CHROME.muted}>{project ? project.title : "no project yet"}</span>
           </div>
         </header>
 
+        {mode === "studios" ? (
+          <div className="mt-6">
+            <Studios seed={studioSeed} />
+          </div>
+        ) : (
+          <>
         <div className="mt-6">
           <Stepper steps={STEPS} current={step} furthest={furthest} onSelect={setStep} />
         </div>
@@ -1111,6 +1160,8 @@ export default function App() {
             </section>
           </aside>
         </div>
+          </>
+        )}
 
         <PageFooter />
       </div>
