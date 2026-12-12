@@ -20,6 +20,27 @@ export const NEUTRAL_GRADE: ClipGrade = {
 
 export type Transition = "cut" | "crossfade";
 
+export const CLIP_MOTIONS = ["none", "zoom-in", "zoom-out", "pan-left", "pan-right"] as const;
+export type ClipMotion = (typeof CLIP_MOTIONS)[number];
+
+export const TITLE_ANIMATIONS = ["fade", "slide", "none"] as const;
+export type TitleAnimation = (typeof TITLE_ANIMATIONS)[number];
+
+export const TITLE_ALIGNS = ["left", "center", "right"] as const;
+export type TitleAlign = (typeof TITLE_ALIGNS)[number];
+
+export function isClipMotion(value: unknown): value is ClipMotion {
+  return CLIP_MOTIONS.includes(value as ClipMotion);
+}
+
+export function isTitleAnimation(value: unknown): value is TitleAnimation {
+  return TITLE_ANIMATIONS.includes(value as TitleAnimation);
+}
+
+export function isTitleAlign(value: unknown): value is TitleAlign {
+  return TITLE_ALIGNS.includes(value as TitleAlign);
+}
+
 export interface VideoClip {
   id: string;
   /** SuiteAsset id on the shared shelf. */
@@ -31,6 +52,8 @@ export interface VideoClip {
   duration: number;
   /** How this clip joins the next one. */
   transition: Transition;
+  /** Slow camera move over the still. */
+  motion: ClipMotion;
   grade: ClipGrade;
 }
 
@@ -44,6 +67,8 @@ export interface TitleCard {
   /** Canvas fractions, 0..1. */
   x: number;
   y: number;
+  align: TitleAlign;
+  animation: TitleAnimation;
 }
 
 export interface VideoTimeline {
@@ -59,7 +84,8 @@ export interface VideoTimeline {
 export const TIMELINE_SCHEMA = [
   "Motive video timeline: {schema, width, height, fps, clips:[{id, assetId, name, trim, duration, transition, grade}], titles:[{id, text, start, duration, size, color, x, y}]}.",
   "clips play in array order; trim is seconds into the source; duration is seconds; transition is 'cut' or 'crossfade' and joins this clip to the next.",
-  "grade is {exposure, contrast, saturation, temperature} in -1..1; title x/y are 0..1 canvas fractions; all times are seconds.",
+  "motion is 'none', 'zoom-in', 'zoom-out', 'pan-left' or 'pan-right'; grade is {exposure, contrast, saturation, temperature} in -1..1.",
+  "title x/y are 0..1 canvas fractions, align is 'left', 'center' or 'right', animation is 'fade', 'slide' or 'none'; all times are seconds.",
 ].join("\n");
 
 export function emptyTimeline(width = 1080, height = 1080): VideoTimeline {
@@ -182,6 +208,7 @@ export function isTimeline(value: unknown): value is VideoTimeline {
       typeof clip.trim === "number" &&
       typeof clip.duration === "number" &&
       (clip.transition === "cut" || clip.transition === "crossfade") &&
+      (clip.motion === undefined || isClipMotion(clip.motion)) &&
       !!grade &&
       typeof grade.exposure === "number" &&
       typeof grade.contrast === "number" &&
@@ -202,7 +229,9 @@ export function isTimeline(value: unknown): value is VideoTimeline {
       typeof title.size === "number" &&
       typeof title.color === "string" &&
       typeof title.x === "number" &&
-      typeof title.y === "number"
+      typeof title.y === "number" &&
+      (title.align === undefined || isTitleAlign(title.align)) &&
+      (title.animation === undefined || isTitleAnimation(title.animation))
     );
   });
 }

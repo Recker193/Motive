@@ -25,6 +25,9 @@ export interface Version {
   title: string;
   filter: FilterName;
   accent: string;
+  lookId?: string;
+  typeId?: string;
+  layoutId?: string;
   pngDataUrl: string;
   request: SansPayloadsRequest;
   createdAt: string;

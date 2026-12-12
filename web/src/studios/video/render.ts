@@ -21,6 +21,7 @@ function drawClip(
   width: number,
   height: number,
   alpha: number,
+  progress = 0,
 ): void {
   const image = images.get(clip.assetId);
   ctx.save();
@@ -43,10 +44,25 @@ function drawClip(
 
   const sourceWidth = image.naturalWidth || image.width || 1;
   const sourceHeight = image.naturalHeight || image.height || 1;
-  const scale = Math.max(width / sourceWidth, height / sourceHeight);
+  const base = Math.max(width / sourceWidth, height / sourceHeight);
+  const p = Math.max(0, Math.min(1, progress));
+  const motion = clip.motion ?? "none";
+  let zoom = 1;
+  let pan = 0;
+  if (motion === "zoom-in") zoom = 1 + p * 0.14;
+  if (motion === "zoom-out") zoom = 1.14 - p * 0.14;
+  if (motion === "pan-left") {
+    zoom = 1.14;
+    pan = (0.5 - p) * width * 0.08;
+  }
+  if (motion === "pan-right") {
+    zoom = 1.14;
+    pan = (p - 0.5) * width * 0.08;
+  }
+  const scale = base * zoom;
   const drawWidth = sourceWidth * scale;
   const drawHeight = sourceHeight * scale;
-  const x = (width - drawWidth) / 2;
+  const x = (width - drawWidth) / 2 + pan;
   const y = (height - drawHeight) / 2;
 
   ctx.filter = cssFilter(clip.grade);
@@ -77,7 +93,7 @@ function drawTitles(
   for (const title of timeline.titles) {
     if (time < title.start || time >= title.start + title.duration) continue;
     const fade = Math.min(0.2, title.duration / 2);
-    const alpha = Math.max(
+    const raw = Math.max(
       0,
       Math.min(
         1,
@@ -85,15 +101,18 @@ function drawTitles(
         (title.start + title.duration - time) / Math.max(0.01, fade),
       ),
     );
+    const animation = title.animation ?? "fade";
+    const alpha = animation === "none" ? 1 : raw;
+    const slide = animation === "slide" ? (1 - raw) * title.size * 0.6 : 0;
     const lines = title.text.split("\n");
     const lineHeight = title.size * 1.08;
     const left = title.x * width;
-    const top = title.y * height - ((lines.length - 1) * lineHeight) / 2;
+    const top = title.y * height + slide - ((lines.length - 1) * lineHeight) / 2;
 
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.font = `700 ${Math.max(8, title.size)}px "Bebas Neue", "Arial Narrow", sans-serif`;
-    ctx.textAlign = "center";
+    ctx.textAlign = title.align ?? "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = title.color;
     ctx.shadowColor = "rgba(0, 0, 0, 0.65)";
@@ -126,7 +145,8 @@ export function drawTimeline(
   for (const [index, clip] of timeline.clips.entries()) {
     const end = start + Math.max(0, clip.duration);
     if (time >= start && time < end) {
-      drawClip(ctx, clip, images, width, height, 1);
+      const progress = clip.duration > 0 ? (time - start) / clip.duration : 1;
+      drawClip(ctx, clip, images, width, height, 1, progress);
       drawn = true;
 
       const next = timeline.clips[index + 1];
@@ -134,7 +154,7 @@ export function drawTimeline(
         const fade = Math.min(0.6, clip.duration / 2, next.duration / 2);
         if (fade > 0 && time > end - fade) {
           const alpha = Math.min(1, (time - (end - fade)) / fade);
-          drawClip(ctx, next, images, width, height, alpha);
+          drawClip(ctx, next, images, width, height, alpha, 0);
         }
       }
       break;
@@ -144,7 +164,7 @@ export function drawTimeline(
 
   if (!drawn && timeline.clips.length > 0 && time >= start) {
     const last = timeline.clips[timeline.clips.length - 1];
-    drawClip(ctx, last, images, width, height, 1);
+    drawClip(ctx, last, images, width, height, 1, 1);
   }
 
   if (timeline.clips.length === 0) {

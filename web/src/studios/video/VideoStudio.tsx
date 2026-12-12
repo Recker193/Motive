@@ -5,9 +5,15 @@ import { Copilot } from "../../suite/Copilot";
 import type { AppProps, SuiteAsset } from "../../suite/types";
 import { Badge, Button, CHROME, Panel } from "../../components/ui";
 import {
+  CLIP_MOTIONS,
   NEUTRAL_GRADE,
   TIMELINE_SCHEMA,
+  TITLE_ALIGNS,
+  TITLE_ANIMATIONS,
   clamp,
+  isClipMotion,
+  isTitleAlign,
+  isTitleAnimation,
   emptyTimeline,
   formatTime,
   isTimeline,
@@ -21,6 +27,17 @@ import {
 import { drawTimeline, type ImageCache } from "./render";
 
 const DRAWABLE = new Set(["image", "gif", "svg"]);
+
+const MOTION_LABELS = {
+  none: "Still",
+  "zoom-in": "Zoom in",
+  "zoom-out": "Zoom out",
+  "pan-left": "Pan left",
+  "pan-right": "Pan right",
+} as const;
+
+const ALIGN_LABELS = { left: "Left", center: "Centre", right: "Right" } as const;
+const ANIMATION_LABELS = { fade: "Fade", slide: "Slide up", none: "Hard cut" } as const;
 
 interface ExportedVideo {
   url: string;
@@ -176,6 +193,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
         trim: clamp(clip.trim, 0, 600),
         duration: clamp(clip.duration, 0.2, 60),
         transition: clip.transition === "crossfade" ? "crossfade" : "cut",
+        motion: isClipMotion(clip.motion) ? clip.motion : "none",
         grade: {
           exposure: clamp(clip.grade.exposure, -1, 1),
           contrast: clamp(clip.grade.contrast, -1, 1),
@@ -194,6 +212,8 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       color: /^#[0-9a-f]{6}$/i.test(title.color) ? title.color : "#F3E6D3",
       x: clamp(title.x, 0, 1),
       y: clamp(title.y, 0, 1),
+      align: isTitleAlign(title.align) ? title.align : "center",
+      animation: isTitleAnimation(title.animation) ? title.animation : "fade",
     }));
     return {
       schema: TIMELINE_SCHEMA,
@@ -232,6 +252,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       trim: 0,
       duration: 3,
       transition: "cut",
+      motion: "none",
       grade: { ...NEUTRAL_GRADE },
     };
     setTimeline((current) => ({ ...current, clips: [...current.clips, clip] }));
@@ -284,6 +305,26 @@ export default function VideoStudio({ assets, publish }: AppProps) {
     if (remaining.length === 0) setPlaying(false);
     setNote("Clip removed.");
     logEntry("artist", "Removed a clip");
+  }
+
+  function duplicateClip(id: string) {
+    const index = timeline.clips.findIndex((clip) => clip.id === id);
+    const source = timeline.clips[index];
+    if (!source) return;
+    const copy: VideoClip = {
+      ...source,
+      id: uid(),
+      name: `${source.name} copy`,
+      grade: { ...source.grade },
+    };
+    setTimeline((current) => {
+      const clips = [...current.clips];
+      clips.splice(index + 1, 0, copy);
+      return { ...current, clips };
+    });
+    setSelectedClipId(copy.id);
+    setNote(`Duplicated “${source.name}”.`);
+    logEntry("artist", "Duplicated a clip");
   }
 
   function moveClip(id: string, by: -1 | 1) {
@@ -420,6 +461,8 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       color: "#F3E6D3",
       x: 0.5,
       y: 0.82,
+      align: "center" as const,
+      animation: "fade" as const,
     };
     setTimeline((current) => ({
       ...current,
@@ -784,7 +827,30 @@ export default function VideoStudio({ assets, publish }: AppProps) {
                   <option value="crossfade">Crossfade (0.6s)</option>
                 </select>
               </label>
+              <label className="text-xs font-semibold text-motive-tangerine">
+                Camera motion
+                <select
+                  value={selectedClip.motion}
+                  onChange={(event) =>
+                    updateClip(selectedClip.id, {
+                      motion: isClipMotion(event.target.value)
+                        ? event.target.value
+                        : "none",
+                    })
+                  }
+                  className={`mt-1 block rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                >
+                  {CLIP_MOTIONS.map((motion) => (
+                    <option key={motion} value={motion}>
+                      {MOTION_LABELS[motion]}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" onClick={() => duplicateClip(selectedClip.id)}>
+                  Duplicate
+                </Button>
                 <Button variant="secondary" onClick={() => moveClip(selectedClip.id, -1)}>
                   Move left
                 </Button>
@@ -818,7 +884,8 @@ export default function VideoStudio({ assets, publish }: AppProps) {
         ) : (
           <div className="space-y-3">
             {timeline.titles.map((title, index) => (
-              <div key={title.id} className="grid gap-2 sm:grid-cols-[1.6fr_.6fr_.6fr_auto]">
+              <div key={title.id} className="space-y-2">
+                <div className="grid gap-2 sm:grid-cols-[1.6fr_.6fr_.6fr_auto]">
                 <label className={`text-xs font-semibold text-motive-tangerine`}>
                   Title {index + 1}
                   <input
@@ -860,6 +927,112 @@ export default function VideoStudio({ assets, publish }: AppProps) {
                 <Button variant="ghost" onClick={() => removeTitle(title.id)}>
                   Remove
                 </Button>
+              </div>
+              <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  Size
+                  <input
+                    type="number"
+                    min={8}
+                    max={Math.round(timeline.width * 0.3)}
+                    step={1}
+                    value={title.size}
+                    onChange={(event) =>
+                      updateTitle(title.id, {
+                        size: clamp(
+                          Number(event.target.value),
+                          8,
+                          Math.round(timeline.width * 0.3),
+                        ),
+                      })
+                    }
+                    className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  />
+                </label>
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  Colour
+                  <input
+                    type="color"
+                    value={/^#[0-9a-f]{6}$/i.test(title.color) ? title.color : "#F3E6D3"}
+                    onChange={(event) => updateTitle(title.id, { color: event.target.value })}
+                    className="mt-1 block h-8 w-full rounded-md border border-motive-wood bg-motive-bg"
+                  />
+                </label>
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  Align
+                  <select
+                    value={title.align}
+                    onChange={(event) =>
+                      updateTitle(title.id, {
+                        align: isTitleAlign(event.target.value)
+                          ? event.target.value
+                          : "center",
+                      })
+                    }
+                    className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  >
+                    {TITLE_ALIGNS.map((align) => (
+                      <option key={align} value={align}>
+                        {ALIGN_LABELS[align]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  X (0–1)
+                  <input
+                    type="number"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={title.x}
+                    onChange={(event) =>
+                      updateTitle(title.id, {
+                        x: clamp(Number(event.target.value), 0, 1),
+                      })
+                    }
+                    className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  />
+                </label>
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  Y (0–1)
+                  <input
+                    type="number"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={title.y}
+                    onChange={(event) =>
+                      updateTitle(title.id, {
+                        y: clamp(Number(event.target.value), 0, 1),
+                      })
+                    }
+                    className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  />
+                </label>
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  Animation
+                  <select
+                    value={title.animation}
+                    onChange={(event) =>
+                      updateTitle(title.id, {
+                        animation: isTitleAnimation(event.target.value)
+                          ? event.target.value
+                          : "fade",
+                      })
+                    }
+                    className={`mt-1 block w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  >
+                    {TITLE_ANIMATIONS.map((animation) => (
+                      <option key={animation} value={animation}>
+                        {ANIMATION_LABELS[animation]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
               </div>
             ))}
           </div>
