@@ -10,7 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import sketch_fix  # noqa: E402
-from sketch_data import LABELS, MAX_SHIFT, OTHER, PARTS, SIDE, good_hand  # noqa: E402
+from sketch_data import LABELS, OTHER, PARTS, SIDE, good_hand  # noqa: E402
 
 BOX = (60, 50, 120, 100)
 
@@ -25,8 +25,8 @@ def drawing() -> np.ndarray:
     return image
 
 
-def use_model(monkeypatch, shift=(0.0, 0.0), confidences=(0.9, 0.95), label="hand", field=None):
-    """A model that answers with a fixed field and one confidence per call."""
+def use_model(monkeypatch, shift=(0.0, 0.0), confidences=(0.9, 0.95), label="hand"):
+    """A reader with one confidence per call, and a hand outline (the circle) that should move by `shift` px."""
     answers = list(confidences)
 
     def run(pictures):
@@ -36,12 +36,13 @@ def use_model(monkeypatch, shift=(0.0, 0.0), confidences=(0.9, 0.95), label="han
         chances[:, LABELS.index(label)] = sure
         return chances
 
-    wanted = np.broadcast_to(np.array(shift, np.float32), (SIDE, SIDE, 2)) if field is None else field
+    turn = np.linspace(0, 2 * np.pi, 500)
+    circle = np.stack([60 + 34 * np.cos(turn), 50 + 34 * np.sin(turn)], 1)  # inside BOX
     monkeypatch.setattr(sketch_fix, "_run", run)
-    monkeypatch.setattr(sketch_fix, "_hand_field", lambda ink: wanted.astype(np.float32))
+    monkeypatch.setattr(sketch_fix, "_hand_outline", lambda ink: (circle, circle + shift))
 
 
-def test_zero_field_changes_nothing(monkeypatch, drawing):
+def test_a_good_hand_stays_as_it_is(monkeypatch, drawing):
     use_model(monkeypatch)
     result = sketch_fix.fix(drawing, BOX)
     assert np.array_equal(result["image"], drawing)
@@ -49,26 +50,26 @@ def test_zero_field_changes_nothing(monkeypatch, drawing):
 
 
 def test_zero_strength_changes_nothing(monkeypatch, drawing):
-    use_model(monkeypatch, shift=(0.05, 0))
+    use_model(monkeypatch, shift=(6, 0))
     assert np.array_equal(sketch_fix.fix(drawing, BOX, strength=0)["image"], drawing)
 
 
 def test_correction_stays_in_the_box_and_under_the_limit(monkeypatch, drawing):
     original = drawing.copy()
-    use_model(monkeypatch, shift=(0.5, 0))  # far more than allowed
+    use_model(monkeypatch, shift=(60, 0))  # far more than allowed
     result = sketch_fix.fix(drawing, BOX, strength=1)
     x, y, width, height = BOX
     outside = np.ones(drawing.shape[:2], bool)
     outside[y : y + height, x : x + width] = False
     assert result["kept"] and not np.array_equal(result["image"], original)
     assert np.array_equal(result["image"][outside], original[outside])
-    assert 1 < result["max_shift_px"] <= MAX_SHIFT * max(width, height) + 0.01
+    assert 1 < result["max_shift_px"] <= sketch_fix.MAX_SHIFT * max(width, height) + 0.01
     assert 0 < result["changed_percent"] < 100 and result["moved_mask"].any()
     assert np.array_equal(drawing, original), "the input must never be changed"
 
 
 def test_colour_and_transparency_survive(monkeypatch, drawing):
-    use_model(monkeypatch, shift=(0.04, 0.02))
+    use_model(monkeypatch, shift=(5, 3))
     image = sketch_fix.fix(drawing, BOX, strength=1)["image"]
     assert image.shape == drawing.shape
     assert (image[..., 3] == 0).mean() > 0.9
@@ -76,19 +77,19 @@ def test_colour_and_transparency_survive(monkeypatch, drawing):
     assert np.abs(solid - (120, 10, 20)).max() <= 3  # no dark or light halo
 
 
-def test_folding_field_is_made_safe(monkeypatch, drawing):
-    waves = np.sin(np.linspace(0, 60, SIDE))
-    field = np.stack(np.broadcast_arrays(waves[None] * 0.06, np.zeros((SIDE, SIDE))), 2)
-    use_model(monkeypatch, field=field)
-    result = sketch_fix.fix(drawing, BOX, strength=1)
-    if result["kept"]:
-        assert result["max_shift_px"] < MAX_SHIFT * 120 / 1.9
-    else:
-        assert np.array_equal(result["image"], drawing)
+def test_old_line_is_taken_out_on_painted_paper(monkeypatch, drawing):
+    paper = np.array([240, 230, 210])
+    share = drawing[..., 3:] / 255
+    painted = np.dstack([np.round(drawing[..., :3] * share + paper * (1 - share)), np.full(drawing.shape[:2], 255)]).astype(np.uint8)
+    use_model(monkeypatch, shift=(12, 0))
+    image = sketch_fix.fix(painted, BOX, strength=1)["image"]
+    assert (image[..., 3] == 255).all()
+    assert np.abs(image[100, 86, :3].astype(int) - paper).max() < 12  # where the line was
+    assert np.abs(image[100, 98, :3].astype(int) - (120, 10, 20)).max() < 12  # where it is now
 
 
 def test_worse_reading_returns_the_original(monkeypatch, drawing):
-    use_model(monkeypatch, shift=(0.04, 0), confidences=(0.9, 0.5))
+    use_model(monkeypatch, shift=(5, 0), confidences=(0.9, 0.5))
     result = sketch_fix.fix(drawing, BOX)
     assert result["kept"] is False and "less like a hand" in result["reason"]
     assert np.array_equal(result["image"], drawing)
@@ -96,7 +97,7 @@ def test_worse_reading_returns_the_original(monkeypatch, drawing):
 
 @pytest.mark.parametrize("label", ["other", "face"])
 def test_only_hands_are_changed(monkeypatch, drawing, label):
-    use_model(monkeypatch, shift=(0.04, 0), label=label)
+    use_model(monkeypatch, shift=(5, 0), label=label)
     assert np.array_equal(sketch_fix.fix(drawing, BOX)["image"], drawing)
 
 
@@ -173,11 +174,22 @@ def test_shaky_hands_move_closer_to_the_true_shape():
         true, bent = (np.zeros((side, side), np.uint8) for _ in range(2))
         for canvas, line in ((true, points), (bent, points + wave)):
             cv2.polylines(canvas, [np.round(line * 16).astype(np.int32)], False, 255, 4, cv2.LINE_AA, 4)
-        field = sketch_fix._hand_field(bent / 255.0)
-        field = cv2.resize(field, (side, side)) * side * 0.7
         rgba = np.dstack([np.zeros((side, side, 3), np.uint8), bent])
-        fixed = sketch_fix._move(rgba, field)[..., 3]
+        old, good = sketch_fix._hand_outline(bent / 255.0)
+        fixed = sketch_fix._redraw(rgba, bent / 255.0, old, old + 0.7 * (good - old))[..., 3]
         away = cv2.distanceTransform((true < 128).astype(np.uint8), cv2.DIST_L2, 5)
         before.append(away[bent > 128].mean())
         after.append(away[fixed > 128].mean())
     assert np.mean(after) < 0.85 * np.mean(before), (before, after)
+
+
+def test_crossing_fingers_are_noticed():
+    turn = np.linspace(0, 2 * np.pi, 500)
+    assert sketch_fix._crosses_itself(np.stack([np.sin(turn + 0.3), np.sin(2 * turn)], 1) * 50)
+    assert not sketch_fix._crosses_itself(np.stack([np.cos(turn * 0.9), np.sin(turn * 0.9)], 1) * 50)
+
+
+def test_other_shapes_are_not_turned_into_hands():
+    ink = np.zeros((200, 200), np.float32)
+    cv2.circle(ink, (100, 100), 70, 1.0, 4)
+    assert sketch_fix._hand_outline(ink) is None

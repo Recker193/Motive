@@ -1,10 +1,11 @@
 """Sketch OCR at runtime: read the parts of a drawing and subtly correct one.
 
 Reading uses a neural network trained by us (models/sketch_reader.onnx, made by
-train_sketch.py). Correcting works on hands: the drawing is compared with 2000
-generated, well-proportioned hands, and its lines are moved a little towards the
-closest one. Nothing is painted, so the artist's lines, colours and transparency
-stay. The network then reads the result again and can refuse it.
+train_sketch.py). Correcting works on open hands: the drawn outline is matched
+finger by finger with the closest of 2000 generated, well-proportioned hands and
+drawn again a little closer to it, in the artist's own line colour and width.
+Everything else stays untouched. The network then reads the result again and can
+refuse it.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from sketch_data import LABELS, MAX_SHIFT, OTHER, PARTS, SIDE, good_hand
+from sketch_data import LABELS, OTHER, PARTS, SIDE, good_hand
 
 MODEL_FILE = Path(__file__).resolve().parent / "models" / "sketch_reader.onnx"
 MARGIN = 0.1
@@ -25,7 +26,8 @@ MIN_BOX = 24
 READ_CONFIDENCE = 0.6
 INK = 0.35
 GRID = 128  # working size for matching hands
-MAX_MISFIT = 0.08
+MAX_SHIFT = 0.12  # a line never moves further than this share of the box
+MAX_BEND = 0.052  # more than this and it is not the same hand any more
 
 _session = None
 _lock = threading.Lock()
@@ -134,6 +136,30 @@ def _candidates(ink: np.ndarray) -> list[list[int]]:
     return [list(box) for box in sorted(unique)]
 
 
+def _cut(ink: np.ndarray, box: list[int]) -> float:
+    """Share of the box border that runs across drawn lines; high when a part is cut in two."""
+    x, y, width, height = box
+    view = ink[y : y + height, x : x + width] > INK
+    return float(view[0].sum() + view[-1].sum() + view[:, 0].sum() + view[:, -1].sum()) / (2 * (width + height))
+
+
+def _whole_strokes(ink: np.ndarray, box: list[int]) -> list[int]:
+    """Grow a box up to a fifth per side for strokes lying mostly inside it, plus room to move them."""
+    x, y, width, height = box
+    _, label, stats, _ = cv2.connectedComponentsWithStats((ink > INK).astype(np.uint8), connectivity=8)
+    inside = np.bincount(label[y : y + height, x : x + width].ravel(), minlength=len(stats))
+    left, top, right, bottom = x, y, x + width, y + height
+    for stroke in range(1, len(stats)):
+        sx, sy, sw, sh, size = stats[stroke]
+        if inside[stroke] >= 0.5 * size:
+            left, top, right, bottom = min(left, sx), min(top, sy), max(right, sx + sw), max(bottom, sy + sh)
+    wide, high = width // 5, height // 5
+    left, top, right, bottom = max(left, x - wide), max(top, y - high), min(right, x + width + wide), min(bottom, y + height + high)
+    room = round(0.04 * max(right - left, bottom - top))
+    left, top = max(0, left - room), max(0, top - room)
+    return [int(left), int(top), int(min(right + room, ink.shape[1]) - left), int(min(bottom + room, ink.shape[0]) - top)]
+
+
 def read(rgba: np.ndarray) -> list[dict]:
     """Name the body parts in a drawing, best first."""
     _check(rgba)
@@ -148,17 +174,26 @@ def read(rgba: np.ndarray) -> list[dict]:
         [_run(np.stack([_picture(ink, box) for box in boxes[i : i + 32]])) for i in range(0, len(boxes), 32)]
     )
     found: list[dict] = []
+    cut = np.array([_cut(ink, box) for box in boxes])
     for index in np.argsort(-chances[:, :OTHER].max(1)):
         label, confidence = int(chances[index].argmax()), float(chances[index].max())
         if label == OTHER or confidence < READ_CONFIDENCE:
             continue
         if all(_overlap(boxes[index], other["box"]) < 0.3 for other in found):
-            found.append({"part": LABELS[label], "box": boxes[index], "confidence": round(confidence, 4)})
+            # Of the boxes around the same part, take one that does not cut it in two.
+            size = boxes[index][2] * boxes[index][3]
+            same = [
+                i for i, box in enumerate(boxes)
+                if chances[i].argmax() == label and box[2] * box[3] < 2.5 * size and _overlap(box, boxes[index]) > 0.8
+                and all(_overlap(box, other["box"]) < 0.3 for other in found)
+            ]
+            best = max(same, key=lambda i: chances[i, label] - cut[i])
+            found.append({"part": LABELS[label], "box": boxes[best], "confidence": round(float(chances[best, label]), 4)})
         if len(found) == 8:
             break
     height, width = rgba.shape[:2]
     for item in found:
-        x, y, w, h = (int(v / scale) for v in item["box"])
+        x, y, w, h = (int(v / scale) for v in _whole_strokes(ink, item["box"]))
         item["box"] = [x, y, min(w, width - x), min(h, height - y)]
     return found
 
@@ -181,11 +216,59 @@ def _nearest(points: np.ndarray, others: np.ndarray) -> tuple[np.ndarray, np.nda
     return index, np.sqrt(distance[np.arange(len(points)), index])
 
 
-def _closest_hand(ink: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
-    """The good hand that fits a square view best: its outline, the drawn points, the misfit."""
-    side = ink.shape[0]
+def _hand_lines(ink: np.ndarray) -> np.ndarray:
+    """The hand without short separate strokes next to it, such as the arm's."""
+    count, label, stats, _ = cv2.connectedComponentsWithStats((ink > INK).astype(np.uint8), connectivity=8)
+    if count < 2:
+        return np.zeros_like(ink)
+    sizes = stats[:, cv2.CC_STAT_AREA]
+    keep = sizes >= 0.2 * sizes[1:].max()
+    keep[0] = False
+    return np.where(keep[label], ink, 0)
+
+
+def _affine(hand: np.ndarray, drawn: np.ndarray) -> np.ndarray:
+    """Move, turn and stretch a good hand onto the drawing."""
+    for _ in range(8):
+        to_drawn, a = _nearest(hand, drawn)
+        to_hand, b = _nearest(drawn, hand)
+        near_a, near_b = a < max(0.03, np.median(a) * 2.5), b < max(0.03, np.median(b) * 2)
+        source = np.concatenate([hand[near_a], hand[to_hand[near_b]]])
+        target = np.concatenate([drawn[to_drawn[near_a]], drawn[near_b]])
+        fit = np.linalg.lstsq(np.c_[source, np.ones(len(source))], target, rcond=None)[0]
+        hand = np.c_[hand, np.ones(len(hand))] @ fit
+    return hand
+
+
+def _bend(hand: np.ndarray, drawn: np.ndarray) -> np.ndarray:
+    """Bend a good hand smoothly until it lies on the drawn lines, finger on finger.
+
+    Coherent Point Drift (Myronenko and Song, 2010): every outline point keeps its
+    place in the hand, so we know where each drawn line should have been.
+    """
+    count, stray = len(hand), 0.15
+    near = np.exp(-((hand[:, None] - hand[None]) ** 2).sum(2) / (2 * 0.12**2))
+    bent, spread = hand, 0.03**2
+    for _ in range(30):
+        share = np.exp(-((bent[:, None] - drawn[None]) ** 2).sum(2) / (2 * spread))
+        share /= share.sum(0) + 2 * np.pi * spread * stray / (1 - stray) * count / len(drawn)
+        weight = share.sum(1)
+        pull = np.linalg.solve(weight[:, None] * near + 1.5 * spread * np.eye(count), share @ drawn - weight[:, None] * hand)
+        bent = hand + near @ pull
+        spread = max((share * ((bent[:, None] - drawn[None]) ** 2).sum(2)).sum() / (2 * share.sum()), 0.004**2)
+    return bent
+
+
+def _hand_outline(ink: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
+    """The drawn hand as one line and the same line on the closest good hand, both (500, 2) px.
+
+    None when the drawing is not an open hand we know.
+    """
     ys, xs = np.nonzero(ink > INK)
-    pick = np.random.default_rng(0).permutation(len(xs))[:300]
+    if len(xs) < 60:
+        return None
+    side = max(ink.shape)
+    pick = np.random.default_rng(0).permutation(len(xs))[:350]
     drawn = np.stack([xs[pick], ys[pick]], 1) / side
     low, high = np.percentile(drawn, 1, 0), np.percentile(drawn, 99, 0)
     paper = np.ones((GRID, GRID), np.uint8)
@@ -195,73 +278,73 @@ def _closest_hand(ink: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
 
     hands = _good_hands() * (high - low).max() + (low + high) / 2
     cells = np.clip((hands * GRID).astype(int), 0, GRID - 1)
-    best, misfit = hands[0], np.inf
-    for index in np.argsort(far[cells[..., 1], cells[..., 0]].mean(1))[:12]:
-        hand = hands[index]
-        for _ in range(8):  # move, turn and stretch the good hand onto the drawing
-            to_drawn, a = _nearest(hand, drawn)
-            to_hand, b = _nearest(drawn, hand)
-            near_a, near_b = a < max(0.03, np.median(a) * 2.5), b < max(0.03, np.median(b) * 2)
-            source = np.concatenate([hand[near_a], hand[to_hand[near_b]]])
-            target = np.concatenate([drawn[to_drawn[near_a]], drawn[near_b]])
-            fit = np.linalg.lstsq(np.c_[source, np.ones(len(source))], target, rcond=None)[0]
-            hand = np.c_[hand, np.ones(len(hand))] @ fit
-        score = sum(np.minimum(_nearest(*pair)[1], 0.1).mean() for pair in ((hand, drawn), (drawn, hand)))
-        if score < misfit:
-            best, misfit = hand, score
-    return best, drawn, float(misfit)
+    fits = [_affine(hands[index], drawn) for index in np.argsort(far[cells[..., 1], cells[..., 0]].mean(1))[:12]]
+    fits.sort(key=lambda hand: sum(np.minimum(_nearest(*pair)[1], 0.1).mean() for pair in ((hand, drawn), (drawn, hand))))
+    pairs = [(_bend(hand, drawn), hand) for hand in fits[:3]]
+    bent, good = min(pairs, key=lambda pair: np.square(pair[0] - pair[1]).sum(1).mean())
 
-
-def _hand_field(ink: np.ndarray) -> np.ndarray | None:
-    """Field (fraction of the view) that moves the drawn lines towards the closest good hand."""
-    if (ink > INK).sum() < 60:
+    steps = np.linspace(0, len(good) - 1, 500)
+    bent, good = (np.stack([np.interp(steps, np.arange(len(line)), line[:, axis]) for axis in (0, 1)], 1) for line in (bent, good))
+    changed = np.sqrt(np.square(bent - good).sum(1).mean()) / (high - low).max()
+    off_line, missed = (_nearest(bent, drawn)[1] > 0.03).mean(), (_nearest(drawn, bent)[1] > 0.04).mean()
+    if changed > MAX_BEND or off_line > 0.025 or missed > 0.2:
         return None
-    hand, drawn, misfit = _closest_hand(ink)
-    if misfit > MAX_MISFIT:
-        return None
-    steps = np.linspace(0, len(hand) - 1, 900)
-    outline = np.stack([np.interp(steps, np.arange(len(hand)), hand[:, axis]) for axis in (0, 1)], 1)
-    index, distance = _nearest(drawn, outline)
-    goal = outline[index]
-    weight = (1 - np.clip(distance / 0.06, 0, 1) ** 2) ** 2  # lines far from the hand, like the arm, stay
-    cells = np.clip((goal * GRID).astype(int), 0, GRID - 1)
-    pull, total = np.zeros((GRID, GRID, 2), np.float32), np.zeros((GRID, GRID), np.float32)
-    np.add.at(pull, (cells[:, 1], cells[:, 0]), (drawn - goal) * weight[:, None])
-    np.add.at(total, (cells[:, 1], cells[:, 0]), weight)
-    blur = 0.035 * GRID
-    return cv2.GaussianBlur(pull, (0, 0), blur) / (cv2.GaussianBlur(total, (0, 0), blur) + 1e-3)[..., None]
+    return bent * side, good * side
 
 
-def _edge_fade(width: int, height: int) -> np.ndarray:
-    """1 in the middle of the box, 0 on its border, so lines stay joined."""
-    def ramp(size: int) -> np.ndarray:
-        distance = np.minimum(np.arange(size), np.arange(size)[::-1]) / max(1.0, size * 0.12)
-        near = np.clip(distance, 0, 1)
-        return near * near * (3 - 2 * near)
+def _crosses_itself(line: np.ndarray) -> bool:
+    points = line[::4]
+    a, b = points[:-1, None], points[1:, None]
+    c, d = points[None, :-1], points[None, 1:]
 
-    return np.outer(ramp(height), ramp(width)).astype(np.float32)
+    def side(p, q, r):
+        return np.sign((q[..., 0] - p[..., 0]) * (r[..., 1] - p[..., 1]) - (q[..., 1] - p[..., 1]) * (r[..., 0] - p[..., 0]))
 
-
-def _folds(field: np.ndarray) -> bool:
-    """True when the moved picture would overlap itself."""
-    dy, dx = np.gradient(field, axis=(0, 1))
-    return bool(((1 + dx[..., 0]) * (1 + dy[..., 1]) - dx[..., 1] * dy[..., 0]).min() <= 0)
+    crossing = (side(a, b, c) * side(a, b, d) < 0) & (side(c, d, a) * side(c, d, b) < 0)
+    return bool(np.triu(crossing, 2).any())
 
 
-def _move(rgba: np.ndarray, field: np.ndarray) -> np.ndarray:
-    """Move pixels along a field in pixels. Premultiplied, so edges get no dark halo."""
-    height, width = rgba.shape[:2]
-    x, y = np.meshgrid(np.arange(width, dtype=np.float32), np.arange(height, dtype=np.float32))
-    alpha = rgba[..., 3:].astype(np.float32)
-    source = np.concatenate([rgba[..., :3] * (alpha / 255), alpha], 2)
-    moved = cv2.remap(source, x + field[..., 0], y + field[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
-    # Divide by alpha before it is clipped: cubic sampling overshoots both in the same ratio.
-    alpha = moved[..., 3:]
-    colour = np.where(alpha > 0.5, moved[..., :3] * 255 / np.maximum(alpha, 0.5), 0)
-    result = np.round(np.clip(np.concatenate([colour, alpha], 2), 0, 255)).astype(np.uint8)
-    still = np.hypot(field[..., 0], field[..., 1]) < 0.05
-    result[still] = rgba[still]
-    return result
+def _redraw(rgba: np.ndarray, ink: np.ndarray, old: np.ndarray, new: np.ndarray) -> np.ndarray:
+    """Take the line `old` out and draw it again at `new`, with its own colour and width."""
+    height, width = ink.shape
+    half = cv2.distanceTransform((ink > INK).astype(np.uint8), cv2.DIST_L2, 5)
+    ys, xs = np.nonzero(half)
+    index, _ = _nearest(old, np.stack([xs, ys], 1).astype(np.float64))
+    radius = cv2.dilate(half, np.ones((5, 5)))[ys[index], xs[index]]
+    usual = float(np.median(radius))
+    radius = cv2.blur(np.minimum(radius, 1.5 * usual).astype(np.float32)[:, None], (1, 41))[:, 0]
+    ys, xs = np.nonzero(half >= 0.8 * usual)  # the middle of the line has its true colour
+    index, _ = _nearest(old, np.stack([xs, ys], 1).astype(np.float64))
+    colours = rgba[ys[index], xs[index]].astype(int)
+
+    path = np.ones((height, width), np.uint8)
+    cv2.polylines(path, [np.round(old * 16).astype(np.int32)], False, 0, 1, cv2.LINE_8, 4)
+    drawn = ink > 0.04
+    gone = drawn & (cv2.distanceTransform(path, cv2.DIST_L2, 5) <= 2 * usual + 1.5)
+    # Crumbs of the old line that stuck out go too; longer strokes stay.
+    count, label, stats, _ = cv2.connectedComponentsWithStats((drawn & ~gone).astype(np.uint8), connectivity=8)
+    touching = set(label[cv2.dilate(gone.astype(np.uint8), np.ones((3, 3))) > 0])
+    for crumb in range(1, count):
+        if crumb in touching and stats[crumb, cv2.CC_STAT_AREA] < 14 * usual**2:
+            gone |= label == crumb
+    hole = cv2.dilate(gone.astype(np.uint8), np.ones((3, 3))) * 255
+    if rgba[..., 3].min() == 255:  # painted paper: continue the colours around the line
+        base = np.dstack([cv2.inpaint(rgba[..., :3].copy(), hole, 3, cv2.INPAINT_TELEA), rgba[..., 3]])
+    else:
+        base = np.where(hole[..., None] > 0, 0, rgba)
+
+    large = np.zeros((height * 4, width * 4, 4), np.uint8)
+    points = np.round((new + 0.5) * 4 * 16).astype(int).tolist()
+    for start, end, colour, r in zip(points, points[1:], colours.tolist(), radius):
+        cv2.line(large, start, end, colour, max(1, round((2 * float(r) - 1) * 4)), cv2.LINE_8, 4)
+    over = large.astype(np.float32) / 255
+    over[..., :3] *= over[..., 3:]
+    over = cv2.resize(over, (width, height), interpolation=cv2.INTER_AREA)
+    base = base.astype(np.float32) / 255
+    under = base[..., 3:] * (1 - over[..., 3:])
+    alpha = over[..., 3:] + under
+    colour = (over[..., :3] + base[..., :3] * under) / np.maximum(alpha, 1e-6)
+    return np.round(np.concatenate([colour, alpha], 2) * 255).clip(0, 255).astype(np.uint8)
 
 
 def fix(rgba: np.ndarray, box: tuple[int, int, int, int], part: str = "auto", strength: float = 0.7) -> dict:
@@ -297,40 +380,39 @@ def fix(rgba: np.ndarray, box: tuple[int, int, int, int], part: str = "auto", st
     if name != "hand":
         return unchanged(f"This looks like a {name}. Only hands can be corrected for now.")
 
-    # The field is a fraction of the square view; bring it to pixels inside the box.
-    left, top, side = _square((x, y, width, height))
-    field = _hand_field(_crop(ink, left, top, side))
-    if field is None:
-        return unchanged("This hand is too different from the hands I know, so nothing was moved.")
-    field = cv2.resize(field, (side, side), interpolation=cv2.INTER_LINEAR) * side
-    field = field[y - top : y - top + height, x - left : x - left + width] * strength
-    longest = np.hypot(field[..., 0], field[..., 1]).max()
-    field = field * min(1.0, MAX_SHIFT * max(width, height) / max(longest, 1e-6)) * _edge_fade(width, height)[..., None]
-    for _ in range(3):
-        if not _folds(field):
-            break
-        field = field / 2
-    if _folds(field):
-        return unchanged("The correction was not safe for these lines, so nothing was moved.")
-    shift = np.hypot(field[..., 0], field[..., 1])
-    if shift.max() < 0.5:
-        return unchanged("The shape already looks fine, so nothing was moved.")
+    inside = np.s_[y : y + height, x : x + width]
+    lines = _hand_lines(ink[inside])
+    outline = _hand_outline(lines)
+    if outline is None:
+        return unchanged("This is not an open hand I know, so nothing was changed.")
+    old, good = outline
+    ends = np.clip(np.minimum(np.arange(len(old)), np.arange(len(old))[::-1]) / 110, 0, 1)
+    move = (good - old) * (strength * ends * ends * (3 - 2 * ends))[:, None]  # the wrist stays joined to the arm
+    shift = np.hypot(*move.T)
+    limit = MAX_SHIFT * max(width, height)
+    move *= np.minimum(1, limit / np.maximum(shift, 1e-6))[:, None]
+    longest = min(float(shift.max()), limit)
+    if longest < 0.5:
+        return unchanged("The shape already looks fine, so nothing was changed.")
+
+    if _crosses_itself(old + move):
+        return unchanged("The fingers would overlap after the correction, so nothing was changed.")
 
     result = rgba.copy()
-    result[y : y + height, x : x + width] = _move(rgba[y : y + height, x : x + width], field)
+    result[inside] = _redraw(rgba[inside], lines, old, old + move)
     new_ink = ink_map(result)
     after = float(_run(_picture(new_ink, (x, y, width, height))[None])[0, label])
     if after < before - 0.1:
         return unchanged(f"After the correction it looked less like a {name}, so the original was kept.", after)
 
     moved = np.zeros(rgba.shape[:2], bool)
-    moved[y : y + height, x : x + width] = shift > 1
+    moved[inside] = cv2.distanceTransform((lines <= INK).astype(np.uint8), cv2.DIST_L2, 5) > 1
     drawn = new_ink > INK
-    moved &= drawn
+    moved &= drawn & (result != rgba).any(2)
     return {
         "image": result, "moved_mask": moved, "part": name,
         "confidence_before": round(before, 4), "confidence_after": round(after, 4),
-        "max_shift_px": round(float(shift.max()), 2),
+        "max_shift_px": round(longest, 2),
         "changed_percent": round(100 * moved.sum() / max(1, drawn.sum()), 1),
-        "kept": True, "reason": f"The {name} was corrected; lines moved by at most {shift.max():.1f} px.",
+        "kept": True, "reason": f"The {name} was corrected; lines moved by at most {longest:.1f} px.",
     }

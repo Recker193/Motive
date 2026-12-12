@@ -88,7 +88,7 @@
       <button id="hd" disabled>HD export ×2</button>
     </div>
     <div id="message" role="status"></div>
-    <p class="muted">AI-assisted correction. It moves your own lines a little to correct shape and proportions. It cannot add a missing finger.</p>
+    <p class="muted">AI-assisted correction. It redraws the outline of an open hand a little closer to correct proportions, in your own line colour and width. Other parts are only named, and a hand it does not know stays as you drew it.</p>
   </section>
 
   <section class="panel">
@@ -99,7 +99,7 @@
         <div class="canvas-box" id="canvasBox">
           <canvas id="draw" width="960" height="640"></canvas>
           <div class="after-wrap" id="afterWrap" hidden><img id="afterImg" alt="corrected drawing"></div>
-          <img id="movedImg" alt="lines moved by the AI" hidden>
+          <img id="movedImg" alt="lines changed by the AI" hidden>
           <canvas id="overlay" width="960" height="640"></canvas>
         </div>
       </div>
@@ -111,7 +111,7 @@
         <label class="muted">Colour <input id="colour" type="color" value="#1a1a1a"></label>
         <label class="muted">Size <input id="size" type="range" min="2" max="14" value="4" style="width:80px"></label>
         <span class="spacer"></span>
-        <button id="showMoved" class="active" disabled>Show what the AI moved</button>
+        <button id="showMoved" class="active" disabled>Show what the AI changed</button>
         <span class="muted">before / after</span>
         <input id="compare" type="range" min="0" max="100" value="50" style="width:140px" disabled>
       </div>
