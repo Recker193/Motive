@@ -167,6 +167,8 @@ export interface EngineRectLayer {
   w: number;
   h: number;
   color: string;
+  opacity?: number;
+  to_opacity?: number;
 }
 
 export interface EngineImageLayer {
@@ -176,6 +178,7 @@ export interface EngineImageLayer {
   y: number;
   w: number;
   h: number;
+  fit?: "fill" | "cover";
   filter?: string;
 }
 

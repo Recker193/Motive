@@ -1,11 +1,11 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
 export const CHROME = {
-  page: "min-h-screen bg-[#2A1B12] text-[#FFF7E6]",
-  panel: "rounded-xl border border-[#8B5A2B] bg-[#3E2A1C] p-5 shadow-lg",
-  muted: "text-[#E8D5B7]/80",
+  page: "min-h-screen bg-motive-bg text-motive-cream",
+  panel: "rounded-xl border border-motive-wood bg-motive-wood/25 p-5 shadow-lg",
+  muted: "text-motive-cream/80",
   focus:
-    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFAD00]",
+    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-motive-tangerine",
 };
 
 export function Spinner({ label = "Working" }: { label?: string }) {
@@ -32,11 +32,11 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const variants = {
-    primary: "bg-[#FFAD00] text-[#2A1B12] hover:bg-[#FFC24D] disabled:hover:bg-[#FFAD00]",
+    primary: "bg-motive-tangerine text-motive-bg hover:bg-motive-tangerine/85 disabled:hover:bg-motive-tangerine",
     secondary:
-      "bg-[#8B5A2B] text-[#FFF7E6] hover:bg-[#A06A33] disabled:hover:bg-[#8B5A2B]",
+      "bg-motive-wood text-motive-cream hover:bg-motive-wood/85 disabled:hover:bg-motive-wood",
     ghost:
-      "bg-transparent text-[#FFAD00] underline decoration-dotted underline-offset-4 hover:text-[#FFC24D]",
+      "bg-transparent text-motive-tangerine underline decoration-dotted underline-offset-4 hover:text-motive-tangerine",
   } as const;
 
   return (
@@ -68,7 +68,7 @@ export function Panel({
     <section className={CHROME.panel}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-[#FFAD00]">{title}</h2>
+          <h2 className="text-lg font-bold text-motive-tangerine">{title}</h2>
           {subtitle ? <p className={`mt-1 text-sm ${CHROME.muted}`}>{subtitle}</p> : null}
         </div>
         {aside}
@@ -86,9 +86,9 @@ export function Badge({
   tone?: "neutral" | "mock" | "accent";
 }) {
   const tones = {
-    neutral: "border-[#8B5A2B] text-[#E8D5B7]",
-    mock: "border-[#FFAD00] text-[#FFAD00]",
-    accent: "border-[#FF7A45] text-[#FF7A45]",
+    neutral: "border-motive-wood text-motive-cream",
+    mock: "border-motive-tangerine text-motive-tangerine",
+    accent: "border-motive-velvet bg-motive-velvet text-motive-cream",
   } as const;
   return (
     <span
@@ -111,13 +111,13 @@ export function TextField({
 } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <div>
-      <label htmlFor={id} className="block text-sm font-semibold text-[#FFAD00]">
+      <label htmlFor={id} className="block text-sm font-semibold text-motive-tangerine">
         {label}
       </label>
       {hint ? <p className={`mb-1 text-xs ${CHROME.muted}`}>{hint}</p> : null}
       <input
         id={id}
-        className={`mt-1 w-full rounded-lg border border-[#8B5A2B] bg-[#2A1B12] px-3 py-2 text-sm text-[#FFF7E6] placeholder:text-[#E8D5B7]/40 ${CHROME.focus}`}
+        className={`mt-1 w-full rounded-lg border border-motive-wood bg-motive-bg px-3 py-2 text-sm text-motive-cream placeholder:text-motive-cream/40 ${CHROME.focus}`}
         {...rest}
       />
     </div>
@@ -138,7 +138,7 @@ export function ErrorBanner({
   return (
     <div
       role="alert"
-      className="mt-4 rounded-xl border border-[#FF7A45] bg-[#4A2317] p-4 text-sm text-[#FFE3D6]"
+      className="mt-4 rounded-xl border border-motive-velvet bg-motive-velvet/40 p-4 text-sm text-motive-cream"
     >
       <p className="font-semibold">Something went wrong</p>
       <p className="mt-1 break-words">{message}</p>
@@ -184,16 +184,16 @@ export function Stepper({
                 aria-current={isCurrent ? "step" : undefined}
                 className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition disabled:cursor-not-allowed disabled:opacity-40 ${CHROME.focus} ${
                   isCurrent
-                    ? "border-[#FFAD00] bg-[#FFAD00] font-bold text-[#2A1B12]"
+                    ? "border-motive-tangerine bg-motive-tangerine font-bold text-motive-bg"
                     : isDone
-                      ? "border-[#FFAD00] text-[#FFAD00] hover:bg-[#FFAD00]/10"
-                      : "border-[#8B5A2B] text-[#E8D5B7]"
+                      ? "border-motive-tangerine text-motive-tangerine hover:bg-motive-tangerine/10"
+                      : "border-motive-wood text-motive-cream"
                 }`}
               >
                 <span
                   aria-hidden="true"
                   className={`grid size-5 place-items-center rounded-full text-xs ${
-                    isCurrent ? "bg-[#2A1B12] text-[#FFAD00]" : "bg-[#8B5A2B]/40"
+                    isCurrent ? "bg-motive-bg text-motive-tangerine" : "bg-motive-wood/40"
                   }`}
                 >
                   {isDone ? "✓" : step.id}

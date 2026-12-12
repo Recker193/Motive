@@ -1,22 +1,20 @@
 @import "tailwindcss";
 
 /*
- * Motive brand tokens. The same hex values are used inline across the app and
- * in `src/components/ui.tsx`; they live here as well so future components can
- * use `bg-motive-ink`, `text-motive-amber`, and so on.
+ * Motive theme tokens. Tailwind turns each one into utilities, so components
+ * use `bg-motive-bg`, `text-motive-cream`, `border-motive-wood`, and so on
+ * instead of repeating hex values.
  */
 @theme {
-  --color-motive-ink: #2a1b12;
-  --color-motive-bark: #3e2a1c;
-  --color-motive-wood: #8b5a2b;
-  --color-motive-amber: #ffad00;
-  --color-motive-ember: #ff7a45;
-  --color-motive-cream: #fff7e6;
-  --color-motive-sand: #e8d5b7;
+  --color-motive-tangerine: #e07a1f;
+  --color-motive-wood: #6b4226;
+  --color-motive-velvet: #7a1f2b;
+  --color-motive-bg: #2b1a12;
+  --color-motive-cream: #f3e6d3;
 }
 
 html {
-  background-color: var(--color-motive-ink);
+  background-color: var(--color-motive-bg);
   color-scheme: dark;
 }
 
@@ -28,6 +26,6 @@ body {
 }
 
 ::selection {
-  background-color: var(--color-motive-amber);
-  color: var(--color-motive-ink);
+  background-color: var(--color-motive-tangerine);
+  color: var(--color-motive-bg);
 }

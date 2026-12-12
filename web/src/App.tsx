@@ -68,6 +68,33 @@ function fitTitleSize(title: string): number {
   return Math.max(40, Math.min(120, Math.floor(920 / (0.45 * length))));
 }
 
+/** WCAG relative luminance, so the accent is legible rather than just pretty. */
+function relativeLuminance(colour: string): number {
+  if (!/^#[0-9a-f]{6}$/i.test(colour)) return 0;
+  const [r, g, b] = [1, 3, 5].map((index) => {
+    const channel = parseInt(colour.slice(index, index + 2), 16) / 255;
+    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatio(a: string, b: string): number {
+  const first = relativeLuminance(a);
+  const second = relativeLuminance(b);
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
+/** The palette colour that reads best on the poster background. */
+function highestContrast(colours: string[], background: string): string {
+  return colours.reduce(
+    (best, colour) =>
+      contrastRatio(colour, background) > contrastRatio(best, background) ? colour : best,
+    colours[0] ?? "#E07A1F",
+  );
+}
+
+const POSTER_BACKGROUND = "#0B0D1A";
+
 function slug(input: string): string {
   return (
     input
@@ -99,7 +126,7 @@ export default function App() {
   const [paletteBusy, setPaletteBusy] = useState(false);
   const [title, setTitle] = useState("");
   const [filter, setFilter] = useState<FilterName>("neon");
-  const [accent, setAccent] = useState("#FF7A45");
+  const [accent, setAccent] = useState("#E07A1F");
   const [versions, setVersions] = useState<Version[]>([]);
   const [currentVersion, setCurrentVersion] = useState(0);
   const [rendering, setRendering] = useState(false);
@@ -231,7 +258,7 @@ export default function App() {
     setPaletteBusy(true);
     try {
       const colors = await enginePalette(dataUrlToBase64(selectedReference.pngDataUrl), 5);
-      const nextAccent = colors[1] ?? colors[0] ?? "#FF7A45";
+      const nextAccent = highestContrast(colors, POSTER_BACKGROUND);
       setPalette(colors);
       setAccent(nextAccent);
       setTitle(concept.title);
@@ -254,7 +281,7 @@ export default function App() {
     return {
       width: 1080,
       height: 1350,
-      background: "#0B0D1A",
+      background: POSTER_BACKGROUND,
       layers: [
         {
           type: "image",
@@ -263,9 +290,22 @@ export default function App() {
           y: 0,
           w: 1080,
           h: 760,
+          fit: "cover",
           filter: posterFilter,
         },
-        { type: "text", text: posterTitle, x: 80, y: 800, size, color: "#FFF7E6" },
+        // Fade the photo into the background instead of ending on a hard edge.
+        {
+          type: "shape",
+          shape: "rect",
+          x: 0,
+          y: 460,
+          w: 1080,
+          h: 300,
+          color: POSTER_BACKGROUND,
+          opacity: 0,
+          to_opacity: 1,
+        },
+        { type: "text", text: posterTitle, x: 80, y: 800, size, color: "#F3E6D3" },
         {
           type: "shape",
           shape: "rect",
@@ -346,7 +386,7 @@ export default function App() {
           <Wordmark />
           <div className="grid gap-8 md:grid-cols-[1.1fr_1fr]">
             <div>
-              <h1 className="text-4xl font-black leading-tight text-[#FFF7E6]">
+              <h1 className="text-4xl font-black leading-tight text-motive-cream">
                 From one sentence to a finished poster.
               </h1>
               <p className={`mt-4 max-w-prose ${CHROME.muted}`}>
@@ -356,7 +396,7 @@ export default function App() {
               <ol className="mt-6 space-y-2 text-sm">
                 {STEPS.map((item) => (
                   <li key={item.id} className="flex items-center gap-3">
-                    <span className="grid size-6 place-items-center rounded-full bg-[#8B5A2B]/40 text-xs font-bold text-[#FFAD00]">
+                    <span className="grid size-6 place-items-center rounded-full bg-motive-wood/40 text-xs font-bold text-motive-tangerine">
                       {item.id}
                     </span>
                     <span>{item.label}</span>
@@ -365,7 +405,7 @@ export default function App() {
               </ol>
             </div>
             <section className={CHROME.panel}>
-              <h2 className="text-lg font-bold text-[#FFAD00]">Sign in</h2>
+              <h2 className="text-lg font-bold text-motive-tangerine">Sign in</h2>
               <p className={`mt-1 mb-4 text-sm ${CHROME.muted}`}>
                 The demo user is seeded by the backend. The token is kept in memory only.
               </p>
@@ -414,7 +454,7 @@ export default function App() {
   return (
     <div className={CHROME.page}>
       <div className="mx-auto max-w-6xl px-6 py-8">
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#8B5A2B]/60 pb-6">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-motive-wood/60 pb-6">
           <Wordmark compact />
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <Badge tone="mock">demo backend</Badge>
@@ -442,7 +482,7 @@ export default function App() {
                 title="1 · Idea"
                 subtitle="One sentence is enough. It becomes the project record and the seed of the concept."
               >
-                <label htmlFor="brief" className="block text-sm font-semibold text-[#FFAD00]">
+                <label htmlFor="brief" className="block text-sm font-semibold text-motive-tangerine">
                   Brief
                 </label>
                 <textarea
@@ -450,7 +490,7 @@ export default function App() {
                   rows={4}
                   value={brief}
                   onChange={(event) => setBrief(event.target.value)}
-                  className={`mt-1 w-full rounded-lg border border-[#8B5A2B] bg-[#2A1B12] px-3 py-2 text-sm text-[#FFF7E6] ${CHROME.focus}`}
+                  className={`mt-1 w-full rounded-lg border border-motive-wood bg-motive-bg px-3 py-2 text-sm text-motive-cream ${CHROME.focus}`}
                 />
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <Button
@@ -462,7 +502,7 @@ export default function App() {
                     Create project & concept
                   </Button>
                   {project ? (
-                    <span className="text-sm text-[#E8D5B7]/80">
+                    <span className="text-sm text-motive-cream/80">
                       Project #{project.id} created
                     </span>
                   ) : null}
@@ -484,7 +524,7 @@ export default function App() {
                     onChange={(event) => updateConcept({ title: event.target.value })}
                   />
                   <fieldset>
-                    <legend className="text-sm font-semibold text-[#FFAD00]">Mood words</legend>
+                    <legend className="text-sm font-semibold text-motive-tangerine">Mood words</legend>
                     <div className="mt-1 grid gap-2 sm:grid-cols-3">
                       {([0, 1, 2] as const).map((index) => (
                         <TextField
@@ -500,7 +540,7 @@ export default function App() {
                   <div>
                     <label
                       htmlFor="concept-composition"
-                      className="block text-sm font-semibold text-[#FFAD00]"
+                      className="block text-sm font-semibold text-motive-tangerine"
                     >
                       Composition
                     </label>
@@ -509,13 +549,13 @@ export default function App() {
                       rows={2}
                       value={concept.composition}
                       onChange={(event) => updateConcept({ composition: event.target.value })}
-                      className={`mt-1 w-full rounded-lg border border-[#8B5A2B] bg-[#2A1B12] px-3 py-2 text-sm ${CHROME.focus}`}
+                      className={`mt-1 w-full rounded-lg border border-motive-wood bg-motive-bg px-3 py-2 text-sm ${CHROME.focus}`}
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="concept-colour"
-                      className="block text-sm font-semibold text-[#FFAD00]"
+                      className="block text-sm font-semibold text-motive-tangerine"
                     >
                       Colour direction
                     </label>
@@ -524,7 +564,7 @@ export default function App() {
                       rows={2}
                       value={concept.colorDirection}
                       onChange={(event) => updateConcept({ colorDirection: event.target.value })}
-                      className={`mt-1 w-full rounded-lg border border-[#8B5A2B] bg-[#2A1B12] px-3 py-2 text-sm ${CHROME.focus}`}
+                      className={`mt-1 w-full rounded-lg border border-motive-wood bg-motive-bg px-3 py-2 text-sm ${CHROME.focus}`}
                     />
                   </div>
                   <p className={`text-xs ${CHROME.muted}`}>
@@ -551,7 +591,7 @@ export default function App() {
                     Generate reference
                   </Button>
                   <label
-                    className={`cursor-pointer rounded-lg bg-[#8B5A2B] px-4 py-2 text-sm font-semibold text-[#FFF7E6] ${CHROME.focus}`}
+                    className={`cursor-pointer rounded-lg bg-motive-wood px-4 py-2 text-sm font-semibold text-motive-cream ${CHROME.focus}`}
                   >
                     {uploading ? <Spinner label="Uploading" /> : null}
                     <span className="ml-2">Upload PNG / JPEG</span>
@@ -582,8 +622,8 @@ export default function App() {
                           <label
                             className={`block cursor-pointer rounded-lg border p-2 transition ${
                               selected
-                                ? "border-[#FFAD00] ring-2 ring-[#FFAD00]/40"
-                                : "border-[#8B5A2B]"
+                                ? "border-motive-tangerine ring-2 ring-motive-tangerine/40"
+                                : "border-motive-wood"
                             }`}
                           >
                             <input
@@ -651,7 +691,7 @@ export default function App() {
                     {palette.map((colour, index) => (
                       <span
                         key={`${colour}-${index}`}
-                        className="flex items-center gap-2 rounded-md border border-[#8B5A2B] px-2 py-1 text-xs"
+                        className="flex items-center gap-2 rounded-md border border-motive-wood px-2 py-1 text-xs"
                       >
                         <span
                           aria-hidden="true"
@@ -706,7 +746,7 @@ export default function App() {
                       onChange={(event) => setTitle(event.target.value)}
                     />
                     <fieldset>
-                      <legend className="text-sm font-semibold text-[#FFAD00]">Filter</legend>
+                      <legend className="text-sm font-semibold text-motive-tangerine">Filter</legend>
                       <div className="mt-2 flex flex-wrap gap-3">
                         {FILTERS.map((name) => (
                           <label key={name} className="flex items-center gap-2 text-sm">
@@ -716,7 +756,7 @@ export default function App() {
                               value={name}
                               checked={filter === name}
                               onChange={() => setFilter(name)}
-                              className="size-4 accent-[#FFAD00]"
+                              className="size-4 accent-motive-tangerine"
                             />
                             <span className="capitalize">{name}</span>
                           </label>
@@ -724,7 +764,7 @@ export default function App() {
                       </div>
                     </fieldset>
                     <fieldset>
-                      <legend className="text-sm font-semibold text-[#FFAD00]">Accent</legend>
+                      <legend className="text-sm font-semibold text-motive-tangerine">Accent</legend>
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         {(palette ?? [accent]).map((colour, index) => (
                           <button
@@ -734,7 +774,7 @@ export default function App() {
                             aria-pressed={accent === colour}
                             aria-label={`Use accent ${colour}`}
                             className={`size-8 rounded-full border-2 ${CHROME.focus} ${
-                              accent === colour ? "border-[#FFF7E6]" : "border-transparent"
+                              accent === colour ? "border-[#F3E6D3]" : "border-transparent"
                             }`}
                             style={{ backgroundColor: colour }}
                           />
@@ -777,8 +817,8 @@ export default function App() {
                             aria-current={index === currentVersion ? "true" : undefined}
                             className={`flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm ${CHROME.focus} ${
                               index === currentVersion
-                                ? "border-[#FFAD00] bg-[#FFAD00]/10"
-                                : "border-[#8B5A2B] hover:bg-[#8B5A2B]/20"
+                                ? "border-motive-tangerine bg-motive-tangerine/10"
+                                : "border-motive-wood hover:bg-motive-wood/20"
                             }`}
                           >
                             <span className="font-semibold">
@@ -795,7 +835,7 @@ export default function App() {
                 </Panel>
 
                 <Panel title="Lineage" subtitle="Written next to the PNG as motive-lineage.json.">
-                  <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#2A1B12] p-3 text-xs">
+                  <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-motive-bg p-3 text-xs">
                     {JSON.stringify(
                       buildLineage({
                         brief,
@@ -819,10 +859,10 @@ export default function App() {
 
           <aside className="lg:sticky lg:top-6 lg:self-start">
             <section className={CHROME.panel}>
-              <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-[#FFAD00]">
+              <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-motive-tangerine">
                 {activeVersion ? "Poster" : selectedReference ? "Selected reference" : "Preview"}
               </h2>
-              <div className="overflow-hidden rounded-lg border border-[#8B5A2B] bg-[#0B0D1A]">
+              <div className="overflow-hidden rounded-lg border border-motive-wood bg-[#0B0D1A]">
                 {activeVersion ? (
                   <img
                     src={activeVersion.pngDataUrl}
