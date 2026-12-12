@@ -8,6 +8,7 @@ import {
   engineRender,
   fetchAssetBlob,
   generateImage,
+  generateMusic,
   login,
   probeServices,
   uploadAsset,
@@ -64,6 +65,13 @@ interface Motion {
   fromVersion: number;
   frames: number;
   fps: number;
+}
+
+interface Soundtrack {
+  assetId: number;
+  filename: string;
+  prompt: string;
+  url: string;
 }
 
 function errorMessage(error: unknown): string {
@@ -182,6 +190,8 @@ export default function App() {
   const [rendering, setRendering] = useState(false);
   const [motion, setMotion] = useState<Motion | null>(null);
   const [animating, setAnimating] = useState(false);
+  const [soundtrack, setSoundtrack] = useState<Soundtrack | null>(null);
+  const [soundtrackBusy, setSoundtrackBusy] = useState(false);
 
   /* ------------------------------------------------------------ chrome */
   const [error, setError] = useState<string | null>(null);
@@ -469,6 +479,25 @@ export default function App() {
       fail(cause);
     } finally {
       setAnimating(false);
+    }
+  }
+
+  async function handleSoundtrack() {
+    if (!project || !concept) return;
+    setError(null);
+    setSoundtrackBusy(true);
+    try {
+      const prompt = concept.moodWords.join(" ");
+      const asset = await generateMusic(project.id, prompt, { duration: 5 });
+      const url = URL.createObjectURL(await fetchAssetBlob(asset.id));
+      setSoundtrack((current) => {
+        if (current) URL.revokeObjectURL(current.url);
+        return { assetId: asset.id, filename: asset.filename, prompt, url };
+      });
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      setSoundtrackBusy(false);
     }
   }
 
@@ -983,6 +1012,37 @@ export default function App() {
                         className="block h-auto w-full"
                       />
                     </div>
+                  ) : null}
+                </Panel>
+
+                <Panel
+                  title="Soundtrack"
+                  subtitle="A five-second cue generated from the concept's mood words by the mock music provider."
+                  aside={soundtrack ? <Badge tone="mock">soundtrack ← concept</Badge> : null}
+                >
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button
+                      onClick={() => void handleSoundtrack()}
+                      busy={soundtrackBusy}
+                      busyLabel="Generating soundtrack"
+                      disabled={!concept}
+                    >
+                      Add soundtrack
+                    </Button>
+                    {soundtrack ? (
+                      <span className={`text-xs ${CHROME.muted}`}>
+                        origin: ai (mock) · {soundtrack.filename} · asset #{soundtrack.assetId}
+                      </span>
+                    ) : (
+                      <span className={`text-xs ${CHROME.muted}`}>
+                        Prompt: {concept?.moodWords.join(" ")}
+                      </span>
+                    )}
+                  </div>
+                  {soundtrack ? (
+                    <audio controls src={soundtrack.url} className="mt-4 w-full">
+                      Your browser cannot play this audio file.
+                    </audio>
                   ) : null}
                 </Panel>
 

@@ -270,6 +270,17 @@ export async function generateImage(projectId: number, prompt: string): Promise<
   });
 }
 
+export async function generateMusic(
+  projectId: number,
+  prompt: string,
+  options: Record<string, unknown> = {},
+): Promise<Asset> {
+  return apiJson<Asset>("/generate/music", {
+    method: "POST",
+    json: { project_id: projectId, prompt, options },
+  });
+}
+
 export async function uploadAsset(projectId: number, file: File): Promise<Asset> {
   const form = new FormData();
   form.append("file", file);
