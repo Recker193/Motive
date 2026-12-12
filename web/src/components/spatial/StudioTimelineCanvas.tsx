@@ -1,6 +1,9 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { cn } from '@/lib/cn'
+import { makeGlowTexture } from './glow'
 import { disposeThreeScene, readStudioThreePalette } from './spatialThree'
 
 interface StudioTimelineCanvasProps {
@@ -63,6 +66,11 @@ export default function StudioTimelineCanvas({
     fill.position.set(-4, 2, -2)
     scene.add(ambient, key, fill)
 
+    const pmrem = new THREE.PMREMGenerator(renderer)
+    const envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    scene.environment = envMap
+    scene.environmentIntensity = palette.isDark ? 0.4 : 0.55
+
     const root = new THREE.Group()
     root.rotation.set(0.18, -0.32, 0)
     scene.add(root)
@@ -77,6 +85,18 @@ export default function StudioTimelineCanvas({
     rulerMesh.position.set(0, -0.78, 0)
     root.add(rulerMesh)
 
+    // Ruler ticks along the base bar
+    const tickGeo = new THREE.BoxGeometry(0.012, 0.05, 0.1)
+    const tickMat = new THREE.MeshStandardMaterial({ color: palette.line, roughness: 0.5 })
+    const TICKS = 29
+    const ticks = new THREE.InstancedMesh(tickGeo, tickMat, TICKS)
+    const tm = new THREE.Matrix4()
+    for (let i = 0; i < TICKS; i++) {
+      tm.makeScale(1, i % 4 === 0 ? 1.6 : 1, 1).setPosition(-1.75 + i * 0.125, -0.74, 0.68)
+      ticks.setMatrixAt(i, tm)
+    }
+    root.add(ticks)
+
     // 4 tracks (V1, V2, A1, T1) with staggered clips
     const trackDefs = [
       { y: -0.45, z: -0.42, clips: [[-1.1, 1.1], [0.45, 1.35]], accent: true },
@@ -86,6 +106,10 @@ export default function StudioTimelineCanvas({
     ]
 
     const trackMats: THREE.MeshStandardMaterial[] = []
+    const clipMeshes: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; cx: number; w: number }[] = []
+    const barGeo = new THREE.BoxGeometry(0.025, 1, 0.05)
+    const barMat = new THREE.MeshStandardMaterial({ color: palette.surface, roughness: 0.5, transparent: true, opacity: 0.85 })
+    const bars: { x: number; y: number; z: number; h: number }[] = []
     const railMat = new THREE.MeshStandardMaterial({
       color: palette.line,
       roughness: 0.7,
@@ -106,12 +130,28 @@ export default function StudioTimelineCanvas({
       })
       trackMats.push(mat)
 
+      const trackIndex = trackDefs.indexOf(track)
       for (const [cx, w] of track.clips) {
-        const clip = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, 0.2), mat)
+        // Own material per clip so each one can light up when the playhead passes.
+        const clip = new THREE.Mesh(new RoundedBoxGeometry(w, 0.12, 0.2, 3, 0.035), mat.clone())
         clip.position.set(cx, track.y + 0.03, track.z)
         root.add(clip)
+        clipMeshes.push({ mesh: clip, cx, w })
+        if (trackIndex === 2) {
+          // Waveform bars across the audio track clips (deterministic, no random flicker).
+          for (let x = cx - w / 2 + 0.07; x < cx + w / 2 - 0.05; x += 0.055) {
+            bars.push({ x, y: track.y + 0.09, z: track.z, h: 0.03 + 0.06 * Math.abs(Math.sin(x * 9.1) * Math.cos(x * 3.3)) })
+          }
+        }
       }
     }
+
+    const waveform = new THREE.InstancedMesh(barGeo, barMat, bars.length)
+    bars.forEach((b, i) => {
+      tm.makeScale(1, b.h, 1).setPosition(b.x, b.y + b.h / 2, b.z)
+      waveform.setMatrixAt(i, tm)
+    })
+    root.add(waveform)
 
     // Sweeping vertical playhead plane
     const playheadMat = new THREE.MeshStandardMaterial({
@@ -124,6 +164,23 @@ export default function StudioTimelineCanvas({
     playhead.position.set(0, -0.05, 0)
     root.add(playhead)
 
+    // Soft light carried by the playhead: it glows and lights the clips it passes.
+    const glowTex = makeGlowTexture()
+    const glowMat = new THREE.SpriteMaterial({
+      map: glowTex,
+      color: palette.accent,
+      transparent: true,
+      opacity: palette.isDark ? 0.7 : 0.5,
+      blending: palette.isDark ? THREE.AdditiveBlending : THREE.NormalBlending,
+      depthWrite: false,
+    })
+    const glow = new THREE.Sprite(glowMat)
+    glow.scale.set(1.3, 2.4, 1)
+    playhead.add(glow)
+    const headLight = new THREE.PointLight(palette.accent, 4, 3.2, 1.5)
+    headLight.position.set(0, 0.25, 0.3)
+    playhead.add(headLight)
+
     // Theme/accent live sync
     const syncColors = () => {
       const next = readStudioThreePalette()
@@ -135,8 +192,17 @@ export default function StudioTimelineCanvas({
       railMat.color.copy(next.line)
       playheadMat.color.copy(next.accent)
       playheadMat.emissive.copy(next.accent)
+      glowMat.color.copy(next.accent)
+      headLight.color.copy(next.accent)
+      barMat.color.copy(next.surface)
+      tickMat.color.copy(next.line)
       trackDefs.forEach((t, i) => {
         trackMats[i]?.color.copy(t.accent ? next.accent : next.wood)
+      })
+      clipMeshes.forEach((c, i) => {
+        const accent = i < 2 || i >= 6
+        c.mesh.material.color.copy(accent ? next.accent : next.wood)
+        c.mesh.material.emissive.copy(next.accent)
       })
       renderer.render(scene, camera)
     }
@@ -206,6 +272,13 @@ export default function StudioTimelineCanvas({
       if (motionRef.current) {
         elapsed += dt
         playhead.position.x = Math.sin(elapsed * 0.75) * 1.45
+        for (const c of clipMeshes) {
+          const d = Math.abs(playhead.position.x - c.cx) - c.w / 2
+          const lit = d < 0 ? 1 : Math.max(0, 1 - d / 0.5)
+          c.mesh.material.emissive.copy(palette.accent)
+          c.mesh.material.emissiveIntensity += (lit * 0.55 - c.mesh.material.emissiveIntensity) * 0.15
+        }
+        glowMat.opacity = (palette.isDark ? 0.55 : 0.4) + 0.1 * Math.sin(elapsed * 3)
         if (!isDragging) {
           root.rotation.y += (targetRotY + Math.sin(elapsed * 0.35) * 0.08 - root.rotation.y) * 0.08
           root.rotation.x += (targetRotX - root.rotation.x) * 0.08
@@ -256,6 +329,16 @@ export default function StudioTimelineCanvas({
       container.removeEventListener('pointermove', onPointerMove)
       container.removeEventListener('pointerup', onPointerUp)
       container.removeEventListener('pointercancel', onPointerUp)
+      glowTex.dispose()
+      glowMat.dispose()
+      tickGeo.dispose()
+      tickMat.dispose()
+      barGeo.dispose()
+      barMat.dispose()
+      ticks.dispose()
+      waveform.dispose()
+      envMap.dispose()
+      pmrem.dispose()
       disposeThreeScene(scene, renderer)
     }
   }, [onUnsupported])
