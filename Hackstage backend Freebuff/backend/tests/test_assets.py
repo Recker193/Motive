@@ -35,6 +35,7 @@ def test_upload_list_download_and_delete(client: TestClient, make_user) -> None:
     asset = upload.json()
     assert asset["kind"] == "image"
     assert asset["source"] == "upload"
+    assert asset["origin"] == "artist"
     assert asset["mime_type"] == "image/png"
     assert asset["size_bytes"] == len(PNG_BYTES)
     assert asset["path"].startswith("uploads/")
@@ -74,6 +75,35 @@ def test_upload_list_download_and_delete(client: TestClient, make_user) -> None:
     )
     assert missing.status_code == 404
     assert missing.json()["code"] == "asset_not_found"
+
+
+def test_upload_can_keep_an_engine_origin(client: TestClient, make_user) -> None:
+    alice = make_user("alice")
+    project_id = _create_project(client, alice["headers"])
+
+    upload = client.post(
+        f"/api/v1/projects/{project_id}/assets",
+        files={"file": ("motion.gif", b"GIF89a", "image/gif")},
+        data={"origin": "engine"},
+        headers=alice["headers"],
+    )
+    assert upload.status_code == 201, upload.text
+    assert upload.json()["origin"] == "engine"
+    assert upload.json()["parent_asset_id"] is None
+
+
+def test_upload_rejects_an_ai_origin(client: TestClient, make_user) -> None:
+    alice = make_user("alice")
+    project_id = _create_project(client, alice["headers"])
+
+    upload = client.post(
+        f"/api/v1/projects/{project_id}/assets",
+        files={"file": ("reference.png", PNG_BYTES, "image/png")},
+        data={"origin": "ai"},
+        headers=alice["headers"],
+    )
+    assert upload.status_code == 422
+    assert upload.json()["code"] == "validation_error"
 
 
 def test_rejects_unsupported_file_type(client: TestClient, make_user) -> None:

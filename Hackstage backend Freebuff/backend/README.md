@@ -88,6 +88,10 @@ engine is a separate process; start it first from `engine/` with
 | `POST` | `/api/v1/projects/{id}/render` | The engine's render request. An image layer may use `"asset_id": N` instead of base64. | Stores the returned PNG as an asset with `origin` `engine` and the reference asset as `parent_asset_id`. |
 | `POST` | `/api/v1/projects/{id}/palette` | `{"asset_id": N, "count": 5}` | `{"colors": ["#...", ...]}` from the engine. |
 
+Uploads accept an optional form field `origin`. It defaults to `artist`; the
+web UI sends `origin=engine` for the motion GIF that comes back from the engine.
+`ai` is refused because only the generation endpoints may create AI assets.
+
 Only the project owner can use them, and an `asset_id` must belong to that same
 project. An SVG reference returns `422 asset_not_raster` because the engine only
 decodes PNG, JPEG and WebP (the mock image generator returns SVG, so rasterise or

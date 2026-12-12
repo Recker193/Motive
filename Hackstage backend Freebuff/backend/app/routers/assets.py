@@ -1,8 +1,9 @@
 """Asset upload, listing, download and deletion."""
 
 import logging
+from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
@@ -56,6 +57,9 @@ def _read_with_limit(file: UploadFile, max_bytes: int) -> bytes:
 def upload_asset(
     project_id: int,
     file: UploadFile = File(..., description="Image, audio or video file"),
+    # Engine-produced files (a motion GIF) are uploaded through this route too.
+    # ``ai`` stays reserved for the generation endpoints.
+    origin: Literal["artist", "engine"] = Form("artist"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     storage: StorageService = Depends(get_storage_service),
@@ -82,7 +86,7 @@ def upload_asset(
         mime_type=upload.mime_type,
         size_bytes=stored.size_bytes,
         source="upload",
-        origin="artist",
+        origin=origin,
         parent_asset_id=None,
         prompt=None,
     )

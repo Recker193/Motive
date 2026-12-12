@@ -462,7 +462,7 @@ export default function App() {
           bytes[index] = binary.charCodeAt(index);
         }
         const file = new File([bytes], "motion.gif", { type: "image/gif" });
-        const asset = await uploadAsset(project.id, file);
+        const asset = await uploadAsset(project.id, file, "engine");
         assetId = asset.id;
         filename = asset.filename;
       } catch (cause) {
