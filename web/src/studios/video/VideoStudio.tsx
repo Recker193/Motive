@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { AssetShelf } from "../../suite/AssetShelf";
 import { Copilot } from "../../suite/Copilot";
 import type { AppProps, SuiteAsset } from "../../suite/types";
-import { Badge, Button, CHROME, Panel } from "../../components/ui";
+import { Badge, Button, CHROME, Panel } from "../../components/suite-ui";
 import {
   CLIP_MOTIONS,
   NEUTRAL_GRADE,

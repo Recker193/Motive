@@ -143,6 +143,26 @@ Request:
   `to_opacity` fades work the same. Unknown shapes → 422.
 - `/v1/svg` exports `<ellipse>` and `transform="rotate(deg cx cy)"`; `/v1/animate` and `/v1/batch` keep both.
 
+### Shape gradients and textures (`engine/src/paint.rs`)
+
+Shapes (rect and ellipse) accept two optional fields. A shape with neither renders exactly as before.
+
+```json
+{"type":"shape","shape":"rect","x":0,"y":0,"w":1080,"h":700,"color":"#E07A1F",
+ "gradient":{"to":"#7A1F2B","angle":90,"kind":"linear"},
+ "texture":{"kind":"stripes","color":"#ffffff","opacity":0.25,"scale":12,"angle":45,"overlay":false}}
+```
+
+- `gradient`: `color` is the start, `to` the end (`#rrggbb`). `kind` `linear` (default) or `radial` (start at the
+  centre, end at the edge). `angle` degrees, 0 = left to right, 90 = top to bottom (default 90), ±3600.
+- `texture`: `kind` one of `stripes`, `dots`, `grid`, `checker`, `noise`; `color` `#rrggbb`; `opacity` 0–1
+  (default 0.25); `scale` 2–200 px (default 12); `angle` for stripes (default 45). `overlay: true` draws only the
+  pattern with no fill underneath (grain, scanlines). `noise` is deterministic (same request, same pixels).
+- Works with `opacity`/`to_opacity` fades, `rotation`, `/v1/animate` and `/v1/batch`. Bad values → 422 with
+  `details.field` such as `layers[0].texture.kind`.
+- `/v1/svg` exports `<linearGradient>`/`<radialGradient>` and `<pattern>` fills that match the PNG; `noise` is
+  approximated with `feTurbulence`, so its grain differs slightly from the PNG.
+
 ### `POST /v1/variants` (seeded poster variants)
 
 One brief and a seed give up to 12 different, deterministic posters. Same request and seed: byte-identical output.

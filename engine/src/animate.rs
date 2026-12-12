@@ -281,6 +281,8 @@ mod tests {
             color: "#ffffff".into(),
             opacity: None,
             to_opacity: None,
+            gradient: None,
+            texture: None,
             rotation: None,
             animate,
         }

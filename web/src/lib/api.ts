@@ -171,6 +171,22 @@ export interface EngineAnimateBlock {
   end?: number;
 }
 
+export interface EngineGradient {
+  to: string;
+  angle?: number;
+  kind?: "linear" | "radial";
+}
+
+export interface EngineTexture {
+  kind: "stripes" | "dots" | "grid" | "checker" | "noise";
+  color: string;
+  opacity?: number;
+  scale?: number;
+  angle?: number;
+  /** Draw only the pattern, with no fill underneath. */
+  overlay?: boolean;
+}
+
 export interface EngineRectLayer {
   type: "shape";
   shape: "rect" | "ellipse";
@@ -181,6 +197,8 @@ export interface EngineRectLayer {
   color: string;
   opacity?: number;
   to_opacity?: number;
+  gradient?: EngineGradient;
+  texture?: EngineTexture;
   rotation?: number;
   animate?: EngineAnimateBlock;
 }
@@ -416,6 +434,42 @@ export async function engineBatch(
   rows: Record<string, string>[],
 ): Promise<{ images: EngineRenderResponse[] }> {
   return engineJson<{ images: EngineRenderResponse[] }>("/v1/batch", { template, rows });
+}
+
+/** Seeded poster variants: one brief and a seed give differently composed posters. */
+export interface EngineVariantsRequest {
+  title: string;
+  subtitle?: string;
+  details?: string;
+  palette?: string[];
+  /** Hero photo, base64. */
+  image?: string;
+  seed: number;
+  count: number;
+  width?: number;
+  height?: number;
+}
+
+export interface EngineVariant {
+  index: number;
+  seed: number;
+  layout: string;
+  colors: { background: string; accent: string; ink: string };
+  /** A render request; the hero photo appears as the string `heroPlaceholder`. */
+  document: EngineRenderRequest;
+  /** PNG, base64. */
+  image: string;
+}
+
+export async function engineVariants(
+  payload: EngineVariantsRequest,
+): Promise<{ seed: number; heroPlaceholder: string; variants: EngineVariant[] }> {
+  const out = await engineJson<{
+    seed: number;
+    hero_placeholder: string;
+    variants: EngineVariant[];
+  }>("/v1/variants", { ...payload, render: true });
+  return { seed: out.seed, heroPlaceholder: out.hero_placeholder, variants: out.variants };
 }
 
 /* ------------------------------------------------------------------- AI */

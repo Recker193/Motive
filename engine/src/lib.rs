@@ -19,6 +19,7 @@ mod batch;
 pub mod blender;
 pub mod filter;
 pub mod grade;
+mod paint;
 pub mod palette;
 mod svg;
 mod text;
@@ -102,6 +103,12 @@ pub enum Layer {
         opacity: Option<f32>,
         #[serde(default)]
         to_opacity: Option<f32>,
+        /// Gradient from `color` to `gradient.to` (linear or radial).
+        #[serde(default)]
+        gradient: Option<paint::Gradient>,
+        /// Pattern over the fill: stripes, dots, grid, checker or noise.
+        #[serde(default)]
+        texture: Option<paint::Texture>,
         /// Degrees clockwise around the layer's box centre.
         #[serde(default)]
         rotation: Option<f32>,
@@ -333,6 +340,8 @@ fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(
             color,
             opacity,
             to_opacity,
+            gradient,
+            texture,
             ..
         } => {
             if !matches!(shape.as_str(), "rect" | "ellipse") {
@@ -353,7 +362,17 @@ fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(
             })?;
             let top = opacity.unwrap_or(1.0);
             let bottom = to_opacity.unwrap_or(top);
-            if shape == "ellipse" {
+            if gradient.is_some() || texture.is_some() {
+                // Draw the shape as a white mask, then colour each covered pixel.
+                let mut tile = RgbaImage::new(*w, *h);
+                if shape == "ellipse" {
+                    draw_ellipse(&mut tile, 0, 0, *w, *h, [255; 3], top, bottom);
+                } else {
+                    draw_rect(&mut tile, 0, 0, *w, *h, [255; 3], top, bottom);
+                }
+                paint::paint_tile(&mut tile, rgb, gradient.as_ref(), texture.as_ref());
+                blend_rgba(canvas, &tile, *x, *y);
+            } else if shape == "ellipse" {
                 draw_ellipse(canvas, *x, *y, *w, *h, rgb, top, bottom);
             } else {
                 draw_rect(canvas, *x, *y, *w, *h, rgb, top, bottom);
@@ -871,8 +890,11 @@ fn validate_layer(layer: &Layer, index: usize) -> Result<(), ApiError> {
             color,
             opacity,
             to_opacity,
+            gradient,
+            texture,
             ..
         } => {
+            paint::validate(index, gradient.as_ref(), texture.as_ref())?;
             for (name, value) in [("opacity", opacity), ("to_opacity", to_opacity)] {
                 // NaN also fails `contains`, so it is rejected too.
                 if let Some(v) = value.filter(|v| !(0.0..=1.0).contains(v)) {

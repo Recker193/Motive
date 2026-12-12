@@ -14,9 +14,9 @@ export function Mark({ size = 32 }: { size?: number }) {
       aria-label="Motive mark"
       className="shrink-0"
     >
-      <rect width="64" height="64" rx="14" fill="#2B1A12" />
-      <path d="M13 47V20l11 14 8-14 8 14 11-14v27" fill="none" stroke="#E07A1F" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-      <rect x="13" y="51" width="38" height="4" rx="2" fill="#7A1F2B" />
+      <rect width="64" height="64" rx="14" style={{ fill: "var(--surface-card)" }} />
+      <path d="M13 47V20l11 14 8-14 8 14 11-14v27" fill="none" style={{ stroke: "var(--accent)" }} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="13" y="51" width="38" height="4" rx="2" style={{ fill: "var(--accent)", opacity: 0.45 }} />
     </svg>
   );
 }
@@ -27,12 +27,12 @@ export function Wordmark({ compact = false }: { compact?: boolean }) {
       <Mark size={compact ? 26 : 34} />
       <span className="flex flex-col leading-none">
         <span
-          className={`font-black tracking-[0.22em] text-motive-tangerine ${compact ? "text-lg" : "text-2xl"}`}
+          className={`font-display font-semibold tracking-tight text-motive-cream ${compact ? "text-xl" : "text-3xl"}`}
         >
-          MOTIVE
+          Motive
         </span>
         {compact ? null : (
-          <span className="mt-1 text-[11px] uppercase tracking-[0.18em] text-motive-cream/70">
+          <span className="mt-1 font-mono text-[11px] uppercase tracking-[0.14em] text-motive-muted">
             one brief → one poster
           </span>
         )}

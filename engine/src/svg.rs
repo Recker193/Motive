@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 
 use crate::{
     ApiError, Layer, RenderRequest, encode_png_base64, image_layer_pixels, layer_box,
-    map_json_rejection, text, validate_render_request,
+    map_json_rejection, paint, text, validate_render_request,
 };
 
 #[derive(Debug, Serialize)]
@@ -74,6 +74,8 @@ pub(crate) fn run(req: &RenderRequest) -> Result<SvgResponse, ApiError> {
                 color,
                 opacity,
                 to_opacity,
+                gradient,
+                texture,
                 ..
             } => {
                 let top = opacity.unwrap_or(1.0);
@@ -86,7 +88,18 @@ pub(crate) fn run(req: &RenderRequest) -> Result<SvgResponse, ApiError> {
                 } else {
                     format!(r#"<rect id="layer{i}"{tf} x="{x}" y="{y}" width="{w}" height="{h}""#)
                 };
-                if top == bottom {
+                if gradient.is_some() || texture.is_some() {
+                    out.push_str(&paint::svg_paint(
+                        i,
+                        &geometry,
+                        (*x, *y, *w, *h),
+                        &c,
+                        gradient.as_ref(),
+                        texture.as_ref(),
+                        top,
+                        bottom,
+                    ));
+                } else if top == bottom {
                     let _ = write!(out, r#"{geometry} fill="{c}" fill-opacity="{top}"/>"#);
                 } else {
                     let _ = write!(

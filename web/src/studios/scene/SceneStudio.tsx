@@ -15,7 +15,7 @@ import {
   type BlenderScene,
   type BlenderSceneObject,
 } from "../../lib/api";
-import { Badge, Button, CHROME, Panel, TextField } from "../../components/ui";
+import { Badge, Button, CHROME, Panel, TextField } from "../../components/suite-ui";
 import { Copilot } from "../../suite/Copilot";
 import type { AppProps } from "../../suite/types";
 
@@ -518,7 +518,7 @@ export default function SceneStudio({ publish }: AppProps) {
           ) : null}
         </form>
         {error ? (
-          <p className="mt-3 rounded-lg border border-motive-velvet bg-motive-velvet/30 px-3 py-2 text-sm text-motive-cream" role="alert">
+          <p className="mt-3 rounded-lg border border-motive-danger/50 bg-motive-danger-bg px-3 py-2 text-sm text-motive-cream" role="alert">
             {error}
           </p>
         ) : null}

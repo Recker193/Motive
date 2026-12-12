@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { Badge, Button, CHROME, Panel } from "../../components/ui";
+import { Badge, Button, CHROME, Panel } from "../../components/suite-ui";
 import type { AppProps } from "../../suite/types";
 import {
   INSTRUMENTS,

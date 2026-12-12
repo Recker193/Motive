@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { aiAssist } from "../lib/api";
-import { Badge, Button, CHROME } from "../components/ui";
+import { Badge, Button, CHROME } from "../components/suite-ui";
 
 /** Strings longer than this (embedded images) never go to the AI; they travel as @asset:N tokens. */
 const LONG = 2000;

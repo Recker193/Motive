@@ -21,6 +21,7 @@ import {
   type EngineLayer,
   type EngineRenderRequest,
 } from "../lib/api";
+import FillControls from "./FillControls";
 import { fileToPngDataUrl, dataUrlToBase64 } from "../lib/raster";
 import { FILTERS, downloadDataUrl } from "../lib/lineage";
 import {
@@ -46,7 +47,7 @@ import {
   type LayoutPreset,
   type TypographyPreset,
 } from "../lib/typography";
-import { Badge, Button, CHROME, Panel, TextField } from "../components/ui";
+import { Badge, Button, CHROME, Panel, TextField } from "../components/suite-ui";
 import { Copilot } from "../suite/Copilot";
 import { FONT_FAMILY, emSize, fontReady, textWidth } from "./textMetrics";
 import type { AppProps } from "../suite/types";
@@ -1685,6 +1686,24 @@ function DesignPanel({
           >
             + Ellipse
           </Button>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              addLayer({
+                type: "shape",
+                shape: "rect",
+                x: 0,
+                y: 0,
+                w: doc.width,
+                h: doc.height,
+                color: "#000000",
+                opacity: 1,
+                texture: { kind: "noise", color: "#ffffff", opacity: 0.12, scale: 6, overlay: true },
+              })
+            }
+          >
+            + Texture
+          </Button>
           <label
             className={`cursor-pointer rounded-lg bg-motive-wood px-4 py-2 text-sm font-semibold ${CHROME.focus}`}
           >
@@ -2323,8 +2342,25 @@ function DesignPanel({
               />
             </div>
           ) : null}
+          {layer.type === "shape" ? (
+            <FillControls layer={layer} onChange={(patch) => updateLayer(selected, patch)} />
+          ) : null}
           {layer.type === "image" ? (
             <div className="mt-3 grid grid-cols-2 gap-3">
+              <label className="block text-xs font-semibold text-motive-tangerine">
+                Filter
+                <select
+                  className={`mt-1 w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+                  value={layer.filter ?? ""}
+                  onChange={(e) => updateLayer(selected, { filter: e.target.value || undefined })}
+                >
+                  <option value="">none</option>
+                  <option value="neon">neon</option>
+                  <option value="noir">noir</option>
+                  <option value="warm">warm</option>
+                  <option value="posterize">posterize</option>
+                </select>
+              </label>
               <label className="block text-xs font-semibold text-motive-tangerine">
                 Fit
                 <select
