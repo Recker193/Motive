@@ -5,6 +5,7 @@ and database engine are created at import time.
 """
 
 import os
+import secrets
 import shutil
 import sys
 import tempfile
@@ -20,7 +21,7 @@ if str(BACKEND_ROOT) not in sys.path:
 TEST_ROOT = Path(tempfile.mkdtemp(prefix="hackstage-tests-"))
 os.environ["DATABASE_URL"] = f"sqlite:///{(TEST_ROOT / 'test.db').as_posix()}"
 os.environ["STORAGE_DIR"] = str(TEST_ROOT / "storage")
-os.environ["JWT_SECRET_KEY"] = "test-secret-key"
+os.environ["JWT_SECRET_KEY"] = secrets.token_urlsafe(48)
 os.environ["MAX_UPLOAD_SIZE_MB"] = "1"
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -49,8 +50,15 @@ def reset_state() -> Generator[None, None, None]:
 
 
 @pytest.fixture
+def user_password() -> str:
+    """Return a random password, so no password is written in the test code."""
+    return secrets.token_urlsafe(16)
+
+
+@pytest.fixture
 def make_user(
     client: TestClient,
+    user_password: str,
 ) -> Callable[..., dict]:
     """Return a helper that registers a user and logs in.
 
@@ -61,7 +69,7 @@ def make_user(
     def factory(
         username: str = "alice",
         email: str | None = None,
-        password: str = "secret123",
+        password: str = user_password,
     ) -> dict:
         email = email or f"{username}@example.com"
         response = client.post(

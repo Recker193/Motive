@@ -32,8 +32,12 @@ For Command Prompt (cmd.exe), replace `Copy-Item .env.example .env` with:
 copy .env.example .env
 ```
 
-Open `.env` and change `JWT_SECRET_KEY` to a long random value before you share
-the app.
+Make a secret key with the command below. In `.env`, remove the `#` in front of
+`JWT_SECRET_KEY=` and paste the key after it. Never commit `.env`.
+
+```powershell
+.\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
+```
 
 ## Create demo data
 

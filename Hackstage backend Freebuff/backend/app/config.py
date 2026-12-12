@@ -1,8 +1,10 @@
 """Application settings, loaded from environment variables or backend/.env."""
 
+import secrets
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # The directory that contains this file is backend/app, so its parent is backend/.
@@ -21,7 +23,12 @@ class Settings(BaseSettings):
     api_v1_prefix: str = "/api/v1"
 
     database_url: str = f"sqlite:///{(BACKEND_DIR / 'hackstage.db').as_posix()}"
-    jwt_secret_key: str = "dev-secret-change-me"
+    # The key that signs login tokens. Anyone who knows it can log in as any user,
+    # so it must never be written in the code. Set JWT_SECRET_KEY in backend/.env.
+    # Without it, a random key is made at each start, and a restart logs users out.
+    jwt_secret_key: str = Field(
+        default_factory=lambda: secrets.token_urlsafe(48), min_length=32
+    )
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
 

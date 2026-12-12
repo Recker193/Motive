@@ -3,13 +3,13 @@
 from fastapi.testclient import TestClient
 
 
-def test_register_login_and_me(client: TestClient) -> None:
+def test_register_login_and_me(client: TestClient, user_password: str) -> None:
     register = client.post(
         "/api/v1/auth/register",
         json={
             "username": "Alice",
             "email": "alice@example.com",
-            "password": "secret123",
+            "password": user_password,
             "display_name": "Alice Artist",
         },
     )
@@ -21,7 +21,7 @@ def test_register_login_and_me(client: TestClient) -> None:
 
     login = client.post(
         "/api/v1/auth/login",
-        json={"username": "ALICE", "password": "secret123"},
+        json={"username": "ALICE", "password": user_password},
     )
     assert login.status_code == 200
     token = login.json()["access_token"]
@@ -35,11 +35,13 @@ def test_register_login_and_me(client: TestClient) -> None:
     assert me.json()["display_name"] == "Alice Artist"
 
 
-def test_duplicate_registration_uses_error_format(client: TestClient) -> None:
+def test_duplicate_registration_uses_error_format(
+    client: TestClient, user_password: str
+) -> None:
     payload = {
         "username": "alice",
         "email": "alice@example.com",
-        "password": "secret123",
+        "password": user_password,
     }
     assert client.post("/api/v1/auth/register", json=payload).status_code == 201
 
