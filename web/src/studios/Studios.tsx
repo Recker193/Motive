@@ -33,6 +33,15 @@ import {
   uniqueColours,
   type PosterStyle,
 } from "../lib/colour";
+import {
+  LAYOUT_PRESETS,
+  TYPOGRAPHY_PRESETS,
+  applyLayout,
+  applyTypography,
+  hasText,
+  type LayoutPreset,
+  type TypographyPreset,
+} from "../lib/typography";
 import { Badge, Button, CHROME, Panel, TextField } from "../components/ui";
 import { Copilot } from "../suite/Copilot";
 import type { AppProps } from "../suite/types";
@@ -610,6 +619,10 @@ function DesignPanel({
   const [colourNote, setColourNote] = useState<string | null>(null);
   const [styleHistory, setStyleHistory] = useState<EngineRenderRequest[]>([]);
   const [styleNote, setStyleNote] = useState<string | null>(null);
+  const [typeHistory, setTypeHistory] = useState<EngineRenderRequest[]>([]);
+  const [typeNote, setTypeNote] = useState<string | null>(null);
+  const [layoutHistory, setLayoutHistory] = useState<EngineRenderRequest[]>([]);
+  const [layoutNote, setLayoutNote] = useState<string | null>(null);
   const layer = doc.layers[selected];
 
   const palette = uniqueColours(extractedPalette ?? documentColours(doc));
@@ -697,6 +710,40 @@ function DesignPanel({
     setDoc(() => previous);
     setStyleHistory((history) => history.slice(0, -1));
     setStyleNote("Style undone. The previous colours and photo look are back.");
+  }
+
+  function applyTypePreset(preset: TypographyPreset) {
+    if (!hasText(doc)) return;
+    setTypeHistory((history) => [...history, doc]);
+    setDoc(() => applyTypography(doc, preset));
+    setTypeNote(
+      `Applied ${preset.name} typography. Text sizes and case changed; positions were left alone.`,
+    );
+  }
+
+  function undoType() {
+    const previous = typeHistory[typeHistory.length - 1];
+    if (!previous) return;
+    setDoc(() => previous);
+    setTypeHistory((history) => history.slice(0, -1));
+    setTypeNote("Typography undone.");
+  }
+
+  function applyLayoutPreset(preset: LayoutPreset) {
+    if (!hasText(doc)) return;
+    setLayoutHistory((history) => [...history, doc]);
+    setDoc(() => applyLayout(doc, preset));
+    setLayoutNote(
+      `Applied ${preset.name}. Text and rules moved; images and panels stayed.`,
+    );
+  }
+
+  function undoLayout() {
+    const previous = layoutHistory[layoutHistory.length - 1];
+    if (!previous) return;
+    setDoc(() => previous);
+    setLayoutHistory((history) => history.slice(0, -1));
+    setLayoutNote("Layout undone.");
   }
 
   async function exportAs(kind: "png" | "svg") {
@@ -1044,6 +1091,113 @@ function DesignPanel({
         {styleNote ? (
           <p role="status" className="mt-3 text-xs">
             {styleNote}
+          </p>
+        ) : null}
+      </Panel>
+
+      <Panel
+        title="Typography"
+        subtitle="Type scales that resize the title and supporting text without moving the layout."
+        aside={
+          typeHistory.length ? (
+            <Button variant="ghost" onClick={undoType}>
+              Undo typography
+            </Button>
+          ) : null
+        }
+      >
+        {!hasText(doc) ? (
+          <p className={`text-sm ${CHROME.muted}`}>
+            Add a text layer to apply a type scale.
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {TYPOGRAPHY_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => applyTypePreset(preset)}
+                className={`rounded-lg border border-motive-wood p-2 text-left hover:border-motive-tangerine ${CHROME.focus}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="block font-bold leading-none text-motive-cream"
+                  style={{ fontSize: `${Math.round(20 + preset.titleFactor * 80)}px` }}
+                >
+                  Aa
+                </span>
+                <span className="mt-2 block text-sm font-semibold">
+                  {preset.name}
+                </span>
+                <span className={`block text-xs ${CHROME.muted}`}>
+                  {preset.note}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+        {typeNote ? (
+          <p role="status" className="mt-3 text-xs">
+            {typeNote}
+          </p>
+        ) : null}
+      </Panel>
+
+      <Panel
+        title="Layout"
+        subtitle="Move the text block and accent rules into a new composition; images and panels stay put."
+        aside={
+          layoutHistory.length ? (
+            <Button variant="ghost" onClick={undoLayout}>
+              Undo layout
+            </Button>
+          ) : null
+        }
+      >
+        {!hasText(doc) ? (
+          <p className={`text-sm ${CHROME.muted}`}>
+            Add a text layer to apply a layout.
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {LAYOUT_PRESETS.map((preset) => {
+              const justify =
+                preset.kind === "lower"
+                  ? "justify-end"
+                  : preset.kind === "top"
+                    ? "justify-start"
+                    : "justify-center";
+              const align =
+                preset.kind === "center" ? "self-center" : "self-start";
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyLayoutPreset(preset)}
+                  className={`rounded-lg border border-motive-wood p-2 text-left hover:border-motive-tangerine ${CHROME.focus}`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-14 flex-col gap-1 rounded border border-motive-wood bg-motive-bg p-1.5 ${justify}`}
+                  >
+                    <span className={`h-1.5 w-4/5 bg-motive-tangerine ${align}`} />
+                    <span className={`h-1 w-3/5 bg-motive-cream/70 ${align}`} />
+                    <span className={`h-1 w-2/5 bg-motive-cream/40 ${align}`} />
+                  </span>
+                  <span className="mt-2 block text-sm font-semibold">
+                    {preset.name}
+                  </span>
+                  <span className={`block text-xs ${CHROME.muted}`}>
+                    {preset.note}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {layoutNote ? (
+          <p role="status" className="mt-3 text-xs">
+            {layoutNote}
           </p>
         ) : null}
       </Panel>
