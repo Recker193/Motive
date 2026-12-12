@@ -80,6 +80,9 @@ pub enum Layer {
         /// Colour grade applied after `filter`.
         #[serde(default)]
         grade: Option<grade::Grade>,
+        /// Degrees clockwise around the layer's box centre.
+        #[serde(default)]
+        rotation: Option<f32>,
         #[serde(default)]
         animate: Option<animate::Animate>,
     },
@@ -96,6 +99,9 @@ pub enum Layer {
         opacity: Option<f32>,
         #[serde(default)]
         to_opacity: Option<f32>,
+        /// Degrees clockwise around the layer's box centre.
+        #[serde(default)]
+        rotation: Option<f32>,
         #[serde(default)]
         animate: Option<animate::Animate>,
     },
@@ -105,6 +111,9 @@ pub enum Layer {
         y: i64,
         size: u32,
         color: String,
+        /// Degrees clockwise around the layer's box centre.
+        #[serde(default)]
+        rotation: Option<f32>,
         #[serde(default)]
         animate: Option<animate::Animate>,
     },
@@ -266,7 +275,45 @@ pub(crate) fn compose(req: &RenderRequest) -> Result<RgbaImage, ApiError> {
     Ok(canvas)
 }
 
+pub(crate) fn layer_rotation(layer: &Layer) -> f32 {
+    match layer {
+        Layer::Image { rotation, .. }
+        | Layer::Shape { rotation, .. }
+        | Layer::Text { rotation, .. } => rotation.unwrap_or(0.0),
+    }
+}
+
+/// Width and height of a layer's box: the frame it rotates around.
+pub(crate) fn layer_box(layer: &Layer) -> Result<(i64, i64, u32, u32), ApiError> {
+    Ok(match layer {
+        Layer::Image { x, y, w, h, .. } | Layer::Shape { x, y, w, h, .. } => (*x, *y, *w, *h),
+        Layer::Text {
+            text, x, y, size, ..
+        } => {
+            let m = text::measure(text, *size as f32)?;
+            (*x, *y, m.width.ceil().max(1.0) as u32, *size)
+        }
+    })
+}
+
 fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(), ApiError> {
+    let degrees = layer_rotation(layer);
+    if degrees.rem_euclid(360.0) != 0.0 {
+        // Draw the layer upright on its own transparent tile, then rotate the tile on.
+        let (x, y, w, h) = layer_box(layer)?;
+        let mut upright = layer.clone();
+        match &mut upright {
+            Layer::Image { x, y, rotation, .. }
+            | Layer::Shape { x, y, rotation, .. }
+            | Layer::Text { x, y, rotation, .. } => {
+                (*x, *y, *rotation) = (0, 0, None);
+            }
+        }
+        let mut tile = RgbaImage::new(w, h);
+        render_layer(&mut tile, &upright, index)?;
+        blend_rotated(canvas, &tile, x, y, degrees);
+        return Ok(());
+    }
     match layer {
         Layer::Image { x, y, .. } => {
             let pixels = image_layer_pixels(layer, index)?;
@@ -284,11 +331,11 @@ fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(
             to_opacity,
             ..
         } => {
-            if shape != "rect" {
+            if !matches!(shape.as_str(), "rect" | "ellipse") {
                 return Err(ApiError::new(
                     StatusCode::UNPROCESSABLE_ENTITY,
                     "INVALID_INPUT",
-                    "unsupported shape type (supported: rect)",
+                    "unsupported shape type (supported: rect, ellipse)",
                 )
                 .with_details(json!({"field": format!("layers[{index}].shape"), "value": shape})));
             }
@@ -302,7 +349,11 @@ fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(
             })?;
             let top = opacity.unwrap_or(1.0);
             let bottom = to_opacity.unwrap_or(top);
-            draw_rect(canvas, *x, *y, *w, *h, rgb, top, bottom);
+            if shape == "ellipse" {
+                draw_ellipse(canvas, *x, *y, *w, *h, rgb, top, bottom);
+            } else {
+                draw_rect(canvas, *x, *y, *w, *h, rgb, top, bottom);
+            }
             Ok(())
         }
         Layer::Text {
@@ -616,6 +667,110 @@ fn draw_rect(
     }
 }
 
+/// Filled ellipse inscribed in the box, antialiased at the edge, with the same
+/// vertical opacity fade as `draw_rect`.
+#[allow(clippy::too_many_arguments)]
+fn draw_ellipse(
+    canvas: &mut RgbaImage,
+    x: i64,
+    y: i64,
+    w: u32,
+    h: u32,
+    rgb: [u8; 3],
+    top_opacity: f32,
+    bottom_opacity: f32,
+) {
+    let (rx, ry) = (w as f32 / 2.0, h as f32 / 2.0);
+    let (cx, cy) = (x as f32 + rx, y as f32 + ry);
+    let x0 = x.max(0);
+    let y0 = y.max(0);
+    let x1 = (x + w as i64).min(canvas.width() as i64);
+    let y1 = (y + h as i64).min(canvas.height() as i64);
+    for py in y0..y1 {
+        let t = if h > 1 {
+            (py - y) as f32 / (h - 1) as f32
+        } else {
+            0.0
+        };
+        let opacity = top_opacity + (bottom_opacity - top_opacity) * t;
+        for px in x0..x1 {
+            let (dx, dy) = ((px as f32 + 0.5 - cx) / rx, (py as f32 + 0.5 - cy) / ry);
+            // Approximate distance to the edge in pixels, for a 1 px antialiased rim.
+            let edge = (1.0 - (dx * dx + dy * dy).sqrt()) * rx.min(ry);
+            let coverage = (edge + 0.5).clamp(0.0, 1.0);
+            let a = (coverage * opacity * 255.0).round() as u8;
+            if a > 0 {
+                let dst = *canvas.get_pixel(px as u32, py as u32);
+                canvas.put_pixel(
+                    px as u32,
+                    py as u32,
+                    blend_pixel(dst, Rgba([rgb[0], rgb[1], rgb[2], a])),
+                );
+            }
+        }
+    }
+}
+
+/// Blend `tile` onto the canvas rotated by `degrees` (clockwise) around the centre
+/// of the box at (`x`, `y`) with the tile's size. Bilinear, premultiplied sampling.
+fn blend_rotated(canvas: &mut RgbaImage, tile: &RgbaImage, x: i64, y: i64, degrees: f32) {
+    let (tw, th) = (tile.width() as f32, tile.height() as f32);
+    let (cx, cy) = (x as f32 + tw / 2.0, y as f32 + th / 2.0);
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    // Bounding box of the rotated tile.
+    let ex = (tw / 2.0 * cos).abs() + (th / 2.0 * sin).abs();
+    let ey = (tw / 2.0 * sin).abs() + (th / 2.0 * cos).abs();
+    let x0 = ((cx - ex).floor() as i64).max(0);
+    let y0 = ((cy - ey).floor() as i64).max(0);
+    let x1 = ((cx + ex).ceil() as i64).min(canvas.width() as i64);
+    let y1 = ((cy + ey).ceil() as i64).min(canvas.height() as i64);
+    let texel = |ix: i64, iy: i64| -> [f32; 4] {
+        if ix < 0 || iy < 0 || ix >= tile.width() as i64 || iy >= tile.height() as i64 {
+            return [0.0; 4];
+        }
+        let p = tile.get_pixel(ix as u32, iy as u32);
+        let a = p[3] as f32 / 255.0;
+        [p[0] as f32 * a, p[1] as f32 * a, p[2] as f32 * a, a]
+    };
+    for py in y0..y1 {
+        for px in x0..x1 {
+            let (rx, ry) = (px as f32 + 0.5 - cx, py as f32 + 0.5 - cy);
+            // Inverse rotation back into the tile, then to texel-centre space.
+            let sx = rx * cos + ry * sin + tw / 2.0 - 0.5;
+            let sy = -rx * sin + ry * cos + th / 2.0 - 0.5;
+            if sx < -1.0 || sy < -1.0 || sx > tw || sy > th {
+                continue;
+            }
+            let (fx, fy) = (sx.floor(), sy.floor());
+            let (ax, ay) = (sx - fx, sy - fy);
+            let (ix, iy) = (fx as i64, fy as i64);
+            let mut acc = [0.0f32; 4];
+            for (dx, dy, wgt) in [
+                (0, 0, (1.0 - ax) * (1.0 - ay)),
+                (1, 0, ax * (1.0 - ay)),
+                (0, 1, (1.0 - ax) * ay),
+                (1, 1, ax * ay),
+            ] {
+                let t = texel(ix + dx, iy + dy);
+                for c in 0..4 {
+                    acc[c] += t[c] * wgt;
+                }
+            }
+            if acc[3] <= 0.0 {
+                continue;
+            }
+            let src = Rgba([
+                (acc[0] / acc[3]).round().clamp(0.0, 255.0) as u8,
+                (acc[1] / acc[3]).round().clamp(0.0, 255.0) as u8,
+                (acc[2] / acc[3]).round().clamp(0.0, 255.0) as u8,
+                (acc[3] * 255.0).round().clamp(0.0, 255.0) as u8,
+            ]);
+            let dst = *canvas.get_pixel(px as u32, py as u32);
+            canvas.put_pixel(px as u32, py as u32, blend_pixel(dst, src));
+        }
+    }
+}
+
 pub(crate) fn validate_render_request(req: &RenderRequest) -> Result<(), ApiError> {
     if req.width == 0 || req.width > MAX_DIMENSION {
         return Err(ApiError::new(
@@ -648,6 +803,15 @@ pub(crate) fn validate_render_request(req: &RenderRequest) -> Result<(), ApiErro
 }
 
 fn validate_layer(layer: &Layer, index: usize) -> Result<(), ApiError> {
+    let degrees = layer_rotation(layer);
+    if !(-3600.0..=3600.0).contains(&degrees) {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_INPUT",
+            "rotation must be between -3600 and 3600 degrees",
+        )
+        .with_details(json!({"field": format!("layers[{index}].rotation"), "value": degrees})));
+    }
     match layer {
         Layer::Image {
             image,
@@ -718,11 +882,11 @@ fn validate_layer(layer: &Layer, index: usize) -> Result<(), ApiError> {
                     ));
                 }
             }
-            if shape != "rect" {
+            if !matches!(shape.as_str(), "rect" | "ellipse") {
                 return Err(ApiError::new(
                     StatusCode::UNPROCESSABLE_ENTITY,
                     "INVALID_INPUT",
-                    "unsupported shape type (supported: rect)",
+                    "unsupported shape type (supported: rect, ellipse)",
                 )
                 .with_details(json!({"field": format!("layers[{index}].shape"), "value": shape})));
             }

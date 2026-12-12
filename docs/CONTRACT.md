@@ -133,6 +133,16 @@ Request:
 - Measured: 24 frames at 540×675 with a photo, a scrim, a title and an accent in about 0.56 s, 225 KiB.
 - Fixture: `engine/fixtures/demo_animate.json` (used by the smoke scripts).
 
+### Layer `rotation` and the `ellipse` shape
+
+- Every layer accepts `"rotation": <degrees>` (−3600–3600, clockwise, like CSS) around the centre of its box.
+  The box is `x, y, w, h` for images and shapes, and `x, y, measured width, size` for text. Out of range → 422
+  with `details.field = "layers[i].rotation"`. Rotated layers are drawn upright on a tile and resampled
+  (bilinear, premultiplied), so edges stay smooth.
+- Shapes accept `"shape": "ellipse"` (inscribed in `x, y, w, h`, antialiased rim) next to `"rect"`; `opacity` /
+  `to_opacity` fades work the same. Unknown shapes → 422.
+- `/v1/svg` exports `<ellipse>` and `transform="rotate(deg cx cy)"`; `/v1/animate` and `/v1/batch` keep both.
+
 ### Image layer `grade` (colour page, in every endpoint that takes layers)
 
 `"grade": {"exposure": 0, "contrast": 1, "saturation": 1, "temperature": 0, "vignette": 0}` on an image layer,

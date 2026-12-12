@@ -196,3 +196,82 @@ fn mcp_server_lists_tools_and_renders_to_a_file() {
     child.wait().unwrap();
     let _ = std::fs::remove_dir_all(out);
 }
+
+fn blank(layers: Value) -> Value {
+    json!({"width": 200, "height": 200, "background": "#000000", "layers": layers})
+}
+
+#[tokio::test]
+async fn ellipse_fills_its_centre_not_its_corners() {
+    let req = blank(
+        json!([{"type": "shape", "shape": "ellipse", "x": 20, "y": 40, "w": 160, "h": 120, "color": "#e07a1f"}]),
+    );
+    let (status, body) = post("/v1/render", req).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(png_pixel(&body, 100, 100), [0xe0, 0x7a, 0x1f, 255]);
+    assert_eq!(
+        png_pixel(&body, 22, 42),
+        [0, 0, 0, 255],
+        "box corner stays empty"
+    );
+    let rim = png_pixel(&body, 20, 100); // left edge of the ellipse: partially covered
+    assert!(rim[0] > 0 && rim[0] < 0xe0, "antialiased rim, got {rim:?}");
+}
+
+#[tokio::test]
+async fn rotation_turns_a_wide_bar_upright_and_360_is_identity() {
+    let bar = |rotation: f32| {
+        blank(
+            json!([{"type": "shape", "shape": "rect", "x": 40, "y": 95, "w": 120, "h": 10,
+                       "color": "#ffffff", "rotation": rotation}]),
+        )
+    };
+    let (_, flat) = post("/v1/render", bar(0.0)).await;
+    let (_, upright) = post("/v1/render", bar(90.0)).await;
+    let (_, full) = post("/v1/render", bar(360.0)).await;
+    assert_eq!(png_pixel(&flat, 50, 100)[0], 255);
+    assert_eq!(
+        png_pixel(&upright, 50, 100)[0],
+        0,
+        "the bar left the horizontal"
+    );
+    assert_eq!(
+        png_pixel(&upright, 100, 50)[0],
+        255,
+        "and stands vertically around its centre"
+    );
+    assert_eq!(flat["image"], full["image"]);
+}
+
+#[tokio::test]
+async fn rotated_text_and_images_render_and_bad_rotation_is_rejected() {
+    let mut req = fixture();
+    req["layers"][0]["rotation"] = json!(-12.5);
+    req["layers"][2]["rotation"] = json!(30);
+    let (status, _) = post("/v1/render", req).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let mut bad = fixture();
+    bad["layers"][1]["rotation"] = json!(5000);
+    let (status, body) = post("/v1/render", bad).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["error"]["details"]["field"], "layers[1].rotation");
+
+    let unknown = blank(
+        json!([{"type": "shape", "shape": "star", "x": 0, "y": 0, "w": 9, "h": 9, "color": "#ffffff"}]),
+    );
+    let (status, _) = post("/v1/render", unknown).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn svg_exports_ellipses_and_rotation() {
+    let req = blank(
+        json!([{"type": "shape", "shape": "ellipse", "x": 20, "y": 40, "w": 160, "h": 120,
+                            "color": "#e07a1f", "rotation": 45}]),
+    );
+    let (status, body) = post("/v1/svg", req).await;
+    assert_eq!(status, StatusCode::OK);
+    let svg = body["svg"].as_str().unwrap();
+    assert!(svg.contains(r#"<ellipse id="layer0" transform="rotate(45 100 100)" cx="100" cy="100" rx="80" ry="60""#), "{svg}");
+}
