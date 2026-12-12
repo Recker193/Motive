@@ -109,13 +109,32 @@ try {
     $outFile = Join-Path $outDir "poster.png"
     Set-Content -Path $imgFile -Value $imgB64 -NoNewline
     certutil -decode $imgFile $outFile | Out-Null
-    if (Test-Path $outFile -and (Get-Item $outFile).Length -gt 0) {
+    if ((Test-Path $outFile) -and (Get-Item $outFile).Length -gt 0) {
       Check $true "poster.png written" ""
     } else {
       Check $false "poster.png written" "decode failed"
     }
   } else {
     Check $false "poster.png written" "no image in render response"
+  }
+
+  # POST /v1/animate with the motion fixture -> engine\target\smoke\motion.gif
+  $anim = Join-Path $ENGINE_DIR "fixtures\demo_animate.json"
+  $code = curl.exe -s -o "$TMP\anim" -w "%{http_code}" -X POST "$BASE/v1/animate" -H 'Content-Type: application/json' --data-binary "@$anim"
+  $body = Get-Content "$TMP\anim" -Raw
+  $gifOk = $false
+  if ($code -eq "200" -and $body -match '"image":"([^"]*)"') {
+    $gifB64 = Join-Path $TMP "motion.b64"
+    $gifFile = Join-Path $ENGINE_DIR "target\smoke\motion.gif"
+    Set-Content -Path $gifB64 -Value $Matches[1] -NoNewline
+    certutil -decode $gifB64 $gifFile | Out-Null
+    $head = [System.IO.File]::ReadAllBytes($gifFile)[0..5]
+    $gifOk = ([System.Text.Encoding]::ASCII.GetString($head) -eq "GIF89a")
+  }
+  if ($gifOk) {
+    Check $true "/v1/animate (fixtures\demo_animate.json) -> motion.gif" ""
+  } else {
+    Check $false "/v1/animate (fixtures\demo_animate.json) -> motion.gif" "status=$code"
   }
 }
 finally {

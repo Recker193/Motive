@@ -20,6 +20,9 @@ Rules: one row per item; add the row in the same PR that introduces the item; "U
 | ab_glyph_rasterizer | 0.1.10 (transitive of ab_glyph) | https://crates.io/crates/ab_glyph_rasterizer/0.1.10 | Apache-2.0 | Antialiased glyph rasterisation, pulled in by ab_glyph | feat/rust-palette-filter (pending PR) | Rust engine lane (AI-assisted) | 2026-12-12 |
 | owned_ttf_parser | 0.25.3 (transitive of ab_glyph) | https://crates.io/crates/owned_ttf_parser/0.25.3 | Apache-2.0 | Owned TrueType face wrapper used by ab_glyph | feat/rust-palette-filter (pending PR) | Rust engine lane (AI-assisted) | 2026-12-12 |
 | ttf-parser | 0.25.1 (transitive of ab_glyph) | https://crates.io/crates/ttf-parser/0.25.1 | MIT OR Apache-2.0 | TrueType table parsing used by owned_ttf_parser | feat/rust-palette-filter (pending PR) | Rust engine lane (AI-assisted) | 2026-12-12 |
+| gif | 0.14.2 (via image feature `gif`) | https://crates.io/crates/gif/0.14.2 | MIT OR Apache-2.0 | GIF encoding for `/v1/animate` | feat/rust-local-app | Claude Code (AI-assisted) | 2026-12-12 |
+| color_quant | 1.1.0 (via image feature `gif`) | https://crates.io/crates/color_quant/1.1.0 | MIT | Palette quantisation for GIF frames | feat/rust-local-app | Claude Code (AI-assisted) | 2026-12-12 |
+| weezl | 0.1.12 (via image feature `gif`) | https://crates.io/crates/weezl/0.1.12 | MIT OR Apache-2.0 | LZW compression inside GIF | feat/rust-local-app | Claude Code (AI-assisted) | 2026-12-12 |
 
 ## B. Datasets
 
@@ -53,6 +56,7 @@ Use "AI-generated" when the output was used mostly as produced; "AI-assisted" wh
 | `engine/src/text.rs` (text layout, kerning, rasterisation and blending onto the canvas) plus the `Layer::Text` arm and validation in `engine/src/lib.rs` | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | N/A (code) | feat/rust-palette-filter (pending PR) | 2026-12-12 |
 | `engine/src/lib.rs` shape `opacity`/`to_opacity` (translucent rect, vertical fade scrim), 3 tests, docs | AI-assisted | Claude Code (Claude Opus 5.5) | Reviewed by PRSro (pending) | N/A (code) | feat/rust-local-app | 2026-12-12 |
 | `engine/src/lib.rs` image layer `fit: cover` (aspect-safe centre crop), 3 tests, docs | AI-assisted | Claude Code (Claude Opus 5.5) | Reviewed by PRSro (pending) | N/A (code) | feat/rust-local-app | 2026-12-12 |
+| `engine/src/animate.rs` motion stage `/v1/animate` (GIF), image `zoom`, `compose()` refactor, `tests/animate.rs`, `fixtures/demo_animate.json`, smoke checks, smoke.ps1 `Test-Path` fix, docs | AI-assisted | Claude Code (Claude Opus 5.5) | Reviewed by PRSro (pending) | N/A (code) | feat/rust-local-app | 2026-12-12 |
 | `blend_pixel` fix in `engine/src/lib.rs`: the `u16` channel arithmetic overflowed for any partially transparent source (antialiased text edges); now `u32`, with a 50 %-coverage unit test | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | N/A (code) | feat/rust-palette-filter (pending PR) | 2026-12-12 |
 | New tests: five `text` unit tests (ink inside the declared box, exact glyph colour, determinism, y-is-top, off-canvas clipping), three text endpoint tests (glyph colour with no ink above `y`, deterministic bytes, 422 for empty/201-char text, size 7/513 and bad colour), the JPEG and WebP layer tests, the 5000x5000-header rejection test and the demo-fixture render test | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | N/A (code) | feat/rust-palette-filter (pending PR) | 2026-12-12 |
 

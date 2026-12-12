@@ -87,6 +87,8 @@ By the end of HACKSTAGE 2026, the project will deliver:
 | 4. Artwork | Clicks **Compose poster** | Backend sends the layers (reference, palette, title text, layout) to the Rust engine: palette extraction, style filter, layer compositing, PNG render | Rendered poster on the 2D canvas, built from the reference's real palette |
 | 5. Refine and export | Moves or edits the title, swaps the palette or filter, compares versions, exports | Each change is a new version (undo/redo); the engine re-renders; export writes the PNG and a lineage file | Final PNG plus a lineage view: brief → concept → references → versions → export |
 
+**Step 6, Motion (the next studio on the same lineage):** "Animate" turns the final poster into a looping motion poster (the photo pushes in, the title slides in, the accent grows) through the Rust engine's `/v1/animate`. It uses the same layers and is stored as a child of the poster version, which shows the platform growing beyond 2D without losing context.
+
 **What the jury should remember:** the idea never got lost. The final poster can be traced back to the sentence that started it, and every AI step was visible, editable and labelled.
 
 **13:00 target (day 1):** steps 1–4 runnable with the engine stubbed (`/v1/render` returns a fixed PNG) and AI responses hard-coded, clearly labelled as mocks.
@@ -318,7 +320,8 @@ The Rust engine is Motive's local image-processing core. It is **stateless**: it
 | `GET` | `/health` | Liveness | `{"status":"ok","version":"0.1.0"}` |
 | `POST` | `/v1/palette` | Dominant colour palette (`count` 1–8, default 5) | `{"colors":["#1b1f3a", ...]}` |
 | `POST` | `/v1/filter` | Style filter: `neon`, `noir`, `warm`, `posterize` | `{"image":"<base64 png>"}` |
-| `POST` | `/v1/render` | Composite `image` (optional `fit: cover`) / `shape` (rect, optional `opacity` / vertical fade `to_opacity`) / `text` layers into a PNG | `{"image":"<base64 png>","width":…,"height":…}` |
+| `POST` | `/v1/animate` | Motion stage: the same layers over 2–48 frames (slide, scale, fade, push-in) → looping GIF | `{"image":"<base64 gif>","frames":…}` |
+| `POST` | `/v1/render` | Composite `image` (optional `fit: cover`, `zoom`) / `shape` (rect, optional `opacity` / vertical fade `to_opacity`) / `text` layers into a PNG | `{"image":"<base64 png>","width":…,"height":…}` |
 
 Text uses the embedded Bebas Neue font (SIL OFL 1.1). `y` is the top of the text box and `size` is the line height in px.
 

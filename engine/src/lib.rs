@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::Cursor;
 
+mod animate;
 pub mod filter;
 pub mod palette;
 mod text;
@@ -32,6 +33,7 @@ pub fn app() -> Router {
         .route("/v1/render", post(render))
         .route("/v1/filter", post(filter::handle))
         .route("/v1/palette", post(palette::handle))
+        .route("/v1/animate", post(animate::handle))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
@@ -42,7 +44,7 @@ async fn health() -> Json<Value> {
     }))
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct RenderRequest {
     pub width: u32,
     pub height: u32,
@@ -51,7 +53,7 @@ pub struct RenderRequest {
     pub layers: Vec<Layer>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Layer {
     Image {
@@ -67,6 +69,11 @@ pub enum Layer {
         /// aspect ratio, then crop the centre, so photos are never distorted.
         #[serde(default)]
         fit: Option<String>,
+        /// 1.0..=4.0, default 1.0: zoom into the centre of the image inside its own box.
+        #[serde(default)]
+        zoom: Option<f32>,
+        #[serde(default)]
+        animate: Option<animate::Animate>,
     },
     Shape {
         shape: String,
@@ -81,6 +88,8 @@ pub enum Layer {
         opacity: Option<f32>,
         #[serde(default)]
         to_opacity: Option<f32>,
+        #[serde(default)]
+        animate: Option<animate::Animate>,
     },
     Text {
         text: String,
@@ -88,6 +97,8 @@ pub enum Layer {
         y: i64,
         size: u32,
         color: String,
+        #[serde(default)]
+        animate: Option<animate::Animate>,
     },
 }
 
@@ -184,22 +195,7 @@ async fn render(
 ) -> Result<Json<RenderResponse>, ApiError> {
     let Json(req) = payload.map_err(map_json_rejection)?;
     validate_render_request(&req)?;
-
-    let bg = parse_hex_color(&req.background).ok_or_else(|| {
-        ApiError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "INVALID_INPUT",
-            "background must be a hex color in #rrggbb format",
-        )
-        .with_details(json!({"field": "background"}))
-    })?;
-
-    let mut canvas: RgbaImage =
-        RgbaImage::from_pixel(req.width, req.height, Rgba([bg[0], bg[1], bg[2], 255]));
-
-    for (index, layer) in req.layers.iter().enumerate() {
-        render_layer(&mut canvas, layer, index)?;
-    }
+    let canvas = compose(&req)?;
 
     let mut buf = Cursor::new(Vec::new());
     image::DynamicImage::ImageRgba8(canvas)
@@ -220,6 +216,26 @@ async fn render(
     }))
 }
 
+/// Draw the background and every layer in order. Callers validate first.
+pub(crate) fn compose(req: &RenderRequest) -> Result<RgbaImage, ApiError> {
+    let bg = parse_hex_color(&req.background).ok_or_else(|| {
+        ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_INPUT",
+            "background must be a hex color in #rrggbb format",
+        )
+        .with_details(json!({"field": "background"}))
+    })?;
+
+    let mut canvas: RgbaImage =
+        RgbaImage::from_pixel(req.width, req.height, Rgba([bg[0], bg[1], bg[2], 255]));
+
+    for (index, layer) in req.layers.iter().enumerate() {
+        render_layer(&mut canvas, layer, index)?;
+    }
+    Ok(canvas)
+}
+
 fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(), ApiError> {
     match layer {
         Layer::Image {
@@ -230,9 +246,12 @@ fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(
             h,
             filter,
             fit,
+            zoom,
+            ..
         } => {
             let cover = fit.as_deref() == Some("cover");
-            let mut decoded = decode_image_layer(image, *w, *h, cover, index)?;
+            let zoom = zoom.unwrap_or(1.0);
+            let mut decoded = decode_image_layer(image, *w, *h, cover, zoom, index)?;
             if let Some(name) = filter {
                 filter::apply(&mut decoded, name).map_err(|mut e| {
                     // keep apply's message/code/status but add field context
@@ -252,6 +271,7 @@ fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(
             color,
             opacity,
             to_opacity,
+            ..
         } => {
             if shape != "rect" {
                 return Err(ApiError::new(
@@ -300,32 +320,30 @@ fn decode_image_layer(
     target_w: u32,
     target_h: u32,
     cover: bool,
+    zoom: f32,
     index: usize,
 ) -> Result<RgbaImage, ApiError> {
     let field = format!("layers[{index}].image");
     let decoded = decode_base64_image(data_b64, &field, StatusCode::UNPROCESSABLE_ENTITY)?;
-    if !cover {
-        return Ok(imageops::resize(
-            &decoded,
-            target_w,
-            target_h,
-            FilterType::Triangle,
-        ));
-    }
-    // Crop the source to the target's aspect ratio first, then resize: memory stays
-    // bounded by the source and target sizes even for extreme aspect ratios.
+    // Pick the source window, then resize it once: cropping before resizing keeps
+    // memory bounded by the source and target sizes for any aspect ratio or zoom.
     let (sw, sh) = (decoded.width() as u64, decoded.height() as u64);
     let (tw, th) = (target_w as u64, target_h as u64);
-    let (cw, ch) = if sw * th > sh * tw {
+    let (mut cw, mut ch) = if !cover {
+        (sw, sh)
+    } else if sw * th > sh * tw {
         (((sh * tw) / th).max(1), sh) // source is wider: trim the sides
     } else {
         (sw, ((sw * th) / tw).max(1)) // source is taller: trim top and bottom
     };
+    if zoom > 1.0 {
+        cw = ((cw as f32 / zoom).round() as u64).max(1);
+        ch = ((ch as f32 / zoom).round() as u64).max(1);
+    }
     let (cx, cy) = ((sw - cw) / 2, (sh - ch) / 2);
-    let cropped =
-        imageops::crop_imm(&decoded, cx as u32, cy as u32, cw as u32, ch as u32).to_image();
+    let window = imageops::crop_imm(&decoded, cx as u32, cy as u32, cw as u32, ch as u32);
     Ok(imageops::resize(
-        &cropped,
+        &*window,
         target_w,
         target_h,
         FilterType::Triangle,
@@ -555,7 +573,7 @@ fn draw_rect(
     }
 }
 
-fn validate_render_request(req: &RenderRequest) -> Result<(), ApiError> {
+pub(crate) fn validate_render_request(req: &RenderRequest) -> Result<(), ApiError> {
     if req.width == 0 || req.width > MAX_DIMENSION {
         return Err(ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -589,8 +607,22 @@ fn validate_render_request(req: &RenderRequest) -> Result<(), ApiError> {
 fn validate_layer(layer: &Layer, index: usize) -> Result<(), ApiError> {
     match layer {
         Layer::Image {
-            image, w, h, fit, ..
+            image,
+            w,
+            h,
+            fit,
+            zoom,
+            ..
         } => {
+            // NaN also fails `contains`, so it is rejected too.
+            if let Some(z) = zoom.filter(|z| !(1.0..=4.0).contains(z)) {
+                return Err(ApiError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "INVALID_INPUT",
+                    "zoom must be between 1 and 4",
+                )
+                .with_details(json!({"field": format!("layers[{index}].zoom"), "value": z})));
+            }
             if let Some(f) = fit.as_deref().filter(|f| !matches!(*f, "fill" | "cover")) {
                 return Err(ApiError::new(
                     StatusCode::UNPROCESSABLE_ENTITY,

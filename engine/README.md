@@ -149,6 +149,32 @@ Response:
 
 Bad base64 on either route returns `400 INVALID_INPUT`.
 
+## Motion: `POST /v1/animate`
+
+Renders the same layer stack as `/v1/render` over several frames and returns a looping GIF. It is the
+"poster comes alive" step: the motion version is derived from the still, so it belongs to the same lineage.
+
+Request:
+
+```json
+{
+  "render": { "width": 540, "height": 675, "background": "#0b0d1a", "layers": [ ... ] },
+  "frames": 24,
+  "fps": 12
+}
+```
+
+- `frames` 2–48 (default 24), `fps` 1–30 (default 12); `render.width`/`height` at most 720 (GIF encoding cost).
+- Any layer may carry `"animate": {"dx", "dy", "scale", "opacity", "start", "end"}`. At `start` (a 0–1
+  fraction of the timeline) the layer is offset by `dx`/`dy`, scaled by `scale` (0.1–4) and, for shapes only,
+  has its opacity multiplied by `opacity` (0–1). It eases out (cubic) to its normal state by `end`.
+- Image layers with `scale` ≥ 1 zoom inside their own box (a push-in) and never paint outside it.
+- The last frame is identical to the `/v1/render` result for the same `render` body.
+- Response: `{"image": "<base64 gif>", "width", "height", "frames", "fps"}`.
+- Image layers also accept `zoom` (1–4, default 1) in `/v1/render`: zoom into the centre inside the box.
+- Measured: 24 frames at 540×675 with a photo, a scrim, a title and an accent in about 0.56 s, 225 KiB.
+- Fixture: `engine/fixtures/demo_animate.json` (used by the smoke scripts).
+
 ## Validation / limits / behavior
 
 - Body limit: **20 MB** (`413 PAYLOAD_TOO_LARGE`, JSON error shape)
