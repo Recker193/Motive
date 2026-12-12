@@ -42,6 +42,7 @@ Use "AI-generated" when the output was used mostly as produced; "AI-assisted" wh
 | `engine/` (Cargo project, `src/lib.rs`, `src/main.rs`, `tests/http.rs`, `README.md`) initial stub | AI-assisted | OpenCode (big-pickle) | Pending human review | N/A (code) | feat/rust-local-app (pending PR) | 2026-12-12 |
 | `engine/` render compositing (image+shape), `docs/CONTRACT.md` engine section | AI-assisted | OpenCode (big-pickle) | Pending human review | N/A (code) | feat/rust-local-app (pending PR) | 2026-12-12 |
 | `engine/src/filter.rs`, `engine/src/palette.rs`, `/v1/filter` + `/v1/palette` routes, `tests/palette_filter.rs`, engine README section | AI-assisted | OpenCode (big-pickle) | Pending human review | N/A (code) | feat/rust-palette-filter → feat/rust-local-app (pending PR) | 2026-12-12 |
+| `engine/scripts/smoke.sh`, `engine/scripts/smoke.ps1`, `engine/examples/bench.rs`, and the "Smoke & bench" section of `engine/README.md` | AI-assisted | OpenCode (big-pickle) | Pending human review | N/A (code) | feat/rust-palette-filter (pending PR) | 2026-12-12 |
 
 ## F. Pre-event material (ideas, sketches, research, process documents)
 
@@ -52,4 +53,4 @@ Allowed as ideas, sketches and research (Fact, Art. 5.2). List what was used; do
 
 ## G. Disclosure text (draft for submission)
 
-> Motive was built during HACKSTAGE 2026 by [team]. It uses the following libraries and open-source components: axum 0.8.9 (MIT), tokio 1.54.2 (MIT), serde 1.0.230 (MIT OR Apache-2.0), serde_json 1.0.157 (MIT OR Apache-2.0), image 0.25.10 (MIT OR Apache-2.0), base64 0.23.1 (MIT OR Apache-2.0), tower 0.5.3 (MIT, dev-only), http-body-util 0.1.5 (MIT, dev-only). Datasets: none. Third-party assets: none yet. AI tools: OpenCode (model big-pickle). AI-generated parts: none declared. AI-assisted parts: initial Rust engine stub (`engine/`) and docs. Pre-event ideas and research: to be completed.
+> Motive was built during HACKSTAGE 2026 by [team]. It uses the following libraries and open-source components: axum 0.8.9 (MIT), tokio 1.54.2 (MIT), serde 1.0.230 (MIT OR Apache-2.0), serde_json 1.0.157 (MIT OR Apache-2.0), image 0.25.10 (MIT OR Apache-2.0), base64 0.23.1 (MIT OR Apache-2.0), tower 0.5.3 (MIT, dev-only), http-body-util 0.1.5 (MIT, dev-only). Datasets: none. Third-party assets: none yet. AI tools: OpenCode (model big-pickle). AI-generated parts: none declared. AI-assisted parts: initial Rust engine stub (`engine/`), render compositing, filter/palette routes, and the smoke/bench scripts and docs. Pre-event ideas and research: to be completed.

@@ -148,3 +148,33 @@ cargo test
 - Stateless: no disk writes, no outbound network.
 - Binds localhost only.
 - AI-assisted implementation (see `../delivery/DISCLOSURE_LOG.md`).
+
+## Smoke & bench
+
+Two scripts and one example verify the engine without touching any source:
+
+- `engine/scripts/smoke.sh` (Linux) and `engine/scripts/smoke.ps1` (Windows) with the
+  same behaviour: `cargo build --release`, start the binary in the background on
+  `MOTIVE_PORT` (default 8787), wait until `/health` answers (max 10 s), call
+  `/health`, `/v1/palette`, `/v1/filter` (neon, noir, warm, posterize) and
+  `/v1/render` with a generated 1080x1350 request (one image layer, one rect, and a
+  text layer that is skipped when the endpoint answers `422 NOT_IMPLEMENTED`),
+  write `engine/target/smoke/poster.png`, print PASS/FAIL per call, exit non-zero on
+  any failure, and always kill the server it started. They use only curl (plus
+  base64 on Linux / certutil on Windows); no jq or python.
+
+```bash
+./engine/scripts/smoke.sh
+```
+
+`smoke.ps1` is the Windows equivalent; it was not run on this Linux machine.
+
+- `engine/examples/bench.rs` (`cargo run --release --example bench`) calls the library
+  router in-process (no HTTP) and prints the median of 20 runs for `/v1/palette` and
+  each `/v1/filter` (neon, noir, warm, posterize) on a 1080x1350 image, and for a
+  full demo `/v1/render` (1080x1350, one image layer + one rect).
+
+```bash
+cd engine
+cargo run --release --example bench
+```
