@@ -130,6 +130,18 @@ else
   check 1 "poster.png written" "no image in render response"
 fi
 
+# --- POST /v1/animate with the motion fixture -------------------------------
+ANIM="$ENGINE_DIR/fixtures/demo_animate.json"
+code="$(curl -s -o "$TMP/anim" -w '%{http_code}' -X POST "$BASE/v1/animate" \
+  -H 'Content-Type: application/json' --data-binary @"$ANIM")"
+anim="$(sed -n 's/.*"image":"\([^"]*\)".*/\1/p' "$TMP/anim")"
+if [ "$code" = "200" ] && [ -n "$anim" ] && printf '%s' "$anim" | base64 -d > "$ENGINE_DIR/target/smoke/motion.gif" 2>/dev/null \
+   && [ "$(head -c 6 "$ENGINE_DIR/target/smoke/motion.gif")" = "GIF89a" ]; then
+  check 0 "/v1/animate (fixtures/demo_animate.json) -> motion.gif" ""
+else
+  check 1 "/v1/animate (fixtures/demo_animate.json) -> motion.gif" "status=$code"
+fi
+
 # summary
 say ""
 say "PASS: $PASS  FAIL: $FAIL"

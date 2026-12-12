@@ -718,3 +718,15 @@ async fn render_image_fit_cover_handles_extreme_aspect_ratio() {
     let img = decode_png_from_body(&body);
     assert_eq!(img.get_pixel(1000, 1000).0, [10, 200, 30, 255]);
 }
+
+#[tokio::test]
+async fn render_rejects_out_of_range_zoom() {
+    let (status, body) = post_render(json!({
+        "width": 2, "height": 2, "background": "#000000",
+        "layers": [{"type":"image","image": make_png_b64([0,0,0,255], 1, 1),
+                    "x":0,"y":0,"w":2,"h":2,"zoom":0.5}]
+    }))
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["error"]["details"]["field"], "layers[0].zoom");
+}
