@@ -210,8 +210,13 @@ def _good_hands() -> np.ndarray:
     return np.stack(hands)
 
 
+def _squared(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Squared distance between every point of a and every point of b."""
+    return np.maximum((a * a).sum(1)[:, None] + (b * b).sum(1) - 2 * (a @ b.T), 0)
+
+
 def _nearest(points: np.ndarray, others: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    distance = ((points[:, None] - others[None]) ** 2).sum(2)
+    distance = _squared(points, others)
     index = distance.argmin(1)
     return index, np.sqrt(distance[np.arange(len(points)), index])
 
@@ -247,15 +252,16 @@ def _bend(hand: np.ndarray, drawn: np.ndarray) -> np.ndarray:
     place in the hand, so we know where each drawn line should have been.
     """
     count, stray = len(hand), 0.15
-    near = np.exp(-((hand[:, None] - hand[None]) ** 2).sum(2) / (2 * 0.12**2))
-    bent, spread = hand, 0.03**2
+    near = np.exp(-_squared(hand, hand) / (2 * 0.12**2))
+    bent, spread, apart = hand, 0.03**2, _squared(hand, drawn)
     for _ in range(30):
-        share = np.exp(-((bent[:, None] - drawn[None]) ** 2).sum(2) / (2 * spread))
+        share = np.exp(-apart / (2 * spread))
         share /= share.sum(0) + 2 * np.pi * spread * stray / (1 - stray) * count / len(drawn)
         weight = share.sum(1)
         pull = np.linalg.solve(weight[:, None] * near + 1.5 * spread * np.eye(count), share @ drawn - weight[:, None] * hand)
         bent = hand + near @ pull
-        spread = max((share * ((bent[:, None] - drawn[None]) ** 2).sum(2)).sum() / (2 * share.sum()), 0.004**2)
+        apart = _squared(bent, drawn)
+        spread = max((share * apart).sum() / (2 * share.sum()), 0.004**2)
     return bent
 
 
