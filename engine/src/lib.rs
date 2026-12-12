@@ -6,13 +6,18 @@ use axum::{
     routing::{get, post},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use image::{ImageBuffer, Rgb, RgbImage};
+use image::{
+    ImageFormat, ImageReader, Limits, Rgba, RgbaImage,
+    imageops::{self, FilterType},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::Cursor;
 
 const MAX_DIMENSION: u32 = 4096;
 const MAX_BODY_BYTES: usize = 20 * 1024 * 1024;
+// 4096*4096*4 bytes (RGBA8) max allocation guard for decode-bomb safety.
+const MAX_ALLOC_BYTES: u64 = 64 * 1024 * 1024;
 
 pub fn app() -> Router {
     Router::new()
@@ -46,6 +51,8 @@ pub enum Layer {
         y: i64,
         w: u32,
         h: u32,
+        #[serde(default)]
+        #[allow(dead_code)]
         filter: Option<String>,
     },
     Shape {
@@ -137,9 +144,9 @@ fn map_json_rejection(err: JsonRejection) -> ApiError {
             err.body_text(),
         ),
         JsonRejection::BytesRejection(bytes_err) => {
-            // axum's BytesRejection wraps PayloadTooLarge etc.
             let msg = bytes_err.to_string();
-            if msg.to_lowercase().contains("too large") || msg.contains("length limit exceeded") {
+            let lower = msg.to_lowercase();
+            if lower.contains("too large") || lower.contains("length limit exceeded") {
                 ApiError::new(
                     StatusCode::PAYLOAD_TOO_LARGE,
                     "PAYLOAD_TOO_LARGE",
@@ -159,8 +166,7 @@ async fn render(
     let Json(req) = payload.map_err(map_json_rejection)?;
     validate_render_request(&req)?;
 
-    // STUB: render a solid-colour PNG at the requested size. Real layer compositing comes next.
-    let rgb = parse_hex_color(&req.background).ok_or_else(|| {
+    let bg = parse_hex_color(&req.background).ok_or_else(|| {
         ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             "INVALID_INPUT",
@@ -169,9 +175,16 @@ async fn render(
         .with_details(json!({"field": "background"}))
     })?;
 
-    let img: RgbImage = ImageBuffer::from_pixel(req.width, req.height, Rgb(rgb));
+    let mut canvas: RgbaImage =
+        RgbaImage::from_pixel(req.width, req.height, Rgba([bg[0], bg[1], bg[2], 255]));
+
+    for (index, layer) in req.layers.iter().enumerate() {
+        render_layer(&mut canvas, layer, index)?;
+    }
+
     let mut buf = Cursor::new(Vec::new());
-    img.write_to(&mut buf, image::ImageFormat::Png)
+    image::DynamicImage::ImageRgba8(canvas)
+        .write_to(&mut buf, ImageFormat::Png)
         .map_err(|e| {
             ApiError::new(
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -186,6 +199,233 @@ async fn render(
         width: req.width,
         height: req.height,
     }))
+}
+
+fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(), ApiError> {
+    match layer {
+        Layer::Image {
+            image, x, y, w, h, ..
+        } => {
+            let decoded = decode_image_layer(image, *w, *h, index)?;
+            blend_rgba(canvas, &decoded, *x, *y);
+            Ok(())
+        }
+        Layer::Shape {
+            shape,
+            x,
+            y,
+            w,
+            h,
+            color,
+            ..
+        } => {
+            if shape != "rect" {
+                return Err(ApiError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "INVALID_INPUT",
+                    "unsupported shape type (supported: rect)",
+                )
+                .with_details(json!({"field": format!("layers[{index}].shape"), "value": shape})));
+            }
+            let rgb = parse_hex_color(color).ok_or_else(|| {
+                ApiError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "INVALID_INPUT",
+                    "shape color must be a hex color in #rrggbb format",
+                )
+                .with_details(json!({"field": format!("layers[{index}].color"), "value": color}))
+            })?;
+            draw_rect(canvas, *x, *y, *w, *h, Rgba([rgb[0], rgb[1], rgb[2], 255]));
+            Ok(())
+        }
+        Layer::Text { .. } => Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "NOT_IMPLEMENTED",
+            "text layers are not implemented yet (planned next)",
+        )
+        .with_details(json!({"field": format!("layers[{index}].type"), "value": "text"}))),
+    }
+}
+
+fn decode_image_layer(
+    data_b64: &str,
+    target_w: u32,
+    target_h: u32,
+    index: usize,
+) -> Result<RgbaImage, ApiError> {
+    let bytes = STANDARD.decode(data_b64).map_err(|e| {
+        ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_INPUT",
+            format!("layers[{index}].image is not valid base64: {e}"),
+        )
+        .with_details(json!({"field": format!("layers[{index}].image")}))
+    })?;
+
+    let cursor = Cursor::new(&bytes);
+    let mut reader = ImageReader::new(cursor)
+        .with_guessed_format()
+        .map_err(|e| {
+            ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "INVALID_INPUT",
+                format!("failed to read image data: {e}"),
+            )
+            .with_details(json!({"field": format!("layers[{index}].image")}))
+        })?;
+
+    let format = reader.format().ok_or_else(|| {
+        ApiError::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "UNSUPPORTED_MEDIA_TYPE",
+            "image format could not be detected; supported: PNG, JPEG, WebP",
+        )
+        .with_details(json!({"field": format!("layers[{index}].image")}))
+    })?;
+
+    match format {
+        ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP => {}
+        other => {
+            return Err(ApiError::new(
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "UNSUPPORTED_MEDIA_TYPE",
+                format!("unsupported image format {other:?}; supported: PNG, JPEG, WebP"),
+            )
+            .with_details(json!({"field": format!("layers[{index}].image") })));
+        }
+    }
+
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_DIMENSION);
+    limits.max_image_height = Some(MAX_DIMENSION);
+    limits.max_alloc = Some(MAX_ALLOC_BYTES);
+    reader.limits(limits);
+
+    // Decode-bomb safety: read dimensions first and reject before full decode.
+    let (w, h) = reader.into_dimensions().map_err(|e| {
+        ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_INPUT",
+            format!("failed to read image dimensions: {e}"),
+        )
+        .with_details(json!({"field": format!("layers[{index}].image")}))
+    })?;
+    if w == 0 || h == 0 || w > MAX_DIMENSION || h > MAX_DIMENSION {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_INPUT",
+            format!("image dimensions must be between 1 and {MAX_DIMENSION}"),
+        )
+        .with_details(
+            json!({"field": format!("layers[{index}].image"), "width": w, "height": h}),
+        ));
+    }
+
+    // Re-open for decode (bytes are in-memory). Limits are re-applied.
+    let mut decode_reader = ImageReader::new(Cursor::new(&bytes))
+        .with_guessed_format()
+        .map_err(|e| {
+            ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "INVALID_INPUT",
+                format!("failed to read image data: {e}"),
+            )
+            .with_details(json!({"field": format!("layers[{index}].image")}))
+        })?;
+    decode_reader.set_format(format);
+    let mut decode_limits = Limits::default();
+    decode_limits.max_image_width = Some(MAX_DIMENSION);
+    decode_limits.max_image_height = Some(MAX_DIMENSION);
+    decode_limits.max_alloc = Some(MAX_ALLOC_BYTES);
+    decode_reader.limits(decode_limits);
+    let decoded = decode_reader
+        .decode()
+        .map_err(|e| map_image_decode_error(e, index))?;
+
+    // Resize to requested layer size using a fixed filter (Triangle) for determinism.
+    let resized = imageops::resize(
+        &decoded.to_rgba8(),
+        target_w,
+        target_h,
+        FilterType::Triangle,
+    );
+    Ok(resized)
+}
+
+fn map_image_decode_error(err: image::ImageError, index: usize) -> ApiError {
+    let msg = err.to_string();
+    let lower = msg.to_lowercase();
+    if lower.contains("limit")
+        || lower.contains("dimension")
+        || lower.contains("memory")
+        || lower.contains("alloc")
+    {
+        return ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_INPUT",
+            format!("image exceeds allowed limits (max {MAX_DIMENSION}x{MAX_DIMENSION}): {msg}"),
+        )
+        .with_details(json!({"field": format!("layers[{index}].image")}));
+    }
+    ApiError::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "INVALID_INPUT",
+        format!("failed to decode image: {msg}"),
+    )
+    .with_details(json!({"field": format!("layers[{index}].image")}))
+}
+
+fn blend_rgba(canvas: &mut RgbaImage, src: &RgbaImage, x: i64, y: i64) {
+    let canvas_w = canvas.width() as i64;
+    let canvas_h = canvas.height() as i64;
+    for (sx, sy, pixel) in src.enumerate_pixels() {
+        let dx = x + sx as i64;
+        let dy = y + sy as i64;
+        if dx < 0 || dy < 0 || dx >= canvas_w || dy >= canvas_h {
+            continue; // clip off-canvas, do not error
+        }
+        let dst = canvas.get_pixel(dx as u32, dy as u32);
+        let blended = blend_pixel(*dst, *pixel);
+        canvas.put_pixel(dx as u32, dy as u32, blended);
+    }
+}
+
+fn blend_pixel(dst: Rgba<u8>, src: Rgba<u8>) -> Rgba<u8> {
+    let sa = src[3] as u16;
+    let da = dst[3] as u16;
+    let out_a = sa + ((da * (255 - sa) + 127) / 255);
+    if out_a == 0 {
+        return Rgba([0, 0, 0, 0]);
+    }
+    let blend_channel = |s: u8, d: u8| -> u8 {
+        let s = s as u16;
+        let d = d as u16;
+        let out = (s * sa + ((d * da * (255 - sa) + 127) / 255) + (out_a / 2)) / out_a;
+        out.min(255) as u8
+    };
+    Rgba([
+        blend_channel(src[0], dst[0]),
+        blend_channel(src[1], dst[1]),
+        blend_channel(src[2], dst[2]),
+        out_a.min(255) as u8,
+    ])
+}
+
+fn draw_rect(canvas: &mut RgbaImage, x: i64, y: i64, w: u32, h: u32, color: Rgba<u8>) {
+    let canvas_w = canvas.width() as i64;
+    let canvas_h = canvas.height() as i64;
+    let x0 = x.max(0);
+    let y0 = y.max(0);
+    let x1 = (x + w as i64).min(canvas_w);
+    let y1 = (y + h as i64).min(canvas_h);
+    if x0 >= x1 || y0 >= y1 {
+        return; // fully off-canvas
+    }
+    for py in y0..y1 {
+        for px in x0..x1 {
+            canvas.put_pixel(px as u32, py as u32, color);
+        }
+    }
 }
 
 fn validate_render_request(req: &RenderRequest) -> Result<(), ApiError> {
@@ -213,8 +453,6 @@ fn validate_render_request(req: &RenderRequest) -> Result<(), ApiError> {
         )
         .with_details(json!({"field": "background", "value": req.background})));
     }
-    // Stub: accept layer shapes structurally but do not render them yet.
-    // Validate basic layer fields that are cheap to check now.
     for (i, layer) in req.layers.iter().enumerate() {
         validate_layer(layer, i)?;
     }

@@ -1,7 +1,7 @@
 # Motive Engine (Rust local service)
 
 Local, stateless HTTP service used by Motive for image-processing work.  
-**Status:** `POST /v1/render` is a **STUB** (solid-colour PNG only). Real layer compositing/filter/palette come next.
+**Status:** `POST /v1/render` supports solid background + image/shape compositing (deterministic). Text layers and `filter` application are not implemented yet.
 
 ## Run
 
@@ -33,10 +33,9 @@ Response:
 {"status":"ok","version":"0.1.0"}
 ```
 
-### `POST /v1/render` (STUB)
+### `POST /v1/render`
 
-Validates the request shape and returns a **solid-colour PNG** using `background` at `width x height`.
-Layers are accepted structurally (validated) but **not rendered yet**.
+Composites layers in order over a solid `background` and returns a PNG (`base64`).
 
 ```bash
 curl -s -X POST http://127.0.0.1:8787/v1/render \
@@ -44,13 +43,7 @@ curl -s -X POST http://127.0.0.1:8787/v1/render \
   -d '{"width":256,"height":128,"background":"#1b1f3a","layers":[]}'
 ```
 
-Response:
-
-```json
-{"image":"<base64-png>","width":256,"height":128}
-```
-
-Example with layer shapes (accepted by stub; not composited yet):
+Shape + image example (image is base64 PNG/JPEG/WebP bytes):
 
 ```bash
 curl -s -X POST http://127.0.0.1:8787/v1/render \
@@ -61,30 +54,33 @@ curl -s -X POST http://127.0.0.1:8787/v1/render \
     "background": "#1b1f3a",
     "layers": [
       {"type":"shape","shape":"rect","x":20,"y":20,"w":200,"h":100,"color":"#ff3366"},
-      {"type":"text","text":"Motive","x":40,"y":80,"size":48,"color":"#ffffff"}
+      {"type":"image","image":"<BASE64_PNG_JPEG_OR_WEBP>","x":40,"y":40,"w":128,"h":128}
     ]
   }'
 ```
 
-## Validation / limits (enforced now)
+Response:
+
+```json
+{"image":"<base64-png>","width":512,"height":512}
+```
+
+## Validation / limits / behavior
 
 - Body limit: **20 MB** (`413 PAYLOAD_TOO_LARGE`, JSON error shape)
-- `width` / `height`: integers, `1..=4096` (`422 INVALID_INPUT` on bad values)
-- `background`: `#rrggbb` hex (`422 INVALID_INPUT`)
-- JSON syntax errors: `400 BAD_JSON`
-- Wrong content type: `415 UNSUPPORTED_MEDIA_TYPE`
-- Unsupported/invalid input values: `422 INVALID_INPUT`
+- `width` / `height`: integers, `1..=4096` (`422 INVALID_INPUT`)
+- `background` / colors: `#rrggbb` hex (`422 INVALID_INPUT`)
+- JSON syntax errors: `400 BAD_JSON`; wrong content type: `415 UNSUPPORTED_MEDIA_TYPE`
+- Image layers: format detected from bytes (PNG/JPEG/WebP only; others `415`), decode limits enforced (max 4096x4096 + alloc guard), resized to `w x h` with fixed Triangle filter, alpha-blended, clipped off-canvas (no error)
+- `image.filter` is accepted but ignored for now (filter module to be integrated later; do not add `filter.rs` here)
+- `shape` supports `rect` only; off-canvas clipped
+- `text` layers return `422 NOT_IMPLEMENTED` (planned)
+- Deterministic: same request => byte-identical PNG
 
 Error shape:
 
 ```json
-{
-  "error": {
-    "code": "INVALID_INPUT",
-    "message": "...",
-    "details": {}
-  }
-}
+{"error":{"code":"INVALID_INPUT","message":"...","details":{}}}
 ```
 
 ## Checks

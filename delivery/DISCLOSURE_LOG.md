@@ -40,6 +40,7 @@ Use "AI-generated" when the output was used mostly as produced; "AI-assisted" wh
 | Part (file, module, asset, text) | Generated / Assisted | Tool | Human reviewer | Labelled in product/slides/video? | PR | Date/time |
 |---|---|---|---|---|---|---|
 | `engine/` (Cargo project, `src/lib.rs`, `src/main.rs`, `tests/http.rs`, `README.md`) initial stub | AI-assisted | OpenCode (big-pickle) | Pending human review | N/A (code) | feat/rust-local-app (pending PR) | 2026-12-12 |
+| `engine/` render compositing (image+shape), `docs/CONTRACT.md` engine section | AI-assisted | OpenCode (big-pickle) | Pending human review | N/A (code) | feat/rust-local-app (pending PR) | 2026-12-12 |
 
 ## F. Pre-event material (ideas, sketches, research, process documents)
 
