@@ -1,6 +1,9 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
+import { useThemeKey } from './useThemeKey'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { cn } from '@/lib/cn'
+import { makeBeamTexture, makeGlowTexture } from './glow'
 
 interface StudioPrismCanvasProps {
   motionEnabled: boolean
@@ -47,6 +50,7 @@ export default function StudioPrismCanvas({
   className,
 }: StudioPrismCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null)
+  const themeKey = useThemeKey()
   const motionEnabledRef = useRef(motionEnabled)
   const pulseImpulseRef = useRef(0)
   const syncLoopRef = useRef<(() => void) | null>(null)
@@ -105,6 +109,72 @@ export default function StudioPrismCanvas({
 
     const rootGroup = new THREE.Group()
     scene.add(rootGroup)
+
+    // Studio reflections so the facets catch light as the prism turns.
+    const pmrem = new THREE.PMREMGenerator(renderer)
+    const envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    scene.environment = envMap
+    scene.environmentIntensity = palette.isDark ? 0.45 : 0.6
+
+    // Soft light: a warm light inside the core, a halo behind it, and a white beam that
+    // the prism disperses into a fan of soft spectrum shafts.
+    const coreLight = new THREE.PointLight(palette.accent, 7, 6, 1.6)
+    scene.add(coreLight)
+    const glowTex = makeGlowTexture()
+    const beamTex = makeBeamTexture()
+    const blend = palette.isDark ? THREE.AdditiveBlending : THREE.NormalBlending
+    const haloMat = new THREE.SpriteMaterial({
+      map: glowTex,
+      color: palette.accent,
+      transparent: true,
+      opacity: palette.isDark ? 0.55 : 0.4,
+      blending: blend,
+      depthWrite: false,
+    })
+    const halo = new THREE.Sprite(haloMat)
+    halo.scale.set(5.2, 5.2, 1)
+    halo.position.set(0, 0, -1.2)
+    scene.add(halo)
+
+    const beamGeo = new THREE.PlaneGeometry(1.9, 0.16)
+    const beamMats: THREE.MeshBasicMaterial[] = []
+    const beams = new THREE.Group()
+    const BEAMS = 6
+    for (let i = 0; i < BEAMS; i++) {
+      const m = new THREE.MeshBasicMaterial({
+        map: beamTex,
+        color: new THREE.Color().copy(palette.accent).offsetHSL((i - 2.5) * 0.045, 0, 0),
+        transparent: true,
+        opacity: palette.isDark ? 0.5 : 0.32,
+        blending: blend,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+      beamMats.push(m)
+      const beam = new THREE.Mesh(beamGeo, m)
+      beam.position.x = 0.95
+      const pivot = new THREE.Group()
+      pivot.rotation.z = (i - 2.5) * 0.085 - 0.04
+      pivot.add(beam)
+      beams.add(pivot)
+    }
+    beams.position.set(0.55, 0.05, 0.4)
+    scene.add(beams)
+    const inBeam = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.6, 0.1),
+      new THREE.MeshBasicMaterial({
+        map: beamTex,
+        color: 0xffffff,
+        transparent: true,
+        opacity: palette.isDark ? 0.55 : 0.5,
+        blending: blend,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    )
+    inBeam.rotation.z = Math.PI - 0.04
+    inBeam.position.set(-0.6, 0.05, 0.4)
+    scene.add(inBeam)
 
     // Central faceted optical prism
     const prismGeometry = new THREE.OctahedronGeometry(1.08, 0)
@@ -208,6 +278,8 @@ export default function StudioPrismCanvas({
       keyLight.intensity = next.isDark ? 2.6 : 2.2
       fillLight.color.copy(next.wood)
       rimLight.color.copy(next.accent)
+      coreLight.color.copy(next.accent)
+      haloMat.color.copy(next.accent)
 
       prismMaterial.color.copy(next.surface)
       prismMaterial.emissive.copy(next.accent)
@@ -343,6 +415,15 @@ export default function StudioPrismCanvas({
       rootGroup.rotation.x = currentTiltX + scrollFactor * 0.24
       rootGroup.rotation.y = baseSpin + currentTiltY + dragRotationOffsetY + spinVelocity
 
+      // Soft breathing light; the pulse on click flares it.
+      const breathe = 0.5 + 0.5 * Math.sin(elapsed * 1.6)
+      coreLight.intensity = 5 + breathe * 3 + spinVelocity * 40
+      coreMaterial.emissiveIntensity = 0.45 + breathe * 0.35 + spinVelocity * 3
+      haloMat.opacity = (palette.isDark ? 0.45 : 0.32) + breathe * 0.12 + Math.min(spinVelocity * 3, 0.3)
+      beamMats.forEach((m, i) => {
+        m.opacity = (palette.isDark ? 0.42 : 0.28) + 0.1 * Math.sin(elapsed * 0.9 + i * 0.9)
+      })
+      beams.rotation.z = Math.sin(elapsed * 0.35) * 0.06 + currentTiltX * 0.2
       coreMesh.rotation.y = -baseSpin * 1.4
       coreMesh.rotation.x = baseSpin * 0.8
       const pulseScale = 1 + Math.min(spinVelocity * 2.2, 0.22)
@@ -453,12 +534,21 @@ export default function StudioPrismCanvas({
           }
         }
       })
+      glowTex.dispose()
+      beamTex.dispose()
+      beamGeo.dispose()
+      haloMat.dispose()
+      beamMats.forEach((m) => m.dispose())
+      inBeam.geometry.dispose()
+      ;(inBeam.material as THREE.Material).dispose()
+      envMap.dispose()
+      pmrem.dispose()
       renderer.dispose()
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement)
       }
     }
-  }, [onUnsupported])
+  }, [onUnsupported, themeKey]) // themeKey: rebuild the scene so palette, blending and lights follow the theme
 
   return (
     <div

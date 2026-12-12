@@ -13,7 +13,7 @@ import { usePageTitle } from '@/lib/usePageTitle'
 import { cn } from '@/lib/cn'
 import { BrandMark } from '@/app-shell/BrandMark'
 import { Badge, buttonClasses } from '@/components/ui'
-import { ScrollProgressBar, ScrollReveal, StudioPrismStage, StudioTimelineStage } from '@/components/spatial'
+import { HeroBackdrop, RevealHeadline, TiltGlare, ScrollProgressBar, ScrollReveal, StudioPrismStage, StudioTimelineStage } from '@/components/spatial'
 import { LayeredParallaxScene, ParallaxDepthLayer } from '@/components/visual'
 import { ACCENT_PALETTE, usePreferences } from '@/providers/PreferencesProvider'
 import { LandingWalkthrough } from './LandingWalkthrough'
@@ -126,7 +126,8 @@ export function LandingPage() {
 
       <main>
         {/* A. Asymmetric Editorial Hero (7 / 5 split) */}
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-16 lg:pt-20 lg:pb-24">
+        <section className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-16 lg:pt-20 lg:pb-24">
+          <HeroBackdrop />
           <LayeredParallaxScene pointerReactive perspective>
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
               <ParallaxDepthLayer depth="background" className="lg:col-span-7 space-y-6">
@@ -135,7 +136,7 @@ export function LandingPage() {
                 className="font-display text-ink-strong leading-[1.03] tracking-[-0.03em]"
                 style={{ fontSize: 'var(--text-display)' }}
               >
-                One studio desk from first script to final cut.
+                <RevealHeadline text="One studio desk from first script to final cut." />
               </h1>
               <p className="text-base sm:text-lg leading-relaxed text-ink-muted max-w-xl text-pretty">
                 Creative teams lose hours stitching together separate docs, asset folders, task boards, and timelines. Motive brings scripts, media, production stages, and sequence pacing into one organized workspace.
@@ -154,11 +155,25 @@ export function LandingPage() {
                   <ArrowDown className="size-4" aria-hidden="true" />
                 </a>
               </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-3">
+                <span className="eyebrow">The creative suite</span>
+                {['2D', '3D', 'Video', 'Promo', 'Publish'].map((app, i) => (
+                  <Link
+                    key={app}
+                    to="/app/suite"
+                    style={{ animationDelay: `${i * 0.35}s` }}
+                    className="hero-chip rounded-full border border-line bg-card/80 px-3 py-1 font-mono text-[0.6875rem] uppercase tracking-wider text-ink-muted transition-colors hover:border-accent-ink hover:text-ink-strong"
+                  >
+                    {app}
+                  </Link>
+                ))}
+              </div>
               </ParallaxDepthLayer>
 
             {/* Grounded Application Desk Preview (5 / 12) */}
             <ParallaxDepthLayer depth="midground" className="lg:col-span-5 space-y-4">
-              <div className="border border-line bg-card rounded-card p-5 shadow-soft space-y-4">
+              <TiltGlare className="border border-line bg-card rounded-card p-5 shadow-soft space-y-4">
                 <div className="flex items-center justify-between border-b border-line pb-3">
                   <div>
                     <p className="font-mono text-[0.625rem] uppercase tracking-wider text-accent-ink">
@@ -220,7 +235,7 @@ export function LandingPage() {
                     <ArrowUpRight className="size-3.5" aria-hidden="true" />
                   </Link>
                 </div>
-              </div>
+              </TiltGlare>
             </ParallaxDepthLayer>
             </div>
           </LayeredParallaxScene>

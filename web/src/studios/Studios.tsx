@@ -1192,9 +1192,10 @@ export default function Studios({
         <AutomateTab doc={doc} setDoc={setDoc} canvas={canvas} />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[1fr_1.1fr]">
-          {canvas}
+          {/* Preview stays in view while the controls scroll beside it. */}
+          <div className="lg:sticky lg:top-4 lg:self-start">{canvas}</div>
           {tab === "design" ? (
-            <div className="space-y-4">
+            <div className="space-y-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:pr-2">
             <Copilot
               studio="vector"
               document={doc}
@@ -1356,6 +1357,7 @@ function DesignPanel({
   const [layoutHistory, setLayoutHistory] = useState<EngineRenderRequest[]>([]);
   const [layoutNote, setLayoutNote] = useState<string | null>(null);
   const [alignRelative, setAlignRelative] = useState<AlignRelative>("selection");
+  const [section, setSection] = useState<"layers" | "colour" | "style">("layers");
   const layer = doc.layers[selected];
 
   const palette = uniqueColours(extractedPalette ?? documentColours(doc));
@@ -1599,6 +1601,36 @@ function DesignPanel({
 
   return (
     <div className="space-y-4">
+      <div
+        role="tablist"
+        aria-label="2D editing sections"
+        className="sticky top-0 z-10 -mx-1 flex gap-1 rounded-xl border border-motive-line bg-motive-bg/95 p-1 backdrop-blur"
+      >
+        {(
+          [
+            ["layers", "Layers & layer"],
+            ["colour", "Colour"],
+            ["style", "Style & layout"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={section === id}
+            onClick={() => setSection(id)}
+            className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${CHROME.focus} ${
+              section === id
+                ? "bg-motive-tangerine text-motive-bg"
+                : "text-motive-cream/80 hover:bg-motive-wood/40"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {section === "layers" ? (
+        <>
       <Panel
         title="Layers"
         subtitle="Top of the list is drawn first. Drag on the canvas to move the selected layer."
@@ -1664,7 +1696,7 @@ function DesignPanel({
                 y: 80,
                 w: 300,
                 h: 120,
-                color: "#E07A1F",
+                color: "#B0613F",
               })
             }
           >
@@ -1819,386 +1851,6 @@ function DesignPanel({
         {arrangeNote ? (
           <p role="status" className="mt-2 text-xs">
             {arrangeNote}
-          </p>
-        ) : null}
-      </Panel>
-
-      <Panel title="Canvas">
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block text-xs font-semibold text-motive-tangerine">
-            Format
-            <select
-              className={`mt-1 w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
-              value={`${doc.width}x${doc.height}`}
-              onChange={(e) => {
-                const size = SIZES.find(
-                  (s) => `${s.width}x${s.height}` === e.target.value,
-                );
-                if (size)
-                  setDoc((d) => ({
-                    ...d,
-                    width: size.width,
-                    height: size.height,
-                  }));
-              }}
-            >
-              {SIZES.map((s) => (
-                <option key={s.label} value={`${s.width}x${s.height}`}>
-                  {s.label}
-                </option>
-              ))}
-              {SIZES.some(
-                (s) => s.width === doc.width && s.height === doc.height,
-              ) ? null : (
-                <option value={`${doc.width}x${doc.height}`}>
-                  Custom {doc.width}×{doc.height}
-                </option>
-              )}
-            </select>
-          </label>
-          <label className="block text-xs font-semibold text-motive-tangerine">
-            Background
-            <input
-              type="color"
-              value={doc.background}
-              onChange={(e) =>
-                setDoc((d) => ({ ...d, background: e.target.value }))
-              }
-              className="mt-1 h-8 w-full rounded-md border border-motive-wood bg-motive-bg"
-            />
-          </label>
-        </div>
-      </Panel>
-
-      <Panel
-        title="Colour system"
-        subtitle="Reads the artwork into roles, then checks every text layer against the canvas."
-        aside={
-          <Button
-            variant="secondary"
-            busy={paletteBusy}
-            busyLabel="Reading"
-            onClick={() => void analyseColours()}
-          >
-            Analyse artwork
-          </Button>
-        }
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap gap-1" aria-label="Artwork palette">
-            {palette.map((colour) => (
-              <button
-                key={colour}
-                type="button"
-                aria-label={`Apply ${colour}`}
-                title={`${colour} · ${contrastReport(colour, doc.background).ratio.toFixed(1)}:1 on the canvas`}
-                onClick={() => applyColour(colour)}
-                className={`size-6 rounded border border-black/20 ${CHROME.focus}`}
-                style={{ backgroundColor: colour }}
-              />
-            ))}
-          </div>
-          {extractedPalette ? (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setExtractedPalette(null);
-                setColourNote("Showing colours from the document.");
-              }}
-            >
-              Use document colours
-            </Button>
-          ) : null}
-        </div>
-
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {roleCards.map((role) => (
-            <button
-              key={role.label}
-              type="button"
-              aria-label={`Apply ${role.label} ${role.hex}`}
-              onClick={() => applyRole(role)}
-              className={`rounded-lg border border-motive-wood p-2 text-left hover:border-motive-tangerine ${CHROME.focus}`}
-            >
-              <span
-                className="block h-12 rounded"
-                style={{ backgroundColor: role.hex }}
-              />
-              <p className="mt-2 text-xs font-semibold text-motive-tangerine">
-                {role.label}
-              </p>
-              <code className="block text-[10px]">{role.hex}</code>
-              <p className={`text-[10px] ${CHROME.muted}`}>{role.detail}</p>
-            </button>
-          ))}
-        </div>
-
-        <div className="mt-4 rounded-lg border border-motive-wood p-3">
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="text-xs font-semibold text-motive-tangerine">
-              Harmony base
-              <input
-                type="color"
-                aria-label="Harmony base"
-                value={harmonyBase ?? roles.accent}
-                onChange={(event) => setHarmonyBase(event.target.value)}
-                className="mt-1 block h-8 w-20 rounded-md border border-motive-wood bg-motive-bg"
-              />
-            </label>
-            <label className="text-xs font-semibold text-motive-tangerine">
-              Scheme
-              <select
-                aria-label="Harmony scheme"
-                value={harmonyScheme}
-                onChange={(event) => setHarmonyScheme(event.target.value as ColourHarmony)}
-                className={`mt-1 block rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
-              >
-                {COLOUR_HARMONIES.map((scheme) => (
-                  <option key={scheme.id} value={scheme.id}>
-                    {scheme.name} — {scheme.note}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button variant="ghost" onClick={() => setHarmonyBase(roles.accent)}>
-              Use accent
-            </Button>
-            <Button
-              variant="ghost"
-              disabled={!layer || layer.type === "image"}
-              onClick={() => {
-                if (layer && layer.type !== "image") setHarmonyBase(layer.color);
-              }}
-            >
-              Use selected
-            </Button>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-1" aria-label="Harmony palette">
-            {harmony.map((colour) => (
-              <button
-                key={colour}
-                type="button"
-                aria-label={`Apply harmony ${colour}`}
-                title={`Apply ${colour} to the selected layer`}
-                onClick={() => applyColour(colour)}
-                className={`h-8 w-12 rounded border border-black/20 ${CHROME.focus}`}
-                style={{ backgroundColor: colour }}
-              />
-            ))}
-          </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button
-              variant="secondary"
-              disabled={!shapeCount}
-              onClick={applyHarmonyToShapes}
-            >
-              Colour {shapeCount} shape{shapeCount === 1 ? "" : "s"}
-            </Button>
-            <span className={`text-xs ${CHROME.muted}`}>
-              Click a swatch to apply it to the selected layer; shapes are recoloured in order.
-            </span>
-          </div>
-        </div>
-
-        <div className="mt-4">
-          <p className="text-xs font-semibold text-motive-tangerine">
-            Text contrast on {doc.background}
-          </p>
-          {textChecks.length === 0 ? (
-            <p className={`mt-1 text-sm ${CHROME.muted}`}>
-              No text layers yet. Add a title to check its contrast.
-            </p>
-          ) : (
-            <ul className="mt-2 space-y-1">
-              {textChecks.map((check) => (
-                <li
-                  key={check.index}
-                  className="flex flex-wrap items-center gap-2 text-xs"
-                >
-                  <span className="min-w-0 flex-1 truncate">
-                    Text {check.index + 1}: {check.text || "(empty)"}
-                  </span>
-                  <Badge tone={check.report.tone}>{check.report.grade}</Badge>
-                  <span className={`font-mono ${CHROME.muted}`}>
-                    {check.report.ratio.toFixed(1)}:1
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <Button
-            variant="secondary"
-            className="mt-2"
-            disabled={!failingText.length}
-            onClick={fixTextContrast}
-          >
-            {failingText.length
-              ? `Fix ${failingText.length} text contrast`
-              : textChecks.length
-                ? "Text passes AA"
-                : "No text layers"}
-          </Button>
-        </div>
-
-        {colourNote ? (
-          <p role="status" className="mt-3 text-xs">
-            {colourNote}
-          </p>
-        ) : null}
-      </Panel>
-
-      <Panel
-        title="Styles"
-        subtitle="Curated looks recolour text, panels, rules and the photo without moving a layer."
-        aside={
-          styleHistory.length ? (
-            <Button variant="ghost" onClick={undoStyle}>
-              Undo style
-            </Button>
-          ) : null
-        }
-      >
-        <div className="grid gap-2 sm:grid-cols-2">
-          {POSTER_STYLES.map((posterStyle) => (
-            <button
-              key={posterStyle.id}
-              type="button"
-              onClick={() => applyStyle(posterStyle)}
-              className={`rounded-lg border border-motive-wood p-2 text-left hover:border-motive-tangerine ${CHROME.focus}`}
-            >
-              <span className="flex gap-1" aria-hidden="true">
-                {[
-                  posterStyle.background,
-                  posterStyle.panel,
-                  posterStyle.ink,
-                  posterStyle.accent,
-                ].map((colour) => (
-                  <span
-                    key={colour}
-                    className="h-5 flex-1 rounded-sm border border-black/20"
-                    style={{ backgroundColor: colour }}
-                  />
-                ))}
-              </span>
-              <span className="mt-2 block text-sm font-semibold">
-                {posterStyle.name}
-              </span>
-              <span className={`block text-xs ${CHROME.muted}`}>
-                {posterStyle.note}
-              </span>
-            </button>
-          ))}
-        </div>
-        {styleNote ? (
-          <p role="status" className="mt-3 text-xs">
-            {styleNote}
-          </p>
-        ) : null}
-      </Panel>
-
-      <Panel
-        title="Typography"
-        subtitle="Type scales that resize the title and supporting text without moving the layout."
-        aside={
-          typeHistory.length ? (
-            <Button variant="ghost" onClick={undoType}>
-              Undo typography
-            </Button>
-          ) : null
-        }
-      >
-        {!hasText(doc) ? (
-          <p className={`text-sm ${CHROME.muted}`}>
-            Add a text layer to apply a type scale.
-          </p>
-        ) : (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {TYPOGRAPHY_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => applyTypePreset(preset)}
-                className={`rounded-lg border border-motive-wood p-2 text-left hover:border-motive-tangerine ${CHROME.focus}`}
-              >
-                <span
-                  aria-hidden="true"
-                  className="block font-bold leading-none text-motive-cream"
-                  style={{ fontSize: `${Math.round(20 + preset.titleFactor * 80)}px` }}
-                >
-                  Aa
-                </span>
-                <span className="mt-2 block text-sm font-semibold">
-                  {preset.name}
-                </span>
-                <span className={`block text-xs ${CHROME.muted}`}>
-                  {preset.note}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-        {typeNote ? (
-          <p role="status" className="mt-3 text-xs">
-            {typeNote}
-          </p>
-        ) : null}
-      </Panel>
-
-      <Panel
-        title="Layout"
-        subtitle="Move the text block and accent rules into a new composition; images and panels stay put."
-        aside={
-          layoutHistory.length ? (
-            <Button variant="ghost" onClick={undoLayout}>
-              Undo layout
-            </Button>
-          ) : null
-        }
-      >
-        {!hasText(doc) ? (
-          <p className={`text-sm ${CHROME.muted}`}>
-            Add a text layer to apply a layout.
-          </p>
-        ) : (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {LAYOUT_PRESETS.map((preset) => {
-              const justify =
-                preset.kind === "lower"
-                  ? "justify-end"
-                  : preset.kind === "top"
-                    ? "justify-start"
-                    : "justify-center";
-              const align =
-                preset.kind === "center" ? "self-center" : "self-start";
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => applyLayoutPreset(preset)}
-                  className={`rounded-lg border border-motive-wood p-2 text-left hover:border-motive-tangerine ${CHROME.focus}`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`flex h-14 flex-col gap-1 rounded border border-motive-wood bg-motive-bg p-1.5 ${justify}`}
-                  >
-                    <span className={`h-1.5 w-4/5 bg-motive-tangerine ${align}`} />
-                    <span className={`h-1 w-3/5 bg-motive-cream/70 ${align}`} />
-                    <span className={`h-1 w-2/5 bg-motive-cream/40 ${align}`} />
-                  </span>
-                  <span className="mt-2 block text-sm font-semibold">
-                    {preset.name}
-                  </span>
-                  <span className={`block text-xs ${CHROME.muted}`}>
-                    {preset.note}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-        {layoutNote ? (
-          <p role="status" className="mt-3 text-xs">
-            {layoutNote}
           </p>
         ) : null}
       </Panel>
@@ -2387,6 +2039,394 @@ function DesignPanel({
             </div>
           ) : null}
         </Panel>
+      ) : null}
+
+      <Panel title="Canvas">
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block text-xs font-semibold text-motive-tangerine">
+            Format
+            <select
+              className={`mt-1 w-full rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+              value={`${doc.width}x${doc.height}`}
+              onChange={(e) => {
+                const size = SIZES.find(
+                  (s) => `${s.width}x${s.height}` === e.target.value,
+                );
+                if (size)
+                  setDoc((d) => ({
+                    ...d,
+                    width: size.width,
+                    height: size.height,
+                  }));
+              }}
+            >
+              {SIZES.map((s) => (
+                <option key={s.label} value={`${s.width}x${s.height}`}>
+                  {s.label}
+                </option>
+              ))}
+              {SIZES.some(
+                (s) => s.width === doc.width && s.height === doc.height,
+              ) ? null : (
+                <option value={`${doc.width}x${doc.height}`}>
+                  Custom {doc.width}×{doc.height}
+                </option>
+              )}
+            </select>
+          </label>
+          <label className="block text-xs font-semibold text-motive-tangerine">
+            Background
+            <input
+              type="color"
+              value={doc.background}
+              onChange={(e) =>
+                setDoc((d) => ({ ...d, background: e.target.value }))
+              }
+              className="mt-1 h-8 w-full rounded-md border border-motive-wood bg-motive-bg"
+            />
+          </label>
+        </div>
+      </Panel>
+        </>
+      ) : null}
+      {section === "colour" ? (
+        <>
+      <Panel
+        title="Colour system"
+        subtitle="Reads the artwork into roles, then checks every text layer against the canvas."
+        aside={
+          <Button
+            variant="secondary"
+            busy={paletteBusy}
+            busyLabel="Reading"
+            onClick={() => void analyseColours()}
+          >
+            Analyse artwork
+          </Button>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-1" aria-label="Artwork palette">
+            {palette.map((colour) => (
+              <button
+                key={colour}
+                type="button"
+                aria-label={`Apply ${colour}`}
+                title={`${colour} · ${contrastReport(colour, doc.background).ratio.toFixed(1)}:1 on the canvas`}
+                onClick={() => applyColour(colour)}
+                className={`size-6 rounded border border-black/20 ${CHROME.focus}`}
+                style={{ backgroundColor: colour }}
+              />
+            ))}
+          </div>
+          {extractedPalette ? (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setExtractedPalette(null);
+                setColourNote("Showing colours from the document.");
+              }}
+            >
+              Use document colours
+            </Button>
+          ) : null}
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {roleCards.map((role) => (
+            <button
+              key={role.label}
+              type="button"
+              aria-label={`Apply ${role.label} ${role.hex}`}
+              onClick={() => applyRole(role)}
+              className={`rounded-lg border border-motive-wood p-2 text-left hover:border-motive-tangerine ${CHROME.focus}`}
+            >
+              <span
+                className="block h-12 rounded"
+                style={{ backgroundColor: role.hex }}
+              />
+              <p className="mt-2 text-xs font-semibold text-motive-tangerine">
+                {role.label}
+              </p>
+              <code className="block text-[10px]">{role.hex}</code>
+              <p className={`text-[10px] ${CHROME.muted}`}>{role.detail}</p>
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-4 rounded-lg border border-motive-wood p-3">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="text-xs font-semibold text-motive-tangerine">
+              Harmony base
+              <input
+                type="color"
+                aria-label="Harmony base"
+                value={harmonyBase ?? roles.accent}
+                onChange={(event) => setHarmonyBase(event.target.value)}
+                className="mt-1 block h-8 w-20 rounded-md border border-motive-wood bg-motive-bg"
+              />
+            </label>
+            <label className="text-xs font-semibold text-motive-tangerine">
+              Scheme
+              <select
+                aria-label="Harmony scheme"
+                value={harmonyScheme}
+                onChange={(event) => setHarmonyScheme(event.target.value as ColourHarmony)}
+                className={`mt-1 block rounded-md border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+              >
+                {COLOUR_HARMONIES.map((scheme) => (
+                  <option key={scheme.id} value={scheme.id}>
+                    {scheme.name} — {scheme.note}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button variant="ghost" onClick={() => setHarmonyBase(roles.accent)}>
+              Use accent
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={!layer || layer.type === "image"}
+              onClick={() => {
+                if (layer && layer.type !== "image") setHarmonyBase(layer.color);
+              }}
+            >
+              Use selected
+            </Button>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-1" aria-label="Harmony palette">
+            {harmony.map((colour) => (
+              <button
+                key={colour}
+                type="button"
+                aria-label={`Apply harmony ${colour}`}
+                title={`Apply ${colour} to the selected layer`}
+                onClick={() => applyColour(colour)}
+                className={`h-8 w-12 rounded border border-black/20 ${CHROME.focus}`}
+                style={{ backgroundColor: colour }}
+              />
+            ))}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              disabled={!shapeCount}
+              onClick={applyHarmonyToShapes}
+            >
+              Colour {shapeCount} shape{shapeCount === 1 ? "" : "s"}
+            </Button>
+            <span className={`text-xs ${CHROME.muted}`}>
+              Click a swatch to apply it to the selected layer; shapes are recoloured in order.
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <p className="text-xs font-semibold text-motive-tangerine">
+            Text contrast on {doc.background}
+          </p>
+          {textChecks.length === 0 ? (
+            <p className={`mt-1 text-sm ${CHROME.muted}`}>
+              No text layers yet. Add a title to check its contrast.
+            </p>
+          ) : (
+            <ul className="mt-2 space-y-1">
+              {textChecks.map((check) => (
+                <li
+                  key={check.index}
+                  className="flex flex-wrap items-center gap-2 text-xs"
+                >
+                  <span className="min-w-0 flex-1 truncate">
+                    Text {check.index + 1}: {check.text || "(empty)"}
+                  </span>
+                  <Badge tone={check.report.tone}>{check.report.grade}</Badge>
+                  <span className={`font-mono ${CHROME.muted}`}>
+                    {check.report.ratio.toFixed(1)}:1
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Button
+            variant="secondary"
+            className="mt-2"
+            disabled={!failingText.length}
+            onClick={fixTextContrast}
+          >
+            {failingText.length
+              ? `Fix ${failingText.length} text contrast`
+              : textChecks.length
+                ? "Text passes AA"
+                : "No text layers"}
+          </Button>
+        </div>
+
+        {colourNote ? (
+          <p role="status" className="mt-3 text-xs">
+            {colourNote}
+          </p>
+        ) : null}
+      </Panel>
+        </>
+      ) : null}
+      {section === "style" ? (
+        <>
+      <Panel
+        title="Styles"
+        subtitle="Curated looks recolour text, panels, rules and the photo without moving a layer."
+        aside={
+          styleHistory.length ? (
+            <Button variant="ghost" onClick={undoStyle}>
+              Undo style
+            </Button>
+          ) : null
+        }
+      >
+        <div className="grid gap-2 sm:grid-cols-2">
+          {POSTER_STYLES.map((posterStyle) => (
+            <button
+              key={posterStyle.id}
+              type="button"
+              onClick={() => applyStyle(posterStyle)}
+              className={`rounded-lg border border-motive-wood p-2 text-left hover:border-motive-tangerine ${CHROME.focus}`}
+            >
+              <span className="flex gap-1" aria-hidden="true">
+                {[
+                  posterStyle.background,
+                  posterStyle.panel,
+                  posterStyle.ink,
+                  posterStyle.accent,
+                ].map((colour) => (
+                  <span
+                    key={colour}
+                    className="h-5 flex-1 rounded-sm border border-black/20"
+                    style={{ backgroundColor: colour }}
+                  />
+                ))}
+              </span>
+              <span className="mt-2 block text-sm font-semibold">
+                {posterStyle.name}
+              </span>
+              <span className={`block text-xs ${CHROME.muted}`}>
+                {posterStyle.note}
+              </span>
+            </button>
+          ))}
+        </div>
+        {styleNote ? (
+          <p role="status" className="mt-3 text-xs">
+            {styleNote}
+          </p>
+        ) : null}
+      </Panel>
+
+      <Panel
+        title="Typography"
+        subtitle="Type scales that resize the title and supporting text without moving the layout."
+        aside={
+          typeHistory.length ? (
+            <Button variant="ghost" onClick={undoType}>
+              Undo typography
+            </Button>
+          ) : null
+        }
+      >
+        {!hasText(doc) ? (
+          <p className={`text-sm ${CHROME.muted}`}>
+            Add a text layer to apply a type scale.
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {TYPOGRAPHY_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => applyTypePreset(preset)}
+                className={`rounded-lg border border-motive-wood p-2 text-left hover:border-motive-tangerine ${CHROME.focus}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="block font-bold leading-none text-motive-cream"
+                  style={{ fontSize: `${Math.round(20 + preset.titleFactor * 80)}px` }}
+                >
+                  Aa
+                </span>
+                <span className="mt-2 block text-sm font-semibold">
+                  {preset.name}
+                </span>
+                <span className={`block text-xs ${CHROME.muted}`}>
+                  {preset.note}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+        {typeNote ? (
+          <p role="status" className="mt-3 text-xs">
+            {typeNote}
+          </p>
+        ) : null}
+      </Panel>
+
+      <Panel
+        title="Layout"
+        subtitle="Move the text block and accent rules into a new composition; images and panels stay put."
+        aside={
+          layoutHistory.length ? (
+            <Button variant="ghost" onClick={undoLayout}>
+              Undo layout
+            </Button>
+          ) : null
+        }
+      >
+        {!hasText(doc) ? (
+          <p className={`text-sm ${CHROME.muted}`}>
+            Add a text layer to apply a layout.
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {LAYOUT_PRESETS.map((preset) => {
+              const justify =
+                preset.kind === "lower"
+                  ? "justify-end"
+                  : preset.kind === "top"
+                    ? "justify-start"
+                    : "justify-center";
+              const align =
+                preset.kind === "center" ? "self-center" : "self-start";
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyLayoutPreset(preset)}
+                  className={`rounded-lg border border-motive-wood p-2 text-left hover:border-motive-tangerine ${CHROME.focus}`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-14 flex-col gap-1 rounded border border-motive-wood bg-motive-bg p-1.5 ${justify}`}
+                  >
+                    <span className={`h-1.5 w-4/5 bg-motive-tangerine ${align}`} />
+                    <span className={`h-1 w-3/5 bg-motive-cream/70 ${align}`} />
+                    <span className={`h-1 w-2/5 bg-motive-cream/40 ${align}`} />
+                  </span>
+                  <span className="mt-2 block text-sm font-semibold">
+                    {preset.name}
+                  </span>
+                  <span className={`block text-xs ${CHROME.muted}`}>
+                    {preset.note}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {layoutNote ? (
+          <p role="status" className="mt-3 text-xs">
+            {layoutNote}
+          </p>
+        ) : null}
+      </Panel>
+        </>
       ) : null}
     </div>
   );
