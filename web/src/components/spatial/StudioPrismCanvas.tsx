@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
+import { useThemeKey } from './useThemeKey'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { cn } from '@/lib/cn'
 import { makeBeamTexture, makeGlowTexture } from './glow'
@@ -49,6 +50,7 @@ export default function StudioPrismCanvas({
   className,
 }: StudioPrismCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null)
+  const themeKey = useThemeKey()
   const motionEnabledRef = useRef(motionEnabled)
   const pulseImpulseRef = useRef(0)
   const syncLoopRef = useRef<(() => void) | null>(null)
@@ -546,7 +548,7 @@ export default function StudioPrismCanvas({
         container.removeChild(renderer.domElement)
       }
     }
-  }, [onUnsupported])
+  }, [onUnsupported, themeKey]) // themeKey: rebuild the scene so palette, blending and lights follow the theme
 
   return (
     <div

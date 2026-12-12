@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
+import { useThemeKey } from './useThemeKey'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { cn } from '@/lib/cn'
@@ -22,6 +23,7 @@ export default function StudioTimelineCanvas({
   className,
 }: StudioTimelineCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null)
+  const themeKey = useThemeKey()
   const motionRef = useRef(motionEnabled)
   const syncLoopRef = useRef<(() => void) | null>(null)
 
@@ -341,7 +343,7 @@ export default function StudioTimelineCanvas({
       pmrem.dispose()
       disposeThreeScene(scene, renderer)
     }
-  }, [onUnsupported])
+  }, [onUnsupported, themeKey]) // themeKey: rebuild the scene so palette, blending and lights follow the theme
 
   return (
     <div

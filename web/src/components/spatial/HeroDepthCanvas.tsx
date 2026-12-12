@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
+import { useThemeKey } from './useThemeKey'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
@@ -13,6 +14,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
  */
 export default function HeroDepthCanvas({ onUnsupported }: { onUnsupported: () => void }) {
   const hostRef = useRef<HTMLDivElement>(null)
+  const themeKey = useThemeKey()
 
   useEffect(() => {
     const host = hostRef.current
@@ -228,7 +230,7 @@ export default function HeroDepthCanvas({ onUnsupported }: { onUnsupported: () =
       renderer.dispose()
       renderer.domElement.remove()
     }
-  }, [onUnsupported])
+  }, [onUnsupported, themeKey]) // themeKey: rebuild the scene so palette, blending and lights follow the theme
 
   return <div ref={hostRef} className="absolute inset-0" />
 }
