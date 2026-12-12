@@ -171,6 +171,22 @@ export interface EngineAnimateBlock {
   end?: number;
 }
 
+export interface EngineGradient {
+  to: string;
+  angle?: number;
+  kind?: "linear" | "radial";
+}
+
+export interface EngineTexture {
+  kind: "stripes" | "dots" | "grid" | "checker" | "noise";
+  color: string;
+  opacity?: number;
+  scale?: number;
+  angle?: number;
+  /** Draw only the pattern, with no fill underneath. */
+  overlay?: boolean;
+}
+
 export interface EngineRectLayer {
   type: "shape";
   shape: "rect" | "ellipse";
@@ -181,6 +197,8 @@ export interface EngineRectLayer {
   color: string;
   opacity?: number;
   to_opacity?: number;
+  gradient?: EngineGradient;
+  texture?: EngineTexture;
   rotation?: number;
   animate?: EngineAnimateBlock;
 }
