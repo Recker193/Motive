@@ -343,14 +343,19 @@ def _apply_single_op(scene: bpy.types.Scene, op_dict: Any) -> dict[str, Any]:
         loc = _validate_vec3(op_dict.get("location"), "location")
         rot = _validate_vec3(op_dict.get("rotation_deg"), "rotation_deg", min_val=-3600.0, max_val=3600.0)
         cam = scene.camera
-        if cam is None:
-            cam_data = bpy.data.cameras.new(name="MotiveCamera")
-            cam = bpy.data.objects.new(name="MotiveCamera", object_data=cam_data)
-            scene.collection.objects.link(cam)
-            cam["motive"] = 1
+        if cam is None or not _is_motive_object(cam):
+            # Never modify a user-owned camera; create or reuse MotiveCamera.
+            existing_motive_cam = bpy.data.objects.get("MotiveCamera")
+            if existing_motive_cam is not None and existing_motive_cam.type == "CAMERA" and _is_motive_object(existing_motive_cam):
+                cam = existing_motive_cam
+            else:
+                if _motive_object_count() >= MAX_MOTIVE_OBJECTS:
+                    raise BridgeValidationError(f"Motive object limit ({MAX_MOTIVE_OBJECTS}) reached", status=400)
+                cam_data = bpy.data.cameras.new(name="MotiveCamera")
+                cam = bpy.data.objects.new(name="MotiveCamera", object_data=cam_data)
+                scene.collection.objects.link(cam)
+                cam["motive"] = 1
             scene.camera = cam
-        elif not _is_motive_object(cam):
-            raise BridgeValidationError("Active camera is not owned by Motive (motive=1 required)", status=403)
         cam.location = loc
         cam.rotation_euler = Euler([math.radians(a) for a in rot], "XYZ")
         return {"op": op_name, "name": cam.name}

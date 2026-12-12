@@ -113,6 +113,11 @@ def _run_suite(token: str) -> None:
     motive_objs = {o["name"]: o for o in scene["objects"] if o.get("motive")}
     assert "MotiveCube" in motive_objs, motive_objs
     assert motive_objs["MotiveCube"]["color"] == "#E07A1F"
+    assert "MotiveCamera" in motive_objs, "Expected MotiveCamera to be created without touching foreign Camera"
+
+    # 6b. Select op
+    status, _ = _req("POST", "/v1/ops", token=token, body={"ops": [{"op": "select", "names": ["MotiveCube"]}]})
+    assert status == 200
 
     # 7. Snapshot + transform + restore
     status, _ = _req("POST", "/v1/snapshot", token=token)

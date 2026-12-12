@@ -7,6 +7,7 @@ import {
   blenderScene,
   blenderSnapshot,
   blenderStatus,
+  blenderViewport,
   getBridgeToken,
   setBridgeToken,
   type BlenderOp,
@@ -40,6 +41,10 @@ interface SceneDocObject {
 interface SceneDoc {
   schema: "motive.scene/1";
   world_color: string;
+  camera?: {
+    location: [number, number, number];
+    rotation_deg: [number, number, number];
+  };
   objects: SceneDocObject[];
 }
 
@@ -58,6 +63,11 @@ function isSceneDoc(candidate: unknown): candidate is SceneDoc {
   const doc = candidate as Record<string, unknown>;
   if (doc.schema !== "motive.scene/1") return false;
   if (typeof doc.world_color !== "string" || !HEX_RE.test(doc.world_color)) return false;
+  if (doc.camera !== undefined) {
+    if (!doc.camera || typeof doc.camera !== "object") return false;
+    const cam = doc.camera as Record<string, unknown>;
+    if (!isVec3(cam.location) || !isVec3(cam.rotation_deg)) return false;
+  }
   if (!Array.isArray(doc.objects)) return false;
   return doc.objects.every((item) => {
     if (!item || typeof item !== "object") return false;
@@ -83,6 +93,18 @@ function diffSceneToOps(current: SceneDoc, next: SceneDoc): BlenderOp[] {
   const ops: BlenderOp[] = [];
   if (current.world_color.toUpperCase() !== next.world_color.toUpperCase()) {
     ops.push({ op: "set_world_color", color: next.world_color });
+  }
+  if (
+    next.camera &&
+    (!current.camera ||
+      !vec3Equal(current.camera.location, next.camera.location) ||
+      !vec3Equal(current.camera.rotation_deg, next.camera.rotation_deg))
+  ) {
+    ops.push({
+      op: "set_camera",
+      location: next.camera.location,
+      rotation_deg: next.camera.rotation_deg,
+    });
   }
 
   const currentMap = new Map(current.objects.map((o) => [o.name, o]));
@@ -168,8 +190,10 @@ export default function SceneStudio({ publish }: AppProps) {
   const [scene, setScene] = useState<BlenderScene | null>(null);
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [renderUrl, setRenderUrl] = useState<string | null>(null);
+  const [renderEngine, setRenderEngine] = useState<"EEVEE" | "WORKBENCH">("EEVEE");
   const [rendering, setRendering] = useState(false);
   const [busyOp, setBusyOp] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [hasSnapshot, setHasSnapshot] = useState(false);
   const [aiTouched, setAiTouched] = useState(false);
@@ -278,6 +302,14 @@ export default function SceneStudio({ publish }: AppProps) {
     () => ({
       schema: "motive.scene/1",
       world_color: scene?.world_color ?? "#2B1A12",
+      ...(scene?.camera
+        ? {
+            camera: {
+              location: scene.camera.location,
+              rotation_deg: scene.camera.rotation_deg,
+            },
+          }
+        : {}),
       objects: motiveObjects.map((o) => ({
         name: o.name,
         type: o.type,
@@ -289,7 +321,7 @@ export default function SceneStudio({ publish }: AppProps) {
         energy: o.energy,
       })),
     }),
-    [motiveObjects, scene?.world_color],
+    [motiveObjects, scene],
   );
 
   async function runOps(ops: BlenderOp[], logText: string, by: "artist" | "ai" = "artist") {
@@ -299,6 +331,7 @@ export default function SceneStudio({ publish }: AppProps) {
     try {
       await blenderOps(ops);
       await refreshScene();
+      setRevision((r) => r + 1);
       setLog((l) => [...l, { by, text: logText, at: nowLabel() }]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -348,9 +381,24 @@ export default function SceneStudio({ publish }: AppProps) {
     setRendering(true);
     setError(null);
     try {
-      const res = await blenderRender({ width: 960, height: 960, samples: 32, engine: "EEVEE" });
+      const res = await blenderRender({ width: 960, height: 960, samples: 32, engine: renderEngine });
       setRenderUrl(`data:image/png;base64,${res.png_base64}`);
-      setLog((l) => [...l, { by: "artist", text: `Rendered ${res.width}×${res.height}`, at: nowLabel() }]);
+      setLog((l) => [...l, { by: "artist", text: `Rendered ${res.width}×${res.height} (${renderEngine})`, at: nowLabel() }]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setRendering(false);
+    }
+  }
+
+  async function handleViewport() {
+    if (!connected) return;
+    setRendering(true);
+    setError(null);
+    try {
+      const res = await blenderViewport();
+      setRenderUrl(`data:image/png;base64,${res.png_base64}`);
+      setLog((l) => [...l, { by: "artist", text: `Captured viewport (${res.width}×${res.height})`, at: nowLabel() }]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -382,6 +430,7 @@ export default function SceneStudio({ publish }: AppProps) {
         await blenderOps(ops);
       }
       await refreshScene();
+      setRevision((r) => r + 1);
       setHasSnapshot(true);
       setAiTouched(true);
       setLog((l) => [...l, { by: "ai", text: summary, at: nowLabel() }]);
@@ -399,6 +448,7 @@ export default function SceneStudio({ publish }: AppProps) {
     try {
       await blenderRestore();
       await refreshScene();
+      setRevision((r) => r + 1);
       setHasSnapshot(false);
       setAiTouched(false);
       setLog((l) => [...l, { by: "artist", text: "Undid the AI edit", at: nowLabel() }]);
@@ -467,6 +517,12 @@ export default function SceneStudio({ publish }: AppProps) {
                 <Button variant="secondary" disabled={!connected || busyOp} onClick={() => void handleAddPrimitive("plane")}>
                   + Plane
                 </Button>
+                <Button variant="secondary" disabled={!connected || busyOp} onClick={() => void handleAddPrimitive("cylinder")}>
+                  + Cylinder
+                </Button>
+                <Button variant="secondary" disabled={!connected || busyOp} onClick={() => void handleAddPrimitive("cone")}>
+                  + Cone
+                </Button>
                 <Button variant="secondary" disabled={!connected || busyOp} onClick={() => void handleAddLight()}>
                   + Light
                 </Button>
@@ -512,7 +568,7 @@ export default function SceneStudio({ publish }: AppProps) {
 
           {connected && selectedObj ? (
             <ObjectInspector
-              key={selectedObj.name}
+              key={`${selectedObj.name}:${revision}`}
               obj={selectedObj}
               disabled={busyOp}
               onUpdate={(ops, label) => void runOps(ops, label)}
@@ -524,11 +580,34 @@ export default function SceneStudio({ publish }: AppProps) {
             />
           ) : null}
 
+          {connected && scene ? (
+            <WorldCameraPanel
+              key={`world-cam:${revision}`}
+              worldColor={scene.world_color}
+              camera={scene.camera}
+              disabled={busyOp}
+              onApply={(ops, label) => void runOps(ops, label)}
+            />
+          ) : null}
+
           <Panel
             title="Render & Publish"
-            subtitle="Render with Blender EEVEE (960×960) and publish to the shared shelf."
+            subtitle="Capture a quick viewport preview or full 960×960 render and publish to the shared shelf."
             aside={
-              <div className="flex gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Render engine"
+                  disabled={!connected || rendering}
+                  value={renderEngine}
+                  onChange={(e) => setRenderEngine(e.target.value as "EEVEE" | "WORKBENCH")}
+                  className={`rounded-lg border border-motive-wood bg-motive-bg px-2.5 py-2 text-sm text-motive-cream ${CHROME.focus}`}
+                >
+                  <option value="EEVEE">EEVEE</option>
+                  <option value="WORKBENCH">Workbench</option>
+                </select>
+                <Button variant="secondary" disabled={!connected || rendering} onClick={() => void handleViewport()}>
+                  Viewport
+                </Button>
                 <Button disabled={!connected || rendering} busy={rendering} busyLabel="Rendering" onClick={() => void handleRender()}>
                   Render
                 </Button>
@@ -703,5 +782,53 @@ function Vec3Row({
         ))}
       </div>
     </div>
+  );
+}
+
+function WorldCameraPanel({
+  worldColor,
+  camera,
+  disabled,
+  onApply,
+}: {
+  worldColor: string;
+  camera?: { name: string; location: [number, number, number]; rotation_deg: [number, number, number] };
+  disabled: boolean;
+  onApply: (ops: BlenderOp[], label: string) => void;
+}) {
+  const [world, setWorld] = useState(worldColor);
+  const [camLoc, setCamLoc] = useState<[number, number, number]>(camera?.location ?? [5, -5, 4]);
+  const [camRot, setCamRot] = useState<[number, number, number]>(camera?.rotation_deg ?? [60, 0, 45]);
+
+  function applyWorldAndCamera() {
+    const ops: BlenderOp[] = [];
+    if (HEX_RE.test(world)) {
+      ops.push({ op: "set_world_color", color: world });
+    }
+    ops.push({ op: "set_camera", location: camLoc, rotation_deg: camRot });
+    onApply(ops, "Updated world & camera");
+  }
+
+  return (
+    <Panel
+      title="World & Camera"
+      subtitle="Background color and active Motive camera."
+      aside={
+        <Button variant="secondary" disabled={disabled} onClick={applyWorldAndCamera}>
+          Apply
+        </Button>
+      }
+    >
+      <div className="space-y-3">
+        <TextField
+          id="world-color-input"
+          label="World color (#RRGGBB)"
+          value={world}
+          onChange={(e) => setWorld(e.target.value)}
+        />
+        <Vec3Row label="Camera position" values={camLoc} onChange={setCamLoc} idPrefix="cam-pos" />
+        <Vec3Row label="Camera rotation (°)" values={camRot} onChange={setCamRot} idPrefix="cam-rot" />
+      </div>
+    </Panel>
   );
 }
