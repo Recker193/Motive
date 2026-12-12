@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { Badge, Button, CHROME, Panel, TextField } from "../components/ui";
+import { Badge, Button, CHROME, Panel, TextField } from "../components/suite-ui";
 import { downloadDataUrl } from "../lib/lineage";
 import type { AppProps, Origin } from "../suite/types";
 import { BLUESKY_MAX_CHARS, blueskyLength, linkBluesky, postBluesky } from "./bluesky";

@@ -8,7 +8,7 @@ import {
 } from "../lib/api";
 import { downloadDataUrl } from "../lib/lineage";
 import { blobToPngDataUrl, dataUrlToBase64 } from "../lib/raster";
-import { Badge, Button, CHROME, Panel, TextField } from "../components/ui";
+import { Badge, Button, CHROME, Panel, TextField } from "../components/suite-ui";
 import type { NewAsset, SuiteAsset } from "./types";
 
 const MOTIVE_PALETTE = ["#2B1A12", "#E07A1F", "#7A1F2B", "#F3E6D3", "#6B4226"];

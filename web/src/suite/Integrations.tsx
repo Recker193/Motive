@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Badge, Button, CHROME, Panel, TextField } from "../components/ui";
+import { Badge, Button, CHROME, Panel, TextField } from "../components/suite-ui";
 import { cleanOrigin, scrub } from "../publish/connections";
 
 /* ---------------------------------------------------------- provider keys */

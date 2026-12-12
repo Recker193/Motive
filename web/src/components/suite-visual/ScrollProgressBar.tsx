@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { usePrefersReducedMotion } from "../../lib/motion";
+import { usePrefersReducedMotion } from "./motion";
 
 export function ScrollProgressBar() {
   const reduced = usePrefersReducedMotion();

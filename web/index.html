@@ -1,32 +1,49 @@
 <!doctype html>
-<html lang="en" data-theme="dark" data-accent="tangerine">
+<html lang="en" data-theme="light" data-accent="tangerine">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#15100B" />
     <meta
       name="description"
-      content="Motive turns one brief into a concept, references, a rendered poster and an exportable lineage file."
+      content="Motive — a single studio for scripting, generating, and editing content without switching tools."
     />
-    <meta property="og:title" content="Motive — one brief, one poster" />
-    <meta
-      property="og:description"
-      content="Five steps from a written brief to a 1080×1350 poster with a version list and a lineage file."
+    <meta name="theme-color" content="#FBF6ED" />
+    <title>Motive — Content Studio</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..800;1,9..144,300..800&family=Manrope:wght@300..800&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
     />
-    <meta property="og:type" content="website" />
-    <title>Motive — one brief, one poster</title>
     <script>
-      // Apply the saved accent before first paint so the page never flashes.
-      try {
-        var p = JSON.parse(localStorage.getItem("motive:preferences:v1") || "{}");
-        if (p.accent) document.documentElement.dataset.accent = p.accent;
-      } catch (e) {}
+      // Apply stored preferences before first paint so the shell never flashes.
+      (function () {
+        try {
+          var stored = localStorage.getItem("motive:preferences:v1");
+          var prefs = stored ? JSON.parse(stored) : {};
+          var prefersDark =
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var theme =
+            prefs.theme === "light" || prefs.theme === "dark"
+              ? prefs.theme
+              : prefersDark
+                ? "dark"
+                : "light";
+          var root = document.documentElement;
+          root.dataset.theme = theme;
+          root.dataset.accent = prefs.accent || "tangerine";
+          if (prefs.reduceMotion) root.dataset.motion = "reduced";
+          root.style.colorScheme = theme;
+        } catch (error) {
+          /* Preferences are optional; the default light theme stands in. */
+        }
+      })();
     </script>
   </head>
   <body>
     <div id="root"></div>
-    <noscript>Motive needs JavaScript enabled to run the demo flow.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

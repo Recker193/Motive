@@ -15,7 +15,7 @@ import {
   type BlenderScene,
   type BlenderSceneObject,
 } from "../../lib/api";
-import { Badge, Button, CHROME, Panel, TextField } from "../../components/ui";
+import { Badge, Button, CHROME, Panel, TextField } from "../../components/suite-ui";
 import { Copilot } from "../../suite/Copilot";
 import type { AppProps } from "../../suite/types";
 

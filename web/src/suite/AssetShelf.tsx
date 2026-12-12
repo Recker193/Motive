@@ -1,5 +1,5 @@
 import type { SuiteAsset } from "./types";
-import { Badge, CHROME } from "../components/ui";
+import { Badge, CHROME } from "../components/suite-ui";
 
 /** The shared shelf: what every app has published, with who made it and from what. */
 export function AssetShelf({

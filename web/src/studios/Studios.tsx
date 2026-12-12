@@ -42,7 +42,7 @@ import {
   type LayoutPreset,
   type TypographyPreset,
 } from "../lib/typography";
-import { Badge, Button, CHROME, Panel, TextField } from "../components/ui";
+import { Badge, Button, CHROME, Panel, TextField } from "../components/suite-ui";
 import { Copilot } from "../suite/Copilot";
 import { FONT_FAMILY, emSize, fontReady, textWidth } from "./textMetrics";
 import type { AppProps } from "../suite/types";

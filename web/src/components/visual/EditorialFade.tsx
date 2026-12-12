@@ -1,38 +1,28 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { MOTION_CURVES, MOTION_DURATIONS, usePrefersReducedMotion } from "../../lib/motion";
+import { cn } from '@/lib/cn'
 
-export function EditorialFade({
-  children,
-  delay = 0,
-  className = "",
-}: {
-  children: ReactNode;
-  delay?: number;
-  className?: string;
-}) {
-  const reduced = usePrefersReducedMotion();
-  const [visible, setVisible] = useState(reduced);
+interface EditorialFadeProps {
+  direction?: 'bottom' | 'top' | 'radial' | 'edges'
+  className?: string
+}
 
-  useEffect(() => {
-    if (reduced) return;
-    const id = window.setTimeout(() => setVisible(true), Math.max(16, delay));
-    return () => window.clearTimeout(id);
-  }, [delay, reduced]);
+const FADE_CLASSES: Record<NonNullable<EditorialFadeProps['direction']>, string> = {
+  bottom: 'bg-gradient-to-t from-paper via-paper/60 to-transparent',
+  top: 'bg-gradient-to-b from-paper via-paper/55 to-transparent',
+  radial:
+    'bg-[radial-gradient(ellipse_at_center,transparent_35%,var(--surface-page)_92%)]',
+  edges:
+    'bg-[linear-gradient(to_right,var(--surface-page),transparent_14%,transparent_86%,var(--surface-page))]',
+}
 
+/**
+ * Controlled directional or radial fade surface for seamless visual
+ * transitions between layered compositions and background fields.
+ */
+export function EditorialFade({ direction = 'bottom', className }: EditorialFadeProps) {
   return (
     <div
-      className={className}
-      style={
-        reduced
-          ? undefined
-          : {
-              opacity: visible ? 1 : 0,
-              transform: visible ? "translateY(0)" : "translateY(14px)",
-              transition: `opacity ${MOTION_DURATIONS.editorial}ms ${MOTION_CURVES.editorial}, transform ${MOTION_DURATIONS.editorial}ms ${MOTION_CURVES.editorial}`,
-            }
-      }
-    >
-      {children}
-    </div>
-  );
+      aria-hidden="true"
+      className={cn('pointer-events-none absolute inset-0', FADE_CLASSES[direction], className)}
+    />
+  )
 }
