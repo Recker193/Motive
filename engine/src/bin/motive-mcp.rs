@@ -28,7 +28,7 @@ fn tools() -> Value {
     json!([
         {"name": "render_poster", "description": "Render a layered poster to PNG.", "inputSchema": render},
         {"name": "export_svg", "description": "Export the same layers as an editable SVG (vector rects and text).", "inputSchema": render},
-        {"name": "animate_poster", "description": "Animate the layers into a looping GIF (max 720x720). Layers may carry animate:{dx, dy, scale, opacity, start, end}.",
+        {"name": "animate_poster", "description": "Animate the layers into a looping GIF (max 720x720). Layers may carry animate:{dx, dy, scale, opacity, start, end}, or set template (slide-up, slide-left, pop, zoom-in) to animate every layer that has none.",
          "inputSchema": {"type": "object", "required": ["render"], "properties": {
             "render": render, "frames": {"type": "integer", "minimum": 2, "maximum": 48}, "fps": {"type": "integer", "minimum": 1, "maximum": 30}}}},
         {"name": "batch_render", "description": "Content automation: fill {{key}} placeholders in a template render request from each row (max 24) and render each to PNG.",
