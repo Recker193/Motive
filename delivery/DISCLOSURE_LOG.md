@@ -23,6 +23,7 @@ Rules: one row per item; add the row in the same PR that introduces the item; "U
 | gif | 0.14.2 (via image feature `gif`) | https://crates.io/crates/gif/0.14.2 | MIT OR Apache-2.0 | GIF encoding for `/v1/animate` | feat/rust-local-app | Claude Code (AI-assisted) | 2026-12-12 |
 | color_quant | 1.1.0 (via image feature `gif`) | https://crates.io/crates/color_quant/1.1.0 | MIT | Palette quantisation for GIF frames | feat/rust-local-app | Claude Code (AI-assisted) | 2026-12-12 |
 | weezl | 0.1.12 (via image feature `gif`) | https://crates.io/crates/weezl/0.1.12 | MIT OR Apache-2.0 | LZW compression inside GIF | feat/rust-local-app | Claude Code (AI-assisted) | 2026-12-12 |
+| anthropic (Python SDK) | >=2.0,<3.0 | https://pypi.org/project/anthropic/ | MIT | Calls the Claude API for quick chat and the assignment maker in `Hackstage backend Freebuff/backend/app/services/chat.py` | feat/rust-local-app | Claude Code (AI-assisted) | 2026-12-12 |
 
 ## B. Datasets
 
@@ -42,6 +43,7 @@ Rules: one row per item; add the row in the same PR that introduces the item; "U
 | OpenCode (AI coding agent) | session model: big-pickle (provider opencode) | Team member account (local session) | AI-assisted Rust engine scaffold, endpoint stub, tests, and docs | To verify |
 | Codebuff (AI coding agent) | DeepSeek V4.1 Flash | Team member account (local session) | AI-assisted text layers, alpha-blending fix, layer tests, demo fixture, benchmark record and contract/README updates | To verify |
 | Claude Code (AI coding assistant) | Claude Opus 5.5 / Claude Sonnet 5.5 | PRSro (own account) | Project README and idea framing, agent prompts, branch integration/merges, end-to-end checks, engine shape opacity/fade | To verify |
+| Claude API (runtime feature, not a coding tool) | claude-opus-5-5 (configurable `CHAT_MODEL`) | Team member API key in `backend/.env` (never committed) | Quick chat and assignment maker: sends the user's chat text, project file names/tags and task titles to Anthropic when the feature is used; off without a key | To verify |
 
 ## E. AI-generated and AI-assisted parts
 
@@ -62,6 +64,9 @@ Use "AI-generated" when the output was used mostly as produced; "AI-assisted" wh
 | New tests: five `text` unit tests (ink inside the declared box, exact glyph colour, determinism, y-is-top, off-canvas clipping), three text endpoint tests (glyph colour with no ink above `y`, deterministic bytes, 422 for empty/201-char text, size 7/513 and bad colour), the JPEG and WebP layer tests, the 5000x5000-header rejection test and the demo-fixture render test | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | N/A (code) | feat/rust-palette-filter (pending PR) | 2026-12-12 |
 | `engine/src/variants.rs` seeded poster variants `/v1/variants` (six layout archetypes, palette roles with WCAG contrast, fitted type, splitmix64 PRNG), layer `rotation` and `ellipse` shape in `engine/src/lib.rs` and `svg.rs`, MCP tool `poster_variants`, 8 tests, docs | AI-assisted | Claude Code (Claude Opus 5.5 / Sonnet 5.5) | Pending human review (PRSro) | N/A (code) | feat/rust-local-app | 2026-12-12 |
 | `engine/src/blender.rs` and the `blender_*` tools in `engine/src/bin/motive-mcp.rs`: loopback-only HTTP client (std only, no new dependency) for the Motive Bridge add-on, fixed operations, token from `MOTIVE_BLENDER_TOKEN`, 3 tests with a fake bridge | AI-assisted | Claude Code (Claude Sonnet 5.5) | Pending human review (PRSro) | N/A (code) | feat/rust-local-app | 2026-12-12 |
+| Plugins/webhooks, poster check, size pack, brand/template kits, animation templates (`engine/src/plugins.rs`, `check.rs`, `resize.rs`, `kits.rs`, `animate.rs`) | AI-assisted | Claude Code | Pending human review | N/A (code) | feat/rust-local-app | 2026-12-12 |
+| i18n and web kit/plugin UI (`web/src/lib/i18n.ts`, `web/src/App.tsx`); Romanian, French, German, Spanish, Italian strings are machine-written and need a native check | AI-assisted | Claude Code | Pending human review | N/A (code) | feat/rust-local-app | 2026-12-12 |
+| Backend file organiser, tasks/reminders, quick chat and assignment maker (`app/routers/organise.py`, `chat.py`, `app/services/organise.py`, `chat.py`) | AI-assisted | Claude Code | Pending human review | N/A (code) | feat/rust-local-app | 2026-12-12 |
 
 ## F. Pre-event material (ideas, sketches, research, process documents)
 

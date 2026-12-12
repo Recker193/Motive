@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     storage_dir: Path = Path("storage")
     max_upload_size_mb: int = 25
 
+    # Quick chat. Without a key the chat and assignment routes answer 503; nothing else changes.
+    anthropic_api_key: str | None = None
+    chat_model: str = "claude-opus-5-5"
+    # The Rust engine the chat tools and auto-organise talk to (loopback only by default).
+    engine_url: str = "http://127.0.0.1:8787"
+
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",
