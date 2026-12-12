@@ -430,3 +430,23 @@ export async function generateConcept(brief: string): Promise<AiConcept> {
 export async function aiStatus(): Promise<{ server_key: boolean; model: string }> {
   return apiJson<{ server_key: boolean; model: string }>("/settings/ai", { method: "GET" });
 }
+
+export interface AiAssistResponse<T> {
+  summary: string;
+  document: T;
+  model: string;
+}
+
+/** AI co-pilot: Claude edits the app's document; the caller validates and applies it. */
+export async function aiAssist<T>(
+  studio: "vector" | "scene" | "video" | "promo",
+  instruction: string,
+  document: unknown,
+): Promise<AiAssistResponse<T>> {
+  const key = getAiKey();
+  return apiJson<AiAssistResponse<T>>("/ai/assist", {
+    method: "POST",
+    json: { studio, instruction, document },
+    headers: key ? { "X-Motive-AI-Key": key } : {},
+  });
+}

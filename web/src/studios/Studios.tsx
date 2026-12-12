@@ -23,8 +23,10 @@ import {
 import { fileToPngDataUrl, dataUrlToBase64 } from "../lib/raster";
 import { FILTERS, downloadDataUrl } from "../lib/lineage";
 import { Badge, Button, CHROME, Panel, TextField } from "../components/ui";
+import { Copilot } from "../suite/Copilot";
+import type { AppProps } from "../suite/types";
 
-type Tab = "design" | "color" | "automate" | "agents";
+export type Tab = "design" | "color" | "automate" | "agents";
 
 const TABS: { id: Tab; label: string; hint: string }[] = [
   { id: "design", label: "Design", hint: "Layers, vector export" },
@@ -246,12 +248,48 @@ function Slider({
   );
 }
 
+const LAYER_TYPES = new Set(["shape", "text", "image"]);
+
+/** Shape check for an AI-edited document before it replaces the artist's. */
+export function isRenderRequest(v: unknown): v is EngineRenderRequest {
+  if (!v || typeof v !== "object") return false;
+  const d = v as Record<string, unknown>;
+  return (
+    typeof d.width === "number" &&
+    typeof d.height === "number" &&
+    typeof d.background === "string" &&
+    Array.isArray(d.layers) &&
+    d.layers.every(
+      (l) =>
+        l &&
+        typeof l === "object" &&
+        LAYER_TYPES.has((l as { type?: string }).type ?? "") &&
+        typeof (l as { x?: unknown }).x === "number" &&
+        typeof (l as { y?: unknown }).y === "number",
+    )
+  );
+}
+
+interface LogEntry {
+  by: "artist" | "ai";
+  text: string;
+  at: string;
+}
+
 export default function Studios({
   seed,
+  only,
+  publish,
 }: {
   seed: EngineRenderRequest | null;
+  /** Which studio tabs this app shows (the suite splits them into separate apps). */
+  only?: Tab[];
+  publish?: AppProps["publish"];
 }) {
-  const [tab, setTab] = useState<Tab>("design");
+  const tabs = only ? TABS.filter((t) => only.includes(t.id)) : TABS;
+  const [tab, setTab] = useState<Tab>(tabs[0]?.id ?? "design");
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const [beforeAi, setBeforeAi] = useState<EngineRenderRequest | null>(null);
   const [doc, setDoc] = useState<EngineRenderRequest>(seed ?? EMPTY_DOC);
   const [selected, setSelected] = useState(0);
   const [preview, setPreview] = useState<string | null>(null);
@@ -392,7 +430,7 @@ export default function Studios({
   return (
     <div className="space-y-6">
       <nav className="flex flex-wrap gap-2" aria-label="Studios">
-        {TABS.map((t) => (
+        {(tabs.length > 1 ? tabs : []).map((t) => (
           <button
             key={t.id}
             type="button"
@@ -434,6 +472,79 @@ export default function Studios({
         <div className="grid gap-6 lg:grid-cols-[1fr_1.1fr]">
           {canvas}
           {tab === "design" ? (
+            <div className="space-y-4">
+            <Copilot
+              studio="vector"
+              document={doc}
+              validate={isRenderRequest}
+              suggestions={[
+                "Add a bold title and a tangerine accent bar",
+                "Make it feel like a velvet jazz-club poster",
+                "Tidy the layout to a clean grid",
+              ]}
+              onApply={(next, summary) => {
+                setBeforeAi(doc);
+                setDoc(next);
+                setSelected(0);
+                setLog((l) => [...l, { by: "ai", text: summary, at: new Date().toLocaleTimeString() }]);
+              }}
+            />
+            <Panel
+              title="Collaboration log"
+              subtitle="Who changed what. The AI never overwrites without an undo."
+              aside={
+                <div className="flex gap-2">
+                  {beforeAi ? (
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        setDoc(beforeAi);
+                        setBeforeAi(null);
+                        setLog((l) => [...l, { by: "artist", text: "Undid the AI edit", at: new Date().toLocaleTimeString() }]);
+                      }}
+                    >
+                      Undo AI edit
+                    </Button>
+                  ) : null}
+                  {publish ? (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        void engineRender(doc)
+                          .then((r) => {
+                            const aiTouched = log.some((e) => e.by === "ai");
+                            publish({
+                              name: `2D design ${new Date().toLocaleTimeString()}`,
+                              kind: "image",
+                              url: `data:image/png;base64,${r.image}`,
+                              origin: aiTouched ? "ai" : "artist",
+                              app: "vector",
+                            });
+                            setLog((l) => [...l, { by: "artist", text: "Published to the shelf", at: new Date().toLocaleTimeString() }]);
+                          })
+                          .catch((cause) => setError(errorText(cause)));
+                      }}
+                    >
+                      Publish to shelf
+                    </Button>
+                  ) : null}
+                </div>
+              }
+            >
+              {log.length ? (
+                <ol className="space-y-1 text-sm">
+                  {log.map((e, i) => (
+                    <li key={i} className="flex gap-2">
+                      <Badge tone={e.by === "ai" ? "accent" : "neutral"}>{e.by}</Badge>
+                      <span className="flex-1">{e.text}</span>
+                      <span className={CHROME.muted}>{e.at}</span>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className={`text-sm ${CHROME.muted}`}>Edit by hand or ask the AI; both show up here.</p>
+              )}
+            </Panel>
             <DesignPanel
               doc={doc}
               setDoc={setDoc}
@@ -445,6 +556,7 @@ export default function Studios({
               moveLayer={moveLayer}
               onError={setError}
             />
+            </div>
           ) : (
             <ColorMotionPanel
               doc={doc}

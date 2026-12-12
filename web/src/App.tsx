@@ -41,6 +41,18 @@ import {
 } from "./components/ui";
 import { PageFooter, Wordmark } from "./components/Brand";
 import Studios from "./studios/Studios";
+import SceneStudio from "./studios/scene/SceneStudio";
+import VideoStudio from "./studios/video/VideoStudio";
+import { AssetShelf } from "./suite/AssetShelf";
+import type { AppId, NewAsset, SuiteAsset } from "./suite/types";
+
+const APPS: { id: AppId; label: string }[] = [
+  { id: "vector", label: "2D" },
+  { id: "scene", label: "3D" },
+  { id: "video", label: "Video" },
+  { id: "promo", label: "Promo" },
+  { id: "settings", label: "Settings" },
+];
 
 const STEPS: readonly StepInfo[] = [
   { id: 1, label: "Idea" },
@@ -181,7 +193,13 @@ export default function App() {
   const [concept, setConcept] = useState<Concept | null>(null);
   const [conceptBusy, setConceptBusy] = useState(false);
   const [conceptBy, setConceptBy] = useState<string | null>(null);
-  const [mode, setMode] = useState<"workflow" | "studios">("workflow");
+  const [mode, setMode] = useState<AppId>("vector");
+  const [shelf, setShelf] = useState<SuiteAsset[]>([]);
+  const publish = (asset: NewAsset): SuiteAsset => {
+    const stored = { ...asset, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
+    setShelf((current) => [...current, stored]);
+    return stored;
+  };
   const [references, setReferences] = useState<Reference[]>([]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [generatingRef, setGeneratingRef] = useState(false);
@@ -630,21 +648,21 @@ export default function App() {
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-motive-wood/60 pb-6">
           <Wordmark compact />
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <div className="flex rounded-lg border border-motive-wood p-0.5" role="group" aria-label="Mode">
-              {(["workflow", "studios"] as const).map((m) => (
+            <nav className="flex rounded-lg border border-motive-wood p-0.5" aria-label="Apps">
+              {APPS.map((a) => (
                 <button
-                  key={m}
+                  key={a.id}
                   type="button"
-                  aria-pressed={mode === m}
-                  onClick={() => setMode(m)}
-                  className={`rounded-md px-3 py-1 font-semibold capitalize ${CHROME.focus} ${
-                    mode === m ? "bg-motive-tangerine text-motive-bg" : "text-motive-cream/80"
+                  aria-pressed={mode === a.id}
+                  onClick={() => setMode(a.id)}
+                  className={`rounded-md px-3 py-1 font-semibold ${CHROME.focus} ${
+                    mode === a.id ? "bg-motive-tangerine text-motive-bg" : "text-motive-cream/80"
                   }`}
                 >
-                  {m}
+                  {a.label}
                 </button>
               ))}
-            </div>
+            </nav>
             {conceptBy ? (
               <Badge tone={conceptBy.startsWith("AI") ? "accent" : "mock"}>{conceptBy}</Badge>
             ) : null}
@@ -653,12 +671,33 @@ export default function App() {
           </div>
         </header>
 
-        {mode === "studios" ? (
-          <div className="mt-6">
-            <Studios seed={studioSeed} />
+        {mode !== "promo" ? (
+          <div className="mt-6 space-y-6">
+            {mode === "vector" ? (
+              <Studios seed={studioSeed} only={["design"]} publish={publish} />
+            ) : mode === "scene" ? (
+              <SceneStudio assets={shelf} publish={publish} />
+            ) : mode === "video" ? (
+              <VideoStudio assets={shelf} publish={publish} />
+            ) : (
+              <Studios seed={null} only={["agents"]} />
+            )}
+            {mode !== "settings" ? (
+              <Panel title="Shelf" subtitle="Work shared between the apps, with who made it and what it came from.">
+                <AssetShelf assets={shelf} />
+              </Panel>
+            ) : null}
           </div>
         ) : (
           <>
+        <Panel
+          title="Promo"
+          subtitle="The promotional layer: turn the project into posts from a reference prompt (AI with your key, or the labelled offline concept)."
+        >
+          <p className={`text-sm ${CHROME.muted}`}>
+            Brief → concept → reference → poster versions → motion and soundtrack, then batch posts below.
+          </p>
+        </Panel>
         <div className="mt-6">
           <Stepper steps={STEPS} current={step} furthest={furthest} onSelect={setStep} />
         </div>
@@ -1159,6 +1198,9 @@ export default function App() {
               ) : null}
             </section>
           </aside>
+        </div>
+        <div className="mt-6">
+          <Studios seed={studioSeed} only={["automate"]} publish={publish} />
         </div>
           </>
         )}
