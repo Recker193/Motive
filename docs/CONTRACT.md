@@ -194,10 +194,26 @@ All rows are validated before any is rendered; a bad row → 422 with `details.r
 ### MCP server (`motive-mcp`, for agents)
 
 `cargo build --release` also builds `engine/target/release/motive-mcp`, an MCP server over stdio with the
-tools `render_poster`, `export_svg`, `animate_poster`, `batch_render` and `extract_palette`. They take the same
-JSON as the endpoints above and run the same code (`engine::call`), with no network. Results are written to
+tools `render_poster`, `export_svg`, `animate_poster`, `batch_render`, `poster_variants` and `extract_palette`.
+They take the same JSON as the endpoints above and run the same code (`engine::call`), with no network. Results are written to
 `$MOTIVE_MCP_OUT` (default `./motive-out`); stills are also returned inline as PNG. An `"image"` value
 `"file:/path/to.png"` is read from disk. The repo's `.mcp.json` registers it for Claude Code (build first).
+
+#### Blender tools (live link to the user's Blender)
+
+`blender_status`, `blender_scene`, `blender_ops`, `blender_render`, `blender_viewport`, `blender_snapshot`,
+`blender_restore` forward a fixed set of calls to the **Motive Bridge** add-on running inside the user's Blender
+(`blender/motive_bridge.py`, see its README for the protocol). They are the only MCP tools that use the network, and only
+to `127.0.0.1`.
+
+- Start the bridge in Blender (N-panel > Motive > Start), copy the token, and give it to the MCP server **through the
+  environment**: `export MOTIVE_BLENDER_TOKEN=...` before launching your agent (and `MOTIVE_BLENDER_PORT` if not 8788).
+  The token is per session and rotates, so don't commit it; it is never taken from tool arguments and never printed.
+- `blender_status` needs no token. Every other call sends it as `X-Motive-Token`.
+- Only the documented fields are forwarded (`ops`, and `width`/`height`/`samples`/`engine` for renders). The bridge refuses to
+  change or delete objects Motive did not create (`motive=1`), returning 403, which the tool reports as an error.
+- Renders and viewport captures are saved to `$MOTIVE_MCP_OUT` and returned inline as PNG.
+- Typical agent loop: `blender_status` -> `blender_snapshot` -> `blender_ops` -> `blender_render` (-> `blender_restore` to undo).
 
 ### Reference fixture
 

@@ -174,6 +174,13 @@ fn mcp_server_lists_tools_and_renders_to_a_file() {
             "animate_poster",
             "batch_render",
             "poster_variants",
+            "blender_status",
+            "blender_scene",
+            "blender_ops",
+            "blender_render",
+            "blender_viewport",
+            "blender_snapshot",
+            "blender_restore",
             "extract_palette"
         ]
     );
@@ -379,4 +386,251 @@ async fn variants_reject_bad_input() {
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{field}: {body}");
         assert_eq!(body["error"]["details"]["field"], field);
     }
+}
+
+// ---- Blender MCP tools against a fake Motive Bridge -------------------------------
+
+type Seen = std::sync::Arc<std::sync::Mutex<Vec<(String, String, String, String, String)>>>;
+
+/// Serves `connections` requests on an ephemeral loopback port, answering by path, and
+/// records (method, path, host header, token header, body) for each.
+fn fake_bridge(connections: usize) -> (u16, Seen, std::thread::JoinHandle<()>) {
+    use std::io::Read;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let seen: Seen = Default::default();
+    let log = seen.clone();
+    let handle = std::thread::spawn(move || {
+        for _ in 0..connections {
+            let (mut sock, _) = listener.accept().unwrap();
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 4096];
+            let (head_end, len) = loop {
+                let n = sock.read(&mut chunk).unwrap();
+                buf.extend_from_slice(&chunk[..n]);
+                if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let head = String::from_utf8_lossy(&buf[..i]).to_lowercase();
+                    let len = head
+                        .lines()
+                        .find_map(|l| l.strip_prefix("content-length:"))
+                        .map_or(0, |v| v.trim().parse::<usize>().unwrap());
+                    if buf.len() >= i + 4 + len {
+                        break (i, len);
+                    }
+                }
+            };
+            let head = String::from_utf8_lossy(&buf[..head_end]).to_string();
+            let header = |name: &str| {
+                head.lines()
+                    .find_map(|l| {
+                        l.to_lowercase()
+                            .strip_prefix(&format!("{name}:"))
+                            .map(|v| v.trim().to_string())
+                    })
+                    .unwrap_or_default()
+            };
+            let mut first = head.lines().next().unwrap().split_whitespace();
+            let (method, path) = (
+                first.next().unwrap().to_string(),
+                first.next().unwrap().to_string(),
+            );
+            let body = String::from_utf8_lossy(&buf[head_end + 4..head_end + 4 + len]).to_string();
+            log.lock().unwrap().push((
+                method,
+                path.clone(),
+                header("host"),
+                header("x-motive-token"),
+                body.clone(),
+            ));
+            let (status, reply) = match path.as_str() {
+                "/v1/status" => (
+                    200,
+                    json!({"blender": "4.2.0", "scene": "Scene", "auth_required": true}),
+                ),
+                "/v1/scene" => (200, json!({"objects": [{"name": "Cube", "motive": true}]})),
+                "/v1/ops" if body.contains("Foreign") => {
+                    (403, json!({"error": "not owned by Motive"}))
+                }
+                "/v1/ops" => (200, json!({"ok": true, "applied": 1})),
+                "/v1/render" => {
+                    let mut png = Vec::new();
+                    image::DynamicImage::new_rgba8(16, 16)
+                        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+                        .unwrap();
+                    (
+                        200,
+                        json!({"png_base64": STANDARD.encode(png), "width": 16, "height": 16}),
+                    )
+                }
+                _ => (404, json!({"error": "nope"})),
+            };
+            let payload = reply.to_string();
+            let resp = format!(
+                "HTTP/1.0 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{payload}",
+                payload.len()
+            );
+            sock.write_all(resp.as_bytes()).unwrap();
+        }
+    });
+    (port, seen, handle)
+}
+
+struct Mcp {
+    child: std::process::Child,
+    stdin: std::process::ChildStdin,
+    lines: std::io::Lines<BufReader<std::process::ChildStdout>>,
+    id: u64,
+}
+
+impl Mcp {
+    fn start(envs: &[(&str, String)]) -> Self {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_motive-mcp"));
+        cmd.env_remove("MOTIVE_BLENDER_TOKEN")
+            .env_remove("MOTIVE_BLENDER_PORT");
+        for (k, v) in envs {
+            cmd.env(k, v);
+        }
+        let mut child = cmd
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdin = child.stdin.take().unwrap();
+        let lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        Mcp {
+            child,
+            stdin,
+            lines,
+            id: 0,
+        }
+    }
+    fn call(&mut self, tool: &str, args: Value) -> Value {
+        self.id += 1;
+        let msg = json!({"jsonrpc": "2.0", "id": self.id, "method": "tools/call",
+                         "params": {"name": tool, "arguments": args}});
+        writeln!(self.stdin, "{msg}").unwrap();
+        serde_json::from_str(&self.lines.next().unwrap().unwrap()).unwrap()
+    }
+}
+
+impl Drop for Mcp {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+    }
+}
+
+#[test]
+fn blender_tools_forward_fixed_calls_to_the_bridge_with_the_token() {
+    let out = std::env::temp_dir().join(format!("motive-blender-test-{}", std::process::id()));
+    let (port, seen, bridge) = fake_bridge(5);
+    let mut mcp = Mcp::start(&[
+        ("MOTIVE_BLENDER_PORT", port.to_string()),
+        ("MOTIVE_BLENDER_TOKEN", "s3cret-token".into()),
+        ("MOTIVE_MCP_OUT", out.display().to_string()),
+    ]);
+
+    let status = mcp.call("blender_status", json!({}));
+    assert_eq!(status["result"]["isError"], false, "{status}");
+    assert!(
+        status["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("4.2.0")
+    );
+
+    let scene = mcp.call("blender_scene", json!({}));
+    assert!(
+        scene["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Cube")
+    );
+
+    let ops = mcp.call(
+        "blender_ops",
+        json!({"ops": [{"op": "add_primitive", "kind": "cube"}], "evil": "x"}),
+    );
+    assert_eq!(ops["result"]["isError"], false, "{ops}");
+
+    let denied = mcp.call(
+        "blender_ops",
+        json!({"ops": [{"op": "delete", "name": "Foreign"}]}),
+    );
+    assert_eq!(denied["result"]["isError"], true);
+    let msg = denied["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        msg.contains("403") && !msg.contains("s3cret-token"),
+        "{msg}"
+    );
+
+    let render = mcp.call(
+        "blender_render",
+        json!({"width": 16, "height": 16, "script": "import os"}),
+    );
+    assert_eq!(render["result"]["isError"], false, "{render}");
+    let content = render["result"]["content"].as_array().unwrap();
+    assert_eq!(content[1]["type"], "image");
+    let text = content[0]["text"].as_str().unwrap();
+    let path = text.rsplit(" to ").next().unwrap();
+    assert!(
+        std::fs::metadata(path).unwrap().len() > 0,
+        "PNG written to {path}"
+    );
+
+    drop(mcp);
+    bridge.join().unwrap();
+    let seen = seen.lock().unwrap();
+    let host = format!("127.0.0.1:{port}");
+    assert!(
+        seen.iter().all(|r| r.2 == host),
+        "always loopback Host: {seen:?}"
+    );
+    assert_eq!(seen[0].3, "", "status is sent without the token");
+    assert!(seen[1..].iter().all(|r| r.3 == "s3cret-token"));
+    assert_eq!(
+        seen[2].4, r#"{"ops":[{"kind":"cube","op":"add_primitive"}]}"#,
+        "only ops are forwarded"
+    );
+    assert!(
+        !seen[4].4.contains("script"),
+        "unknown render fields are dropped: {}",
+        seen[4].4
+    );
+    let _ = std::fs::remove_dir_all(out);
+}
+
+#[test]
+fn blender_tools_explain_missing_token_and_missing_bridge() {
+    // No token set: refused before any connection is attempted.
+    let mut mcp = Mcp::start(&[("MOTIVE_BLENDER_PORT", "9".into())]);
+    let r = mcp.call("blender_scene", json!({}));
+    assert_eq!(r["result"]["isError"], true);
+    assert!(
+        r["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("MOTIVE_BLENDER_TOKEN")
+    );
+
+    // Token set, nothing listening: a clear hint, not a hang.
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = closed.local_addr().unwrap().port();
+    drop(closed);
+    let mut mcp = Mcp::start(&[
+        ("MOTIVE_BLENDER_PORT", port.to_string()),
+        ("MOTIVE_BLENDER_TOKEN", "t".into()),
+    ]);
+    let r = mcp.call("blender_status", json!({}));
+    assert_eq!(r["result"]["isError"], true);
+    assert!(
+        r["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Motive Bridge")
+    );
+
+    // A token that could inject headers is rejected outright.
+    let mut mcp = Mcp::start(&[("MOTIVE_BLENDER_TOKEN", "a\r\nX-Evil: 1".into())]);
+    let r = mcp.call("blender_status", json!({}));
+    assert_eq!(r["result"]["isError"], true);
 }

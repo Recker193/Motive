@@ -16,6 +16,7 @@ use std::io::Cursor;
 
 mod animate;
 mod batch;
+pub mod blender;
 pub mod filter;
 pub mod grade;
 pub mod palette;

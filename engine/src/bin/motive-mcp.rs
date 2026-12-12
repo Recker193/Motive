@@ -1,6 +1,8 @@
 //! Motive engine as an MCP server (stdio, JSON-RPC 2.0, one message per line), so
 //! an agent (Claude Code, OpenCode, ...) can render, export, animate and batch
-//! posters with the same validation as the HTTP engine. No network, no state.
+//! posters with the same validation as the HTTP engine. No state. The `blender_*` tools are
+//! the one exception to "no network": they call the Motive Bridge add-on on 127.0.0.1 only
+//! (see `engine::blender`; token from `MOTIVE_BLENDER_TOKEN`).
 //!
 //! Outputs are written to `$MOTIVE_MCP_OUT` (default `./motive-out`) and the tool
 //! result gives the file path (plus the PNG itself for stills). In any tool input,
@@ -39,6 +41,23 @@ fn tools() -> Value {
             "image": {"type": "string", "description": "file:/path/to/photo or base64"},
             "seed": {"type": "integer", "minimum": 0}, "count": {"type": "integer", "minimum": 1, "maximum": 12},
             "width": {"type": "integer"}, "height": {"type": "integer"}}}},
+        {"name": "blender_status", "description": "Is the user's Blender running the Motive Bridge add-on? Returns Blender version, file and scene. Needs no token.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "blender_scene", "description": "List the objects in the user's live Blender scene (name, type, transform, colour, and motive=true for objects Motive created). Needs MOTIVE_BLENDER_TOKEN.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "blender_ops", "description": "Edit the live Blender scene as ONE undo step. Ops: add_primitive{kind: cube|sphere|plane|cylinder|cone, name?, location?, rotation_deg?, scale?, color?}, set_transform{name, location?, rotation_deg?, scale?}, set_color{name, color:'#rrggbb'}, add_light{kind: point|sun|area, location, energy, color?}, delete{name}, select{names}, set_world_color{color}, set_camera{location, rotation_deg}. Only objects Motive created (motive=1) can be changed or deleted; the user's own objects are refused (403). Max 200 ops per call.",
+         "inputSchema": {"type": "object", "required": ["ops"], "properties": {
+            "ops": {"type": "array", "maxItems": 200, "items": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}}}}}}},
+        {"name": "blender_render", "description": "Render the live Blender scene to a PNG (saved to the output folder and returned). Blender's UI is busy while it renders, so keep it small.",
+         "inputSchema": {"type": "object", "properties": {
+            "width": {"type": "integer", "minimum": 16, "maximum": 1920}, "height": {"type": "integer", "minimum": 16, "maximum": 1920},
+            "samples": {"type": "integer", "minimum": 1, "maximum": 128}, "engine": {"type": "string", "enum": ["EEVEE", "WORKBENCH"]}}}},
+        {"name": "blender_viewport", "description": "Quick low-resolution capture of the Blender scene as PNG (fast preview).",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "blender_snapshot", "description": "Remember every object Motive created, so blender_restore can undo later AI edits.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "blender_restore", "description": "Put the Motive-created objects back to the last blender_snapshot.",
+         "inputSchema": {"type": "object", "properties": {}}},
         {"name": "extract_palette", "description": "Dominant colours of an image as #rrggbb.",
          "inputSchema": {"type": "object", "required": ["image"], "properties": {
             "image": {"type": "string", "description": "file:/path/to/image or base64"}, "count": {"type": "integer", "minimum": 1, "maximum": 8}}}}
@@ -86,8 +105,58 @@ fn b64(v: &Value) -> Result<Vec<u8>, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Tools that talk to the user's live Blender through the Motive Bridge add-on. Only the
+/// fixed operations below are forwarded, with only the documented fields.
+fn blender_tool(name: &str, args: &Value) -> Result<Vec<Value>, String> {
+    let bridge = engine::blender::Bridge::from_env()?;
+    let text = |s: String| json!({"type": "text", "text": s});
+    let (status, body) = match name {
+        "blender_status" => bridge.request("GET", "/v1/status", None, false)?,
+        "blender_scene" => bridge.request("GET", "/v1/scene", None, true)?,
+        "blender_viewport" => bridge.request("GET", "/v1/viewport", None, true)?,
+        "blender_snapshot" => bridge.request("POST", "/v1/snapshot", Some(&json!({})), true)?,
+        "blender_restore" => bridge.request("POST", "/v1/restore", Some(&json!({})), true)?,
+        "blender_ops" => {
+            let ops = args["ops"]
+                .as_array()
+                .filter(|o| !o.is_empty())
+                .ok_or("ops must be a non-empty array")?;
+            bridge.request("POST", "/v1/ops", Some(&json!({ "ops": ops })), true)?
+        }
+        "blender_render" => {
+            let mut req = serde_json::Map::new();
+            for key in ["width", "height", "samples", "engine"] {
+                if let Some(v) = args.get(key) {
+                    req.insert(key.into(), v.clone());
+                }
+            }
+            bridge.request("POST", "/v1/render", Some(&Value::Object(req)), true)?
+        }
+        _ => return Err(format!("unknown tool {name}")),
+    };
+    if status >= 400 {
+        return Err(format!("Blender bridge error {status}: {body}"));
+    }
+    if body["png_base64"].is_string() {
+        let path = save("png", &b64(&body["png_base64"])?)?;
+        return Ok(vec![
+            text(format!(
+                "Saved {}x{} PNG from Blender to {}",
+                body["width"],
+                body["height"],
+                path.display()
+            )),
+            json!({"type": "image", "mimeType": "image/png", "data": body["png_base64"]}),
+        ]);
+    }
+    Ok(vec![text(body.to_string())])
+}
+
 /// Run one tool; Ok = MCP content list, Err = message for an isError result.
 fn call_tool(name: &str, mut args: Value) -> Result<Vec<Value>, String> {
+    if name.starts_with("blender_") {
+        return blender_tool(name, &args);
+    }
     inline_files(&mut args)?;
     let endpoint = match name {
         "render_poster" => "render",

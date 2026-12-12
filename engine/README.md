@@ -180,7 +180,7 @@ Request:
 - **Colour grade**: image layers take `"grade": {exposure, contrast, saturation, temperature, vignette}`.
 - **`POST /v1/svg`**: the layer stack as an editable SVG (vector rects, outlined text, embedded images).
 - **`POST /v1/batch`**: `{template, rows}` → one PNG per row, `{{key}}` placeholders filled from each row.
-- **`motive-mcp`**: the same tools for agents over MCP stdio.
+- **`motive-mcp`**: the same tools for agents over MCP stdio, plus `blender_*` tools that drive the user's live Blender through the Motive Bridge add-on (loopback only; token via `MOTIVE_BLENDER_TOKEN`, see `docs/CONTRACT.md`).
   `claude mcp add motive -- "$PWD/target/release/motive-mcp"` (or use the repo's `.mcp.json`).
 
 Shapes and limits: `docs/CONTRACT.md`. Tests: `tests/studios.rs` (includes a stdio MCP round trip).
