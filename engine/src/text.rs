@@ -81,6 +81,51 @@ pub(crate) fn measure(text: &str, size: f32) -> Result<TextMetrics, ApiError> {
     })
 }
 
+/// The same text as vector outlines: one SVG path `d` string in canvas pixels,
+/// with the same layout and box geometry as [`draw_text`]. Outlines render
+/// identically in every viewer, with no font to install.
+pub(crate) fn svg_path(text: &str, x: i64, y: i64, size: f32) -> Result<String, ApiError> {
+    use ab_glyph::OutlineCurve::{Cubic, Line, Quad};
+    use std::fmt::Write as _;
+    let font = font()?;
+    let scale = PxScale::from(size);
+    let scaled = font.as_scaled(scale);
+    let (glyphs, _) = layout_line(&scaled, text, scale);
+    let (sx, sy) = (scaled.h_scale_factor(), scaled.v_scale_factor());
+    let baseline = y as f32 + scaled.ascent();
+    let mut d = String::new();
+    for glyph in glyphs {
+        let Some(outline) = font.outline(glyph.id) else {
+            continue;
+        };
+        let ox = x as f32 + glyph.position.x;
+        let pt = |p: ab_glyph::Point| (ox + p.x * sx, baseline - p.y * sy);
+        let mut last = None;
+        for curve in &outline.curves {
+            let (start, rest): (_, Vec<_>) = match *curve {
+                Line(a, b) => (a, vec![b]),
+                Quad(a, b, c) => (a, vec![b, c]),
+                Cubic(a, b, c, e) => (a, vec![b, c, e]),
+            };
+            if last != Some(start) {
+                let (px, py) = pt(start);
+                let _ = write!(d, "M{px:.2} {py:.2}");
+            }
+            d.push(match rest.len() {
+                1 => 'L',
+                2 => 'Q',
+                _ => 'C',
+            });
+            for p in &rest {
+                let (px, py) = pt(*p);
+                let _ = write!(d, "{px:.2} {py:.2} ");
+            }
+            last = rest.last().copied();
+        }
+    }
+    Ok(d)
+}
+
 /// Draw `text` with its box top-left at (`x`, `y`). Left-aligned and kerned;
 /// no wrapping. Pixels landing off-canvas are skipped.
 pub(crate) fn draw_text(

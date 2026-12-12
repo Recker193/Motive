@@ -15,8 +15,11 @@ use serde_json::{Value, json};
 use std::io::Cursor;
 
 mod animate;
+mod batch;
 pub mod filter;
+pub mod grade;
 pub mod palette;
+mod svg;
 mod text;
 
 const MAX_DIMENSION: u32 = 4096;
@@ -34,6 +37,8 @@ pub fn app() -> Router {
         .route("/v1/filter", post(filter::handle))
         .route("/v1/palette", post(palette::handle))
         .route("/v1/animate", post(animate::handle))
+        .route("/v1/svg", post(svg::handle))
+        .route("/v1/batch", post(batch::handle))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
@@ -72,6 +77,9 @@ pub enum Layer {
         /// 1.0..=4.0, default 1.0: zoom into the centre of the image inside its own box.
         #[serde(default)]
         zoom: Option<f32>,
+        /// Colour grade applied after `filter`.
+        #[serde(default)]
+        grade: Option<grade::Grade>,
         #[serde(default)]
         animate: Option<animate::Animate>,
     },
@@ -194,26 +202,48 @@ async fn render(
     payload: Result<Json<RenderRequest>, JsonRejection>,
 ) -> Result<Json<RenderResponse>, ApiError> {
     let Json(req) = payload.map_err(map_json_rejection)?;
-    validate_render_request(&req)?;
-    let canvas = compose(&req)?;
+    render_sync(&req).map(Json)
+}
 
-    let mut buf = Cursor::new(Vec::new());
-    image::DynamicImage::ImageRgba8(canvas)
-        .write_to(&mut buf, ImageFormat::Png)
-        .map_err(|e| {
-            ApiError::new(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "RENDER_ERROR",
-                format!("failed to encode PNG: {e}"),
-            )
-        })?;
-
-    let encoded = STANDARD.encode(buf.into_inner());
-    Ok(Json(RenderResponse {
-        image: encoded,
+fn render_sync(req: &RenderRequest) -> Result<RenderResponse, ApiError> {
+    validate_render_request(req)?;
+    let canvas = compose(req)?;
+    Ok(RenderResponse {
+        image: encode_png_base64(&canvas)?,
         width: req.width,
         height: req.height,
-    }))
+    })
+}
+
+/// Run an endpoint without HTTP, with the same validation and JSON shapes as the
+/// routes. Used by the MCP server (`src/bin/motive-mcp.rs`). On error returns
+/// the HTTP status and the `{"error": {...}}` body.
+pub fn call(endpoint: &str, body: Value) -> Result<Value, (u16, Value)> {
+    fn parse<T: serde::de::DeserializeOwned>(body: Value) -> Result<T, ApiError> {
+        serde_json::from_value(body)
+            .map_err(|e| ApiError::new(StatusCode::BAD_REQUEST, "BAD_REQUEST", e.to_string()))
+    }
+    fn to_value<T: Serialize>(v: T) -> Value {
+        serde_json::to_value(v).expect("response types serialise")
+    }
+    let result = match endpoint {
+        "render" => parse(body).and_then(|r| render_sync(&r)).map(to_value),
+        "svg" => parse(body).and_then(|r| svg::run(&r)).map(to_value),
+        "animate" => parse(body).and_then(|r| animate::run(&r)).map(to_value),
+        "palette" => parse(body).and_then(palette::run).map(to_value),
+        "batch" => parse(body).and_then(|r| batch::run(&r)).map(to_value),
+        _ => Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            format!("unknown endpoint {endpoint}"),
+        )),
+    };
+    result.map_err(|e| {
+        (
+            e.status.as_u16(),
+            json!({"error": {"code": e.code, "message": e.message, "details": e.details}}),
+        )
+    })
 }
 
 /// Draw the background and every layer in order. Callers validate first.
@@ -238,28 +268,9 @@ pub(crate) fn compose(req: &RenderRequest) -> Result<RgbaImage, ApiError> {
 
 fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(), ApiError> {
     match layer {
-        Layer::Image {
-            image,
-            x,
-            y,
-            w,
-            h,
-            filter,
-            fit,
-            zoom,
-            ..
-        } => {
-            let cover = fit.as_deref() == Some("cover");
-            let zoom = zoom.unwrap_or(1.0);
-            let mut decoded = decode_image_layer(image, *w, *h, cover, zoom, index)?;
-            if let Some(name) = filter {
-                filter::apply(&mut decoded, name).map_err(|mut e| {
-                    // keep apply's message/code/status but add field context
-                    e.details = json!({"field": format!("layers[{index}].filter"), "value": name, "valid": filter::FILTER_NAMES});
-                    e
-                })?;
-            }
-            blend_rgba(canvas, &decoded, *x, *y);
+        Layer::Image { x, y, .. } => {
+            let pixels = image_layer_pixels(layer, index)?;
+            blend_rgba(canvas, &pixels, *x, *y);
             Ok(())
         }
         Layer::Shape {
@@ -313,6 +324,38 @@ fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(
             text::draw_text(canvas, text, *x, *y, *size as f32, rgb)
         }
     }
+}
+
+/// An image layer's final pixels at its box size: decoded, fitted, zoomed,
+/// filtered and graded. Shared by the raster and SVG outputs.
+pub(crate) fn image_layer_pixels(layer: &Layer, index: usize) -> Result<RgbaImage, ApiError> {
+    let Layer::Image {
+        image,
+        w,
+        h,
+        filter,
+        fit,
+        zoom,
+        grade,
+        ..
+    } = layer
+    else {
+        unreachable!("image_layer_pixels is only called for image layers");
+    };
+    let cover = fit.as_deref() == Some("cover");
+    let zoom = zoom.unwrap_or(1.0);
+    let mut decoded = decode_image_layer(image, *w, *h, cover, zoom, index)?;
+    if let Some(name) = filter {
+        filter::apply(&mut decoded, name).map_err(|mut e| {
+            // keep apply's message/code/status but add field context
+            e.details = json!({"field": format!("layers[{index}].filter"), "value": name, "valid": filter::FILTER_NAMES});
+            e
+        })?;
+    }
+    if let Some(g) = grade {
+        grade::apply(&mut decoded, g);
+    }
+    Ok(decoded)
 }
 
 fn decode_image_layer(
@@ -612,8 +655,12 @@ fn validate_layer(layer: &Layer, index: usize) -> Result<(), ApiError> {
             h,
             fit,
             zoom,
+            grade,
             ..
         } => {
+            if let Some(g) = grade {
+                grade::validate(g, &format!("layers[{index}].grade"))?;
+            }
             // NaN also fails `contains`, so it is rejected too.
             if let Some(z) = zoom.filter(|z| !(1.0..=4.0).contains(z)) {
                 return Err(ApiError::new(
@@ -730,7 +777,7 @@ fn validate_layer(layer: &Layer, index: usize) -> Result<(), ApiError> {
     }
 }
 
-fn parse_hex_color(s: &str) -> Option<[u8; 3]> {
+pub(crate) fn parse_hex_color(s: &str) -> Option<[u8; 3]> {
     let hex = s.strip_prefix('#')?;
     if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;

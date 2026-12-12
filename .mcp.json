@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "motive": {
+      "command": "engine/target/release/motive-mcp",
+      "env": { "MOTIVE_MCP_OUT": "motive-out" }
+    }
+  }
+}
