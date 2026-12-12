@@ -1,6 +1,6 @@
 # Motive
 
-**Motive** is a hackathon-built product prototype created during **HACKSTAGE 2026** (12–13 Dec 2026, Bucharest).  
+**Motive** is an AI-native creative workspace that carries one idea through a complete artistic workflow. It is a prototype created during **HACKSTAGE 2026** (12–13 Dec 2026, Bucharest).  
 This repository is the team workspace for delivering a working, demo-able vertical slice by the end of the event.
 
 > Status: in active hackathon development. This README describes the intended end-of-hackathon state and the plan to get there.
@@ -32,18 +32,22 @@ This repository is the team workspace for delivering a working, demo-able vertic
 
 ## Vision
 
-Motive is designed to turn a user's intent into a clear, actionable result through a fast local-first workflow.
+Motive is an AI-native creative workspace where one idea travels through a complete artistic workflow (concept, references, artwork, refinement, export) without leaving the app or losing its context.
 
-The hackathon goal is not a broad platform; it is **one polished, end-to-end path** that:
-- accepts a user action,
-- processes it through a real backend/engine boundary,
-- returns a visible, meaningful result,
-- and can be demoed reliably on the demo machine.
+Creative work today is spread across disconnected tools: a notes app for the idea, an AI site for references, an image editor for the artwork and a file browser to keep track of versions. Every hand-off loses context. Motive keeps every stage in **one project**, where each asset knows where it came from.
+
+The hackathon goal is not the full creative platform. It is **one complete artistic workflow, end to end**, that:
+- starts from a written idea,
+- turns it into a concept and visual references with AI assistance,
+- produces an editable artwork rendered by a real local Rust engine,
+- lets the artist refine it while the original idea stays attached,
+- and exports a finished piece that has its full lineage (idea → concept → references → versions → export).
 
 The product direction favors:
-- **speed to value** (first runnable demo early),
-- **clear boundaries** between UI, backend, and engine,
-- **measured pragmatism** (smallest working slice, real where it matters),
+- **one connected workflow** over many disconnected tools,
+- **the artist stays in control**: AI proposes and the artist decides; every AI result is editable, undoable and labelled,
+- **local-first performance**: image work runs in a local Rust engine, not a remote service,
+- **clear boundaries** between UI, backend and engine,
 - **transparent disclosure** of AI-assisted and third-party components.
 
 ## End-of-hackathon outcome
@@ -51,9 +55,9 @@ The product direction favors:
 By the end of HACKSTAGE 2026, the project will deliver:
 
 1. **A runnable demo** of the Motive vertical slice on the demo machine.
-2. **A web/desktop UI** that guides the user through the core flow and shows the result.
-3. **A Go backend API** that orchestrates the request/response flow for the slice.
-4. **A Rust local engine/service** running on a local port (`127.0.0.1`) for the performance-sensitive/core local processing step used by the slice.
+2. **A web/desktop UI** that takes the artist from a written brief to a finished, exported artwork, with its lineage visible.
+3. **A Python FastAPI backend** (small scale) that stores projects and assets, and wraps AI generation behind one provider map. A Go modular monolith is the bigger-scale path after the event.
+4. **A Rust creative engine** on `127.0.0.1:8787` that does the real image work: palette extraction, style filters, layer compositing and PNG rendering.
 5. **A stable contract** between UI ↔ backend ↔ Rust engine (documented, versioned in-repo).
 6. **A fallback demo path** (recorded video + reproducible local run) in case of live-demo failure.
 7. **Complete event disclosure** (libraries, assets, AI tools, AI-generated/assisted parts).
@@ -64,134 +68,165 @@ By the end of HACKSTAGE 2026, the project will deliver:
 - [ ] The 5-step demo story runs end to end on a clean demo setup.
 - [ ] `main` contains the demoable slice (merged via reviewed PRs).
 - [ ] Core checks pass for the demo path (tests/smoke checks as applicable).
-- [ ] Rust local service health endpoint responds locally.
+- [ ] Rust engine health endpoint responds, and `/v1/render` produces the demo poster.
+- [ ] The exported artwork carries a lineage file back to the original brief.
+- [ ] Every AI-generated element is labelled in the UI and the disclosure log.
 - [ ] No secrets, no excluded/pre-event material, no undisclosed dependencies.
 - [ ] Fallback video recorded and accessible on two devices.
 - [ ] Disclosure log and submission checklist completed.
 
 ## Demo story (vertical slice)
 
-The exact product wording is finalized at kickoff, but the slice follows this structure:
+**Story: "From one sentence to a finished poster."** The jury sees one artist idea become a finished, exportable artwork in under four minutes, and sees that every stage remembers the ones before it.
 
-| Step | User action | System behavior | Visible result |
+| Step | Artist action | System behavior | Visible result |
 |---|---|---|---|
-| 1 | User opens Motive | UI loads the workspace/demo state | Ready screen with clear CTA |
-| 2 | User provides an input/request | Frontend validates input and calls backend | Input accepted / progress shown |
-| 3 | Backend orchestrates processing | Backend calls Rust local engine (or local module) for the core operation | Processing completes deterministically |
-| 4 | Result is returned | Backend normalizes response; frontend renders it | User sees the result/output |
-| 5 | User takes the next action (save/copy/export/continue) | State is preserved for the demo flow | Demo completes with a tangible outcome |
+| 1. Idea | Creates a project and types a brief, e.g. *"poster for a late-night jazz concert in Bucharest, neon, rainy streets"* | UI creates the project; backend stores the brief as the project's root node | Project workspace with the brief pinned as the source of everything that follows |
+| 2. Concept | Clicks **Develop concept** | Backend asks the AI provider adapter for a concept card (title, mood words, composition note, colour direction); deterministic demo mode serves a cached response | Editable concept card linked to the brief |
+| 3. References | Generates one or two references from the concept, or drops in their own image | AI image generation through the adapter (cached in demo mode) or upload; each image becomes an asset with lineage | Reference images in the asset library, each showing "from: concept" and an AI label |
+| 4. Artwork | Clicks **Compose poster** | Backend sends the layers (reference, palette, title text, layout) to the Rust engine: palette extraction, style filter, layer compositing, PNG render | Rendered poster on the 2D canvas, built from the reference's real palette |
+| 5. Refine and export | Moves or edits the title, swaps the palette or filter, compares versions, exports | Each change is a new version (undo/redo); the engine re-renders; export writes the PNG and a lineage file | Final PNG plus a lineage view: brief → concept → references → versions → export |
 
-**13:00 target (day 1):** first runnable skeleton of steps 1–4 (mocked/hard-coded where needed, clearly labeled).  
-**End-of-day target:** real behavior on the critical path, stable demo, recorded fallback.
+**What the jury should remember:** the idea never got lost. The final poster can be traced back to the sentence that started it, and every AI step was visible, editable and labelled.
+
+**13:00 target (day 1):** steps 1–4 runnable with the engine stubbed (`/v1/render` returns a fixed PNG) and AI responses hard-coded, clearly labelled as mocks.
+**End-of-day target:** real Rust rendering and palette extraction, a real AI provider behind a demo-mode cache, versioning and export working, fallback video recorded.
 
 ## Product capabilities
 
 ### Core (must ship in the slice)
 
-- **Guided single-path workflow** — one clear flow, no dead-end navigation during demo.
-- **Input validation & friendly errors** — bad input produces actionable messages, not crashes.
-- **Backend orchestration API** — a small, documented API for the demo flow.
-- **Local Rust engine integration** — local-port service used for the slice’s core processing step.
-- **Deterministic demo mode** — predictable behavior for live demo (with labeled mocks only where necessary).
-- **Health/status visibility** — simple health checks for local services to aid setup and recovery.
-- **Cross-platform dev sanity** — runnable on the demo OS, with Windows/Linux-aware development practices.
+- **Project as creative lineage:** a project is a small graph (brief → concept → assets → versions → export). Each node stores its parent, so context is never lost.
+- **AI concept development:** brief → structured concept card, through one provider adapter (replaceable provider, demo-mode cache).
+- **Reference generation or upload:** AI-generated or artist-supplied images become assets with lineage and an AI label.
+- **Rust creative engine:** palette extraction, filters, layer compositing and PNG rendering on `127.0.0.1`.
+- **Minimal 2D canvas:** layers (image, text, shape), move/scale, edit text, swap palette or filter.
+- **Versions, undo and redo:** every edit or AI action creates a version; nothing is destroyed silently.
+- **Export with lineage:** a final PNG plus a JSON lineage record (inputs, AI steps, versions).
+- **Deterministic demo mode:** cached AI responses and fixed seeds, so the live demo is repeatable offline.
+- **Health and status visibility:** health checks for the backend and engine.
 
 ### Supporting (should ship if time allows)
 
-- Basic persistence of the demo artifact/result (local or DB-backed, depending on slice choice).
-- Lightweight logging for debugging the demo path.
-- Simple configuration via environment variables (no secrets in code).
-- Polished empty/loading/error states in the UI.
+- Lineage view as a visual graph instead of a list.
+- Side-by-side version comparison.
+- Second export target (e.g. social-media crop sizes from the same artwork).
+- Polished empty, loading and error states.
+- Tauri desktop packaging for the demo machine.
 
 ### Explicitly out of scope (hackathon)
 
-- Payments / billing.
-- Broad multi-feature platform scope beyond the chosen slice.
-- Premature microservices or infrastructure.
-- Unvetted dependencies, datasets, or assets.
-- Any pre-event code/material reuse that violates event rules.
+- 3D, animation, video, audio, interactive and narrative studios (long-term vision only, shown on one roadmap slide).
+- Authentication, user accounts, teams and collaboration.
+- Payments, subscriptions and marketplace.
+- Plugin/extension system.
+- Multiple AI providers live at once (the adapter exists; one provider is wired).
+- PostgreSQL, Redis and S3 (the slice stores projects as local files or SQLite).
+- Unvetted dependencies, datasets, models or assets.
+- Any pre-event code or material.
 
 ## System architecture
 
-Motive uses a **lane-based modular architecture** optimized for parallel hackathon work.
+Motive uses a **lane-based modular architecture**: three components, one contract, one local machine.
 
 ```text
-+---------------------------+        HTTP/JSON        +---------------------------+
-|        Web / Desktop UI   |  <------------------->  |        Go Backend         |
-|   (React + TypeScript)    |                         |  (API / orchestration)    |
-|  - demo flow              |                         |  - validation             |
-|  - state & rendering      |                         |  - orchestration          |
-+-------------+-------------+                         |  - job/state coordination |
-              |                                       +-------------+-------------+
-              |                                                     |
-              | local app contract (HTTP/JSON, localhost)           | internal call
-              v                                                     v
-+---------------------------+                         +---------------------------+
-|   Rust Local Engine       |                         |  Optional local services  |
-| 127.0.0.1:8787 (default)  |                         |  (only if needed by slice)|
-|  - health                 |                         |  PostgreSQL / Redis / S3  |
-|  - core processing        |                         |  (candidate baseline)     |
-|  - safe errors            |                         +---------------------------+
-+---------------------------+
++-------------------------------+   HTTP/JSON via Vite proxy   +--------------------------------+
+|   Web UI  (web/)              | ---------------------------> |  Backend  (Python FastAPI)     |
+|   React 19 + TS + Tailwind 4  |   /api/v1/...  -> :8000      |  127.0.0.1:8000                |
+|   - 5-step demo flow          |                              |  - auth, projects, assets      |
+|   - concept card, references  |                              |  - generation (provider map,   |
+|   - poster preview + edits    |                              |    mock provider today)        |
+|   - lineage view, export      |                              |  - SQLite + local storage      |
++---------------+---------------+                              +---------------+----------------+
+                |  /engine/v1/... -> :8787                                     | (planned) /render,
+                |  shortcut: direct call until the backend                     |  /concept call the engine
+                |  exposes /render                                             v
+                |                                              +--------------------------------+
+                +--------------------------------------------> |  Rust Creative Engine (engine/)|
+                                                               |  127.0.0.1:8787                |
+                                                               |  /v1/palette /v1/filter        |
+                                                               |  /v1/render (image/shape/text) |
+                                                               |  stateless, deterministic      |
+                                                               +--------------------------------+
 ```
+
+### Why each piece exists
+
+| Component | Owns | Does not own |
+|---|---|---|
+| UI | Interaction, editing, showing lineage | Storage, AI keys, pixel processing |
+| Backend | Accounts, projects, assets, AI provider adapter, orchestration | Pixel processing |
+| Rust engine | CPU-heavy image work: palette, filters, compositing, text, PNG encode | State, storage, network beyond localhost |
+
+### Scale path: Python now, Go when it grows
+
+| Stage | Backend | Data | Files |
+|---|---|---|---|
+| **Hackathon / small scale** (now) | **Python FastAPI** (`Hackstage backend Freebuff/backend/`): fastest to build, tested, provider map for AI | SQLite | Local `storage/` |
+| **Bigger scale** (post-event) | **Go modular monolith** (`arhitect design/`: projects, job queue with workers and timeouts, HTTP API on `:8080`): concurrency, a single binary, predictable memory under load | PostgreSQL (the models already use standard SQLAlchemy types) | S3-compatible (the `StorageService` interface is ready for it) |
+
+The UI and engine contracts stay the same across the switch: the UI talks to `/api/v1`, and every backend talks to the engine over HTTP. Rust stays the engine at every scale.
 
 ### Design principles
 
-- **One slice, end to end:** every layer exists to serve the demo path.
-- **Contract-first boundaries:** UI/backend/engine agree on request/response shapes before deep implementation.
-- **Local-first reliability:** demo-critical processing can run locally.
-- **Measure before optimizing:** Rust is used for measured/justified hot spots, not blanket rewrites.
-- **Fallback-ready:** if a dependency fails, the demo path degrades safely and transparently.
+- **One workflow, end to end:** every layer exists to move one idea to one finished artwork.
+- **Lineage is the core data model:** every node has a parent, an origin (`artist`, `ai`, `engine`) and a version. The product's differentiation lives here.
+- **Contract-first boundaries:** shapes are agreed in `docs/CONTRACT.md` before deep implementation.
+- **The engine is stateless:** inputs in, PNG/JSON out. It is easy to test, cannot corrupt projects and can be restarted at any time.
+- **AI behind one adapter:** the provider is swappable, keys stay on the backend, and the mock or cached provider keeps the demo offline-safe.
+- **Measure before optimizing:** Rust does the pixel work because it is measurably hot (see `engine/BENCHMARKS.md`).
+- **Fallback-ready:** if AI is down, the mock provider answers; if the engine is down, the UI says so and keeps the last render.
 
 ## Tech stack
 
-**Candidate baseline (per starter kit / ADR-0052 direction; use the smallest subset that runs the slice):**
-
 | Layer | Technology | Role in Motive | Status |
 |---|---|---|---|
-| Web UI | React + TypeScript | Demo/workspace UI, input flow, result rendering | Planned / slice |
-| Tooling | Bun (candidate) + Node.js fallback | Scripts, dev server, tests | Candidate |
-| Backend | Go (modular monolith) | API, orchestration, validation, service coordination | Planned / slice |
-| Engine | Rust | Local engine/service for core processing | In progress (lane) |
-| Graphics/compute (optional) | WebGPU + WGSL | Only if the slice needs GPU work | Optional |
-| Desktop shell (optional) | Tauri 2 | Desktop packaging if needed for demo | Optional |
-| Database | PostgreSQL | Durable state (only if slice needs it) | Optional |
-| Cache/queue | Redis | Coordination/cache (only if slice needs it) | Optional |
-| Object storage | S3-compatible | Assets/files (only if slice needs it) | Optional |
+| Web UI | React 19 + TypeScript 5.9 + Vite 8 + Tailwind CSS 4 | 5-step demo flow, poster preview, lineage view | In progress (`web/`) |
+| Tooling | Bun (package manager) with Node/npm fallback | Dev server, build, lint | In use |
+| Backend (small scale) | Python 3.11+, FastAPI, SQLAlchemy, Pydantic v2 | Auth, projects, assets, generation | Built + tested |
+| Backend (bigger scale) | Go (stdlib `net/http`, `log/slog`), modular monolith | Projects, job queue and workers | Skeleton (post-event) |
+| Engine | Rust: axum 0.8, tokio, image 0.25, ab_glyph + Bebas Neue (OFL) | Palette, filters, compositing, text, PNG encode | Built + tested |
+| Storage | SQLite + local files → PostgreSQL + S3 at scale | Projects, assets | SQLite in use |
+| AI | Provider map in `app/services/generation.py` (mock today) | Concept text + reference images | Mock; real provider next |
+| Desktop shell | Tauri 2 | Desktop packaging | Optional |
+| GPU | WebGPU + WGSL | Live filter preview | Not in slice |
 
-> Pinned versions must be recorded before/at kickoff in the team docs. CI uses pinned versions (no `latest`).
+> Exact dependency versions live in `engine/Cargo.lock`, `web/bun.lock` and `requirements.txt`. Every library, font and AI tool goes in `delivery/DISCLOSURE_LOG.md`.
+
+**UI theme:** rustic tangerine `#E07A1F`, wood brown `#6B4226` and velvet red `#7A1F2B` on dark wood `#2B1A12`, with cream `#F3E6D3` text. Never put tangerine text on wood brown (contrast 2.9).
 
 ## Repository layout
 
 ```text
 .
-├── README.md                         # This file (project overview / end-state plan)
-├── RUST_AGENT_PROMPT.md              # Task brief for the Rust local-app lane
-├── Developer_Starter_Kit_v7_1/       # Team process kit (docs, skills, templates, scripts)
-├── delivery/                         # Delivery-repo scaffold / compliance artifacts
-│   ├── README.md
-│   └── DISCLOSURE_LOG.md
-├── Motive/                           # Cloned upstream Motive repo (separate git repo)
-└── (planned during implementation)
-    ├── web/                          # Frontend (React/TS)
-    ├── server/                       # Go backend API
-    ├── engine/ or rust/              # Rust engine / local service
-    ├── docs/                         # Project-specific docs/contracts/decisions
-    └── .github/                      # CI/workflows/templates (when bootstrapped)
+├── README.md                          # This file
+├── docs/
+│   └── CONTRACT.md                    # UI ↔ backend ↔ engine contract
+├── web/                               # Frontend lane (React/TS, Vite, Tailwind)
+├── Hackstage backend Freebuff/
+│   └── backend/                       # Backend lane, small scale (Python FastAPI)
+├── arhitect design/                   # Backend lane, bigger scale (Go skeleton, post-event)
+├── engine/                            # Engine lane (Rust creative engine)
+│   ├── src/  tests/  examples/bench.rs
+│   ├── fixtures/demo_render.json      # The demo poster request
+│   ├── scripts/smoke.sh / smoke.ps1   # End-to-end engine smoke test
+│   └── BENCHMARKS.md
+└── delivery/
+    └── DISCLOSURE_LOG.md
 ```
 
-**Note:** the starter kit is included for process/reference; the actual product code is implemented in the agreed project structure and tracked with disclosure and review rules.
+The starter kit, pre-event idea documents and agent prompts are kept **outside** this repository (IP separation rule 5). They are disclosed as pre-event process/research material.
+
+> The backend folder names contain spaces. Quote them in shells (`cd "Hackstage backend Freebuff/backend"`). A rename to `server/` and `server-go/` is planned after the demo freeze, by the backend lane.
 
 ## Lane ownership & branch model
 
-Motive follows the 3-lane model (see `Developer_Starter_Kit_v7_1/docs/BRANCH_MODEL.md`):
-
-| Branch | Owner lane | Responsibility |
+| Branch | Lane | Responsibility |
 |---|---|---|
 | `main` | Captain (integration) | Protected, demo-able integration branch |
-| `lane-frontend` | Frontend lane | UI/workspace/demo flow |
-| `lane-backend` | Backend lane | Go API, persistence/orchestration |
-| `lane-middleware` | Middleware & engine lane | Rust engine, adapters, CI/desktop/integration glue |
+| `frontend/*` | Frontend | `web/`: UI and demo flow |
+| `backend-matei` | Backend | Python backend (and the Go skeleton) |
+| `feat/rust-local-app` | Middleware & engine | `engine/`, `docs/CONTRACT.md` |
 
 ### Working rules
 
@@ -204,135 +239,154 @@ Motive follows the 3-lane model (see `Developer_Starter_Kit_v7_1/docs/BRANCH_MOD
 
 ## Local development
 
-> The commands below reflect the intended end-of-hackathon developer experience. As components land, this section should be updated to match the actual implementation.
+Three terminals, one per service. Commands work on Arch Linux and Windows (PowerShell variants shown where they differ).
 
 ### Prerequisites
 
 - Git
-- Go (pinned version per team decision)
-- Rust toolchain (`rustup`, pinned)
-- Node.js (fallback) and/or Bun (candidate, if adopted)
-- Platform: Linux (Arch) and/or Windows (team setup)
+- Rust toolchain (`rustup`, stable)
+- Python 3.11+
+- Bun, or Node.js + npm as the fallback
+- Go 1.27+ (only for the post-event Go backend, per `arhitect design/go.mod`)
 
-### Quick start (target)
+### 1. Rust engine (terminal 1)
 
 ```bash
-# 1) Clone
-git clone https://github.com/PRSro/Motive.git
-cd Motive
-
-# 2) Start Rust local engine (terminal 1)
-cd rust
-cargo run --release
-# Health check: curl http://127.0.0.1:8787/health
-
-# 3) Start backend API (terminal 2)
-cd server
-go run ./...
-# Health check: curl http://127.0.0.1:8080/health
-
-# 4) Start frontend (terminal 3)
-cd web
-# bun install && bun dev   (or npm/pnpm/node fallback, per team decision)
+cd engine
+cargo run --release                     # 127.0.0.1:8787
+curl -s http://127.0.0.1:8787/health    # {"status":"ok","version":"0.1.0"}
+./scripts/smoke.sh                      # Windows: .\scripts\smoke.ps1
 ```
 
-### Environment variables (planned)
+### 2. Python backend (terminal 2)
+
+```bash
+cd "Hackstage backend Freebuff/backend"
+python -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt     # Windows: .\.venv\Scripts\python.exe -m pip ...
+cp .env.example .env                                    # Windows: Copy-Item .env.example .env
+# Set JWT_SECRET_KEY in .env:  python -c "import secrets; print(secrets.token_urlsafe(48))"
+.venv/bin/python seed.py                                # demo user: demo / demo1234
+.venv/bin/python -m uvicorn app.main:app --reload --port 8000
+# API docs: http://localhost:8000/docs
+```
+
+Tests: `.venv/bin/python -m pytest -q` (temporary database and storage; the dev data is untouched).
+
+### 3. Web UI (terminal 3)
+
+```bash
+cd web
+bun install          # or: npm install
+bun run dev          # or: npm run dev   → http://localhost:5173
+```
+
+The Vite dev server proxies `/api` → `127.0.0.1:8000` and `/engine` → `127.0.0.1:8787`, so the browser needs no CORS setup.
+
+### Environment variables
 
 | Variable | Default | Component | Purpose |
-|---|---:|---|---|
-| `MOTIVE_PORT` | `8787` | Rust engine | Local engine listen port |
-| `MOTIVE_BIND` | `127.0.0.1` | Rust engine | Bind address (must remain localhost) |
-| `MOTIVE_API_PORT` | `8080` | Go backend | Backend API port |
-| `MOTIVE_ENGINE_URL` | `http://127.0.0.1:8787` | Go backend | Rust engine base URL |
-| `MOTIVE_LOG_LEVEL` | `info` | all | Logging verbosity |
+|---|---|---|---|
+| `MOTIVE_PORT` | `8787` | Rust engine | Engine listen port (always bound to `127.0.0.1`) |
+| `JWT_SECRET_KEY` | random per start | Python backend | Signs login tokens; set it in `.env`, never commit it |
+| `DATABASE_URL` | `sqlite:///backend/hackstage.db` | Python backend | Switch to PostgreSQL at scale |
+| `CORS_ORIGINS` | `http://localhost:5173` | Python backend | Allowed browser origins |
+| `STORAGE_DIR` | `storage` | Python backend | Uploaded and generated files |
+| `VITE_API_BASE_URL` | `/api/v1` | Web UI | Backend base URL (proxied in dev) |
+| `VITE_ENGINE_BASE_URL` | `/engine` | Web UI | Engine base URL (proxied in dev) |
 
-No secrets are required for the basic local demo path. Any future secret must be provided via environment/secret store and never committed.
+The demo path uses the mock AI provider and needs no external keys. A future AI key lives only in the backend `.env`. It is never sent to the UI, committed or logged.
 
 ## Rust local engine service
 
-The Rust component is a local-only service used by Motive's demo slice.
+The Rust engine is Motive's local image-processing core. It is **stateless**: it receives images and parameters, returns pixels and data, and never writes to disk.
 
-### Planned behavior
+### Behavior
 
-- Binds to `127.0.0.1` only (never `0.0.0.0`).
-- Default port: `8787` (configurable via `MOTIVE_PORT`).
-- Exposes a health endpoint and the minimal slice endpoint(s) defined in the contract.
-- Validates input (size/type) and returns JSON errors with proper HTTP status codes.
-- No panics on bad input; graceful error handling.
-- No secrets in code or logs.
+- Binds to `127.0.0.1` only (never `0.0.0.0`); port `8787` (`MOTIVE_PORT`).
+- Request body limit: 20 MB. Image dimensions are capped at 4096×4096 and checked from the header before decoding.
+- Decodes only PNG/JPEG/WebP, detected from the bytes; anything else returns `415`.
+- No panics on bad input; JSON errors with proper HTTP status codes.
+- Deterministic: same input and parameters give byte-identical output.
+- No secrets, no outbound network calls.
+- Performance (release build, i7-13620H on power-save): the full demo poster (neon image + rect + title, 1080×1350) renders in **~12 ms**; palette ~6 ms. See `engine/BENCHMARKS.md`.
 
-### Planned endpoints
+### Endpoints
 
-| Method | Path | Purpose | Example response |
+| Method | Path | Purpose | Response |
 |---|---|---|---|
-| `GET` | `/health` | Liveness/readiness check | `{"status":"ok"}` |
-| `POST` | `/v1/process` | Core slice processing (contract-defined) | `{"result": "...", "meta": {...}}` |
+| `GET` | `/health` | Liveness | `{"status":"ok","version":"0.1.0"}` |
+| `POST` | `/v1/palette` | Dominant colour palette (`count` 1–8, default 5) | `{"colors":["#1b1f3a", ...]}` |
+| `POST` | `/v1/filter` | Style filter: `neon`, `noir`, `warm`, `posterize` | `{"image":"<base64 png>"}` |
+| `POST` | `/v1/render` | Composite `image` / `shape` (rect) / `text` layers into a PNG | `{"image":"<base64 png>","width":…,"height":…}` |
 
-> The exact `/v1/*` contract is finalized in `rust/CONTRACT.md` (or equivalent) before implementation expands beyond stubs.
+Text uses the embedded Bebas Neue font (SIL OFL 1.1). `y` is the top of the text box and `size` is the line height in px.
 
 ### Rust quality bar
 
 ```bash
 cargo fmt --check
-cargo clippy -- -D warnings
+cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
 ## API contract (slice)
 
-A minimal contract is maintained in-repo before cross-lane integration.
+The full engine contract lives in `docs/CONTRACT.md`; the backend contract is its OpenAPI page at `http://localhost:8000/docs`. Changes need agreement from both affected lanes.
 
 ### Contract rules
 
-- Contract changes require lane agreement and a documented note/ADR when architectural.
-- Backward-compatible changes preferred during the hackathon.
-- Error shape is consistent:
+- Images travel between callers and the engine as base64 PNG/JPEG/WebP in JSON.
+- Lineage target (in progress): every stored node carries `id`, `parent_id`, `origin` (`artist` | `ai` | `engine`), `created_at` and `version`. AI-produced nodes also carry provider, model and whether they were cached, for labelling and disclosure.
+- Backward-compatible changes only during the event.
+- Error shapes (the UI handles both):
 
 ```json
-{
-  "error": {
-    "code": "INVALID_INPUT",
-    "message": "Human-readable message",
-    "details": {}
-  }
-}
+// Rust engine
+{"error": {"code": "INVALID_INPUT", "message": "Human-readable message", "details": {}}}
+// Python backend
+{"detail": "Project not found.", "code": "project_not_found"}
 ```
 
-### Example: health
-
-Request:
+### Example: render (engine)
 
 ```bash
-curl -s http://127.0.0.1:8787/health
-```
-
-Response:
-
-```json
-{"status":"ok"}
-```
-
-### Example: process (illustrative)
-
-Request:
-
-```bash
-curl -s -X POST http://127.0.0.1:8787/v1/process \
+curl -s -X POST http://127.0.0.1:8787/v1/render \
   -H 'Content-Type: application/json' \
-  -d '{"input":"example"}'
+  -d @engine/fixtures/demo_render.json
 ```
-
-Response (illustrative):
 
 ```json
 {
-  "result": "processed example",
-  "meta": {
-    "engine": "rust-local",
-    "version": "v1"
-  }
+  "width": 1080,
+  "height": 1350,
+  "background": "#0b0d1a",
+  "layers": [
+    {"type": "image", "image": "<base64 png>", "x": 0, "y": 0, "w": 1080, "h": 1350, "filter": "neon"},
+    {"type": "shape", "shape": "rect", "x": 60, "y": 1100, "w": 960, "h": 4, "color": "#ff3cac"},
+    {"type": "text", "text": "MIDNIGHT JAZZ", "x": 60, "y": 980, "size": 120, "color": "#f5f5f5"}
+  ]
 }
 ```
+
+Response: `{"image": "<base64 png>", "width": 1080, "height": 1350}`
+
+### Backend endpoints (UI-facing)
+
+All routes use the `/api/v1` prefix. List routes take `?limit=20&offset=0` (max 100).
+
+| Method | Path | Purpose | Status |
+|---|---|---|---|
+| `POST` | `/auth/register`, `/auth/login` | Account and JWT (`{"username","password"}`) | Built |
+| `GET` | `/auth/me` | Current user | Built |
+| `GET/POST` | `/projects` | List or create projects (brief = `description`) | Built |
+| `GET/PATCH/DELETE` | `/projects/{id}` | One project | Built |
+| `GET/POST` | `/projects/{id}/assets` | List or upload references | Built |
+| `GET` | `/assets/{id}/file` | Asset file | Built |
+| `POST` | `/generate/image` (`/music`, `/video`) | Mock generation into a project | Built |
+| `POST` | `/projects/{id}/concept` | Brief → concept card (real LLM, cached) | **Planned** |
+| `POST` | `/projects/{id}/render` | Layer stack → engine → new asset with lineage | **Planned** (UI calls the engine directly until then) |
+| — | `/posts`, `/feed`, likes | Social feed | Built, **not part of the demo** |
 
 ## Quality, testing, and demo guardrails
 
@@ -416,18 +470,12 @@ This project follows HACKSTAGE 2026 compliance expectations (per team kit / even
 
 ## Documentation index
 
-Key references in this workspace:
-
-- `Developer_Starter_Kit_v7_1/README_START_HERE.md` — starter kit entry point
-- `Developer_Starter_Kit_v7_1/Start.md` — canonical reading order
-- `Developer_Starter_Kit_v7_1/docs/HACKATHON_MODE.md` — hackathon operating rules
-- `Developer_Starter_Kit_v7_1/docs/BRANCH_MODEL.md` — lane/branch model
-- `Developer_Starter_Kit_v7_1/docs/TECH_STACK_AND_RUNTIME.md` — stack baseline
-- `Developer_Starter_Kit_v7_1/docs/DEMO_AND_SUBMISSION.md` — demo/submission checklist
-- `Developer_Starter_Kit_v7_1/docs/SECURITY_POLICY.md` — security rules
-- `Developer_Starter_Kit_v7_1/docs/IP_AND_PROJECT_SEPARATION.md` — IP/separation rules
-- `delivery/DISCLOSURE_LOG.md` — disclosure log scaffold
-- `RUST_AGENT_PROMPT.md` — Rust local-app task brief
+- `docs/CONTRACT.md`: engine contract
+- `engine/README.md`, `engine/BENCHMARKS.md`: engine usage and measured performance
+- `Hackstage backend Freebuff/backend/README.md`: backend setup, demo data, PostgreSQL/S3 switch
+- `web/README.md`, `web/docs/adr/0001-frontend-stack.md`: frontend stack and decisions
+- `delivery/DISCLOSURE_LOG.md`: disclosure log
+- Starter kit (external): `README_START_HERE.md`, `docs/HACKATHON_MODE.md`, `docs/BRANCH_MODEL.md`, `docs/DEMO_AND_SUBMISSION.md`, `docs/SECURITY_POLICY.md`, `docs/IP_AND_PROJECT_SEPARATION.md`
 
 ## License / third-party notice
 
