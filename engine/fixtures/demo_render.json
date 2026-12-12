@@ -1,0 +1,33 @@
+{
+  "width": 1080,
+  "height": 1350,
+  "background": "#0b0d1a",
+  "layers": [
+    {
+      "type": "image",
+      "image": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAACfUlEQVR4Ae3AA6AkWZbG8f937o3IzKdyS2Oubdu2bdu2bdu2bWmMnpZKr54yMyLu+Xa3anqmhztr1a8++vQnu4/CLCqzqPRRmEVlFpU+CrOozKLSR2EWlVlU+ijMojKLSu2jMIvKLCp9FGZRmUWlj8IsKrOo9FGYRWUWlT4Ks6jMotJHoc6iMotKH4VZVGZR6aMwi8osKn0UZlGZRaWPwiwqs6j0UZhFpc6i0kdhFpVZVPoozKIyi0ofhVlUZlHpozCLyiwqfRRmUZlFpfZRmEVlFpU+CrOozKLSR2EWlVlU+ijMojKLSh+FWVRmUemjUGdRmUWlj8IsKrOo9FGYRWUWlT4Ks6jMotJHYRaVWVT6KMyiUmdR6aMwi8osKn0UZlGZRaWPwiwqs6j0UZhFZRaVPgqzqMyiUvsozKIyi0ofhVlUZlHpozCLyiwqfRRmUZlFpY/CLCqzqPRRqLOozKLSR2EWlVlU+ijMojKLSh+FWVRmUemjMIvKLCp9FGZRqbOo9FGYRWUWlT4Ks6jMotJHYRaVWVT6KMyiMotKH4VZVGZRqX0UZlGZRaWPwiwqs6j0UZhFZRaVPgqzqMyi0kdhFpVZVPoo1FlUZlHpozCLyiwqfRRmUZlFpY/CLCqzqPRRmEVlFpU+CrOo1FlU+ijMojKLSh+FWVRmUemjMIvKLCp9FGZRmUWlj8IsKrOo1D4Ks6jMotJHYRaVWVT6KMyiMotKH4VZVGZR6aMwi8osKn0U6iwqs6j0UZhFZRaVPgqzqMyi0kdhFpVZVPoozKIyi0ofhVlU6iwqfRRmUZlFpY/CLCqzqPRRmEVlFpU+CrOozKLSR2EWlVlU/hFTVQ49DJbZTgAAAABJRU5ErkJggg==",
+      "x": 540,
+      "y": 0,
+      "w": 540,
+      "h": 675,
+      "filter": "neon"
+    },
+    {
+      "type": "shape",
+      "shape": "rect",
+      "x": 80,
+      "y": 920,
+      "w": 320,
+      "h": 14,
+      "color": "#ff3cac"
+    },
+    {
+      "type": "text",
+      "text": "MIDNIGHT JAZZ",
+      "x": 80,
+      "y": 760,
+      "size": 120,
+      "color": "#f5f5f5"
+    }
+  ]
+}

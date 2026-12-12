@@ -419,6 +419,61 @@ async fn render_text_layer_rejects_empty_text_and_bad_size() {
     }
 }
 
+const DEMO_FIXTURE: &str = include_str!("../fixtures/demo_render.json");
+
+#[tokio::test]
+async fn render_demo_fixture_posters_the_expected_picture() {
+    let payload: Value = serde_json::from_str(DEMO_FIXTURE).expect("fixture is valid json");
+    assert_eq!(payload["width"], 1080);
+    assert_eq!(payload["height"], 1350);
+
+    let (status, body) = post_render(payload).await;
+    assert_eq!(status, StatusCode::OK, "demo fixture must render: {body}");
+    assert_eq!(body["width"], 1080);
+    assert_eq!(body["height"], 1350);
+
+    let img = decode_png_from_body(&body);
+    assert_eq!(img.dimensions(), (1080, 1350));
+
+    // Dark background where nothing is drawn.
+    assert_eq!(img.get_pixel(20, 20).0, [0x0b, 0x0d, 0x1a, 255]);
+    assert_eq!(img.get_pixel(20, 1340).0, [0x0b, 0x0d, 0x1a, 255]);
+
+    // Accent rect, #ff3cac at x 80..400, y 920..934.
+    assert_eq!(img.get_pixel(80, 920).0, [255, 60, 172, 255]);
+    assert_eq!(img.get_pixel(399, 933).0, [255, 60, 172, 255]);
+    assert_eq!(img.get_pixel(400, 920).0, [0x0b, 0x0d, 0x1a, 255]);
+
+    // Title: solid #f5f5f5 glyph pixels inside the text box (x=80, y=760, size=120).
+    let mut title_pixels = 0usize;
+    for y in 760..880 {
+        for x in 80..540 {
+            if img.get_pixel(x, y).0 == [245, 245, 245, 255] {
+                title_pixels += 1;
+            }
+        }
+    }
+    assert!(
+        title_pixels > 1_000,
+        "expected a rendered title, got {title_pixels} solid glyph pixels"
+    );
+
+    // The neon-filtered image layer covers the top-right quadrant.
+    let mut non_background = 0usize;
+    for y in (0..675).step_by(10) {
+        for x in (540..1080).step_by(10) {
+            if img.get_pixel(x, y).0 != [0x0b, 0x0d, 0x1a, 255] {
+                non_background += 1;
+            }
+        }
+    }
+    let sampled = (675 / 10) * (540 / 10);
+    assert!(
+        non_background * 10 > sampled * 9,
+        "image layer should cover its quadrant: {non_background}/{sampled} sampled pixels differ"
+    );
+}
+
 #[tokio::test]
 async fn render_rejects_bad_base64_image_layer() {
     let (status, body) = post_render(json!({

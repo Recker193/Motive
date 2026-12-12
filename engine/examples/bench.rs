@@ -3,7 +3,9 @@
 //! Prints the median (of 20 runs each) for:
 //! - `POST /v1/palette` on a 1080x1350 image,
 //! - each `POST /v1/filter` (neon, noir, warm, posterize) on a 1080x1350 image,
-//! - a full demo `POST /v1/render` (1080x1350, one image layer + one rect).
+//! - a full demo `POST /v1/render` (1080x1350, one image layer + one rect),
+//! - the same demo rendered from `fixtures/demo_render.json` (neon filter,
+//!   accent rect and a 120 px text title).
 //!
 //! No HTTP: the engine router is invoked in-process via tower's `oneshot`.
 
@@ -59,6 +61,11 @@ fn demo_render_payload(image: &str) -> Value {
     })
 }
 
+fn demo_fixture_payload() -> Value {
+    serde_json::from_str(include_str!("../fixtures/demo_render.json"))
+        .expect("parse fixtures/demo_render.json")
+}
+
 async fn timed_call(uri: &str, payload: Value) -> Duration {
     let body = serde_json::to_vec(&payload).expect("serialize payload");
     let request = Request::builder()
@@ -108,4 +115,13 @@ async fn main() {
         durations.push(timed_call("/v1/render", demo_render_payload(&image)).await);
     }
     println!("render demo (1080x1350): median {:?}", median(durations));
+
+    let mut durations = Vec::new();
+    for _ in 0..RUNS {
+        durations.push(timed_call("/v1/render", demo_fixture_payload()).await);
+    }
+    println!(
+        "render demo fixture (1080x1350): median {:?}",
+        median(durations)
+    );
 }

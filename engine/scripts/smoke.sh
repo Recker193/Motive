@@ -10,8 +10,8 @@ ENGINE_DIR="$ROOT/engine"
 PORT="${MOTIVE_PORT:-8787}"
 BASE="http://127.0.0.1:${PORT}"
 
-# Tiny base64 PNG (4x4, solid black) used for /v1/palette, /v1/filter and
-# the image layer of the render request.
+# Tiny base64 PNG (4x4, solid black) used for /v1/palette and /v1/filter.
+# /v1/render uses the demo fixture in engine/fixtures/demo_render.json.
 IMG_B64='iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAR0lEQVR4Ae3AA6AkWZbG8f937o3IzKdyS2Oubdu2bdu2bdu2bWmMnpZKr54yMyLu+Xa3anqmhztr1a8C5tkInhPBcyJ4TvwjQeABCsxFx0UAAAAASUVORK5CYII='
 
 TMP="$(mktemp -d)"
@@ -97,20 +97,19 @@ for f in neon noir warm posterize; do
   fi
 done
 
-# --- POST /v1/render with one image layer, one rect, and a text layer ----
-# The text layer is skipped when the endpoint answers 422 NOT_IMPLEMENTED.
-RENDER_WITH_TEXT='{"width":1080,"height":1350,"background":"#1b1f3a","layers":[{"type":"image","image":"'"$IMG_B64"'","x":0,"y":0,"w":540,"h":675},{"type":"shape","shape":"rect","x":100,"y":100,"w":200,"h":100,"color":"#ff3366"},{"type":"text","text":"Hi","x":10,"y":10,"size":24,"color":"#ffffff"}]}'
-RENDER_NO_TEXT='{"width":1080,"height":1350,"background":"#1b1f3a","layers":[{"type":"image","image":"'"$IMG_B64"'","x":0,"y":0,"w":540,"h":675},{"type":"shape","shape":"rect","x":100,"y":100,"w":200,"h":100,"color":"#ff3366"}]}'
-
-code="$(post /v1/render "$RENDER_WITH_TEXT")"
-if [ "$code" = "422" ] && grep -q 'NOT_IMPLEMENTED' "$TMP/body"; then
-  # text layer not implemented: skip it and retry
-  code="$(post /v1/render "$RENDER_NO_TEXT")"
+# --- POST /v1/render with the demo fixture --------------------------------
+# 1080x1350: neon-filtered image layer, accent rect and the text title.
+FIXTURE="$ENGINE_DIR/fixtures/demo_render.json"
+if [ ! -f "$FIXTURE" ]; then
+  say "FAIL fixture missing: $FIXTURE"
+  exit 1
 fi
+code="$(curl -s -o "$TMP/body" -w '%{http_code}' -X POST "$BASE/v1/render" \
+  -H 'Content-Type: application/json' --data-binary @"$FIXTURE")"
 if [ "$code" = "200" ] && grep -q '"image"' "$TMP/body"; then
-  check 0 "/v1/render (image+rect; text layer skipped)" ""
+  check 0 "/v1/render (fixtures/demo_render.json)" ""
 else
-  check 1 "/v1/render (image+rect; text layer skipped)" "status=$code"
+  check 1 "/v1/render (fixtures/demo_render.json)" "status=$code"
 fi
 
 # write engine/target/smoke/poster.png from the render response image

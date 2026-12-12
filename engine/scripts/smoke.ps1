@@ -7,6 +7,8 @@ $ROOT = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $ENGINE_DIR = Join-Path $ROOT "engine"
 $PORT = if ($env:MOTIVE_PORT) { $env:MOTIVE_PORT } else { "8787" }
 $BASE = "http://127.0.0.1:$PORT"
+# Tiny 4x4 black PNG for /v1/palette and /v1/filter; /v1/render uses
+# engine\fixtures\demo_render.json.
 $IMG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAR0lEQVR4Ae3AA6AkWZbG8f937o3IzKdyS2Oubdu2bdu2bdu2bWmMnpZKr54yMyLu+Xa3anqmhztr1a8C5tkInhPBcyJ4TvwjQeABCsxFx0UAAAAASUVORK5CYII='
 $TMP = Join-Path ([System.IO.Path]::GetTempPath()) "motive-smoke"
 New-Item -ItemType Directory -Force -Path $TMP | Out-Null
@@ -75,22 +77,19 @@ try {
     }
   }
 
-  # POST /v1/render with one image layer, one rect, and a text layer.
-  # The text layer is skipped when the endpoint answers 422 NOT_IMPLEMENTED.
-  $renderWithText = '{"width":1080,"height":1350,"background":"#1b1f3a","layers":[{"type":"image","image":"' + $IMG_B64 + '","x":0,"y":0,"w":540,"h":675},{"type":"shape","shape":"rect","x":100,"y":100,"w":200,"h":100,"color":"#ff3366"},{"type":"text","text":"Hi","x":10,"y":10,"size":24,"color":"#ffffff"}]}'
-  $renderNoText = '{"width":1080,"height":1350,"background":"#1b1f3a","layers":[{"type":"image","image":"' + $IMG_B64 + '","x":0,"y":0,"w":540,"h":675},{"type":"shape","shape":"rect","x":100,"y":100,"w":200,"h":100,"color":"#ff3366"}]}'
-
-  $code = curl.exe -s -o "$TMP\body" -w "%{http_code}" -X POST "$BASE/v1/render" -H 'Content-Type: application/json' -d $renderWithText
-  $body = Get-Content "$TMP\body" -Raw
-  if ($code -eq "422" -and $body -match 'NOT_IMPLEMENTED') {
-    # text layer not implemented: skip it and retry
-    $code = curl.exe -s -o "$TMP\body" -w "%{http_code}" -X POST "$BASE/v1/render" -H 'Content-Type: application/json' -d $renderNoText
-    $body = Get-Content "$TMP\body" -Raw
+  # POST /v1/render with the demo fixture: 1080x1350, neon-filtered image
+  # layer, accent rect and the text title.
+  $fixture = Join-Path $ENGINE_DIR "fixtures\demo_render.json"
+  if (-not (Test-Path $fixture)) {
+    Check $false "fixture fixtures\demo_render.json" "missing: $fixture"
+    return
   }
+  $code = curl.exe -s -o "$TMP\body" -w "%{http_code}" -X POST "$BASE/v1/render" -H 'Content-Type: application/json' --data-binary "@$fixture"
+  $body = Get-Content "$TMP\body" -Raw
   if ($code -eq "200" -and $body -match '"image"') {
-    Check $true "/v1/render (image+rect; text layer skipped)" ""
+    Check $true "/v1/render (fixtures\demo_render.json)" ""
   } else {
-    Check $false "/v1/render (image+rect; text layer skipped)" "status=$code"
+    Check $false "/v1/render (fixtures\demo_render.json)" "status=$code"
   }
 
   # write engine\target\smoke\poster.png from the render response image
