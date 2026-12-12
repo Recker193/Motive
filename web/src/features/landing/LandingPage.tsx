@@ -13,7 +13,7 @@ import { usePageTitle } from '@/lib/usePageTitle'
 import { cn } from '@/lib/cn'
 import { BrandMark } from '@/app-shell/BrandMark'
 import { Badge, buttonClasses } from '@/components/ui'
-import { ScrollProgressBar, ScrollReveal, StudioPrismStage, StudioTimelineStage } from '@/components/spatial'
+import { HeroBackdrop, ScrollProgressBar, ScrollReveal, StudioPrismStage, StudioTimelineStage } from '@/components/spatial'
 import { LayeredParallaxScene, ParallaxDepthLayer } from '@/components/visual'
 import { ACCENT_PALETTE, usePreferences } from '@/providers/PreferencesProvider'
 import { LandingWalkthrough } from './LandingWalkthrough'
@@ -126,7 +126,8 @@ export function LandingPage() {
 
       <main>
         {/* A. Asymmetric Editorial Hero (7 / 5 split) */}
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-16 lg:pt-20 lg:pb-24">
+        <section className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-16 lg:pt-20 lg:pb-24">
+          <HeroBackdrop />
           <LayeredParallaxScene pointerReactive perspective>
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
               <ParallaxDepthLayer depth="background" className="lg:col-span-7 space-y-6">
