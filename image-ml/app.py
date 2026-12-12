@@ -305,4 +305,6 @@ app.mount("/", StaticFiles(directory=str(Path(__file__).parent / "static"), html
 if __name__ == "__main__":
     import uvicorn
 
+    if sketch_fix:  # prepare the good hands now, so the first correction is not slow
+        threading.Thread(target=sketch_fix._good_hands, daemon=True).start()
     uvicorn.run(app, host="127.0.0.1", port=8790)
