@@ -8,9 +8,11 @@ import {
 import { useProjects } from '@/features/projects/ProjectProvider'
 import { PageHeader, SectionHeading } from '@/app-shell'
 import { Field, Input, SegmentedControl, Switch, Button, Card, Dialog, Badge } from '@/components/ui'
+import { LanguageSelect } from '@/components/LanguageSelect'
 import { ScrollReveal } from '@/components/spatial'
 import { useToast } from '@/providers/ToastProvider'
 import { useMotionEnabled } from '@/lib/motion'
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
 import { Check, RotateCcw, Trash, RefreshCw, User } from 'lucide-react'
 
@@ -39,6 +41,7 @@ export function SettingsPage() {
   const { projects, deleteProject } = useProjects()
   const { toast } = useToast()
   const motionEnabled = useMotionEnabled()
+  const { t } = useI18n()
 
   const [displayNameInput, setDisplayNameInput] = useState(preferences.displayName)
   const [resetDialogOpen, setResetDialogOpen] = useState(false)
@@ -187,6 +190,14 @@ export function SettingsPage() {
             label="Reduce motion"
             description="Disable animations, parallax depth, and 3D continuous motion"
           />
+
+          <div className="space-y-3">
+            <div>
+              <p className="text-sm font-medium text-ink-strong">{t('language')}</p>
+              <p className="text-xs text-ink-muted">{t('languageHint')}</p>
+            </div>
+            <LanguageSelect />
+          </div>
         </Card>
       </ScrollReveal>
 

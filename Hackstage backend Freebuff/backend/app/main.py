@@ -51,6 +51,11 @@ def create_app() -> FastAPI:
 
     register_exception_handlers(application)
 
+    @application.get("/health", tags=["health"])
+    def health() -> dict[str, str]:
+        """Liveness for the dev script and the web status chip."""
+        return {"status": "ok"}
+
     application.include_router(auth.router, prefix=settings.api_v1_prefix)
     application.include_router(users.router, prefix=settings.api_v1_prefix)
     application.include_router(projects.router, prefix=settings.api_v1_prefix)

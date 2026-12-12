@@ -1,81 +1,38 @@
 import { useSyncExternalStore } from 'react'
 
-// Add a key to `en` first; other languages fall back to it when a key is missing.
+/**
+ * Lightweight interface language for the workspace shell.
+ *
+ * This is the i18n commit from `feat/rust-local-app` re-based onto the current
+ * app (that branch still edited the old frontend scaffold). Add a key to `en`
+ * first; other languages fall back to it when a key is missing. The shell and
+ * the language control are translated so far; studio screens stay English
+ * until each one moves to `t()`.
+ */
 const en = {
-  tagline: 'Frontend foundation scaffold. Application shell arrives in the next issue.',
   language: 'Language',
-  plugins: 'Integrations',
-  noPlugins: 'No integrations registered. Add plugins.json to the engine.',
-  pluginsError: 'Engine not reachable.',
-  kits: 'Brand kits',
-  noKits: 'No kits yet. Pick a colour and a scheme, name it and save.',
-  kitName: 'Kit name',
-  baseColour: 'Base colour',
-  scheme: 'Scheme',
-  save: 'Save kit',
-  remove: 'Delete',
-  template: 'Template',
-  editCopy: 'Edit a copy',
-  pickColour: 'Pick a colour',
-  addColour: 'Add colour',
-  removeColour: 'Remove colour',
-  layouts: 'layouts',
-  tabFiles: 'Files',
-  tabTasks: 'Tasks',
-  tabKits: 'Kits',
-  tabIntegrations: 'Integrations',
-  username: 'Username',
-  password: 'Password',
-  signIn: 'Sign in',
-  signInFirst: 'Sign in to use files, tasks and chat.',
-  recent: 'Recent files',
-  search: 'Search files',
-  allKinds: 'All kinds',
-  folders: 'Folders',
-  newFolder: 'New folder',
-  allFiles: 'All files',
-  unfiled: 'Unfiled',
-  autoOrganise: 'Auto-organise',
-  tagsLabel: 'Tags',
-  addTags: 'Add tags (comma separated)',
-  moveTo: 'Move to',
-  noFiles: 'No files yet. Drop a file anywhere.',
-  dropHint: 'Drop files to add them to the project',
-  uploaded: 'uploaded and sorted',
-  organised: 'files organised',
-  taskTitle: 'Task',
-  assignee: 'Assigned to',
-  due: 'Due',
-  remindAt: 'Remind me',
-  addTask: 'Add task',
-  brief: 'Describe the work and I will split it into tasks',
-  people: 'People (comma separated)',
-  makeAssignments: 'Make assignments',
-  todo: 'To do',
-  doing: 'Doing',
-  done: 'Done',
-  fileCount: 'files',
-  reminders: 'Reminders',
-  dismiss: 'Dismiss',
-  noTasks: 'No tasks yet.',
-  chat: 'Assistant',
-  chatPlaceholder: 'Ask for a poster, a check, a task…',
-  send: 'Send',
-  working: 'Working…',
-  chatError: 'The assistant is not available. Check the backend key.',
-  role: 'Role',
-  main: 'Main',
-  secondary: 'Secondary',
-  tertiary: 'Tertiary',
-  accent: 'Accent',
-  subaccent: 'Sub-accent',
-  background: 'Background',
-  ink: 'Text colour',
-  mood: 'Mood words (comma separated)',
-  preview: 'Kit preview',
-  kitRule: '3-6 colours: 1-2 main, 2-4 secondary, 0-2 tertiary',
+  languageHint: 'Interface language. Applies immediately and is remembered in this browser.',
+  mainNavigation: 'Main navigation',
+  mobileNavigation: 'Mobile navigation',
+  openMenu: 'Open menu',
+  closeMenu: 'Close menu',
+  workspace: 'Atelier Workspace',
+  localStudio: 'Local studio',
+  saved: 'Preferences & drafts saved',
+  overview: 'Motive Overview',
+  navStudio: 'Studio',
+  navDashboard: 'Dashboard',
+  navProjects: 'Projects',
+  navCreate: 'Create',
+  navCreativeSuite: 'Creative suite',
+  navProduction: 'Production',
+  navMedia: 'Media Library',
+  navScripts: 'Scripts',
+  navTimeline: 'Timeline',
+  navSettings: 'Settings',
 }
-type Key = keyof typeof en
+
+export type I18nKey = keyof typeof en
 
 export const LANGS = {
   en: 'English',
@@ -85,39 +42,172 @@ export const LANGS = {
   es: 'Español',
   it: 'Italiano',
 } as const
+
 export type Lang = keyof typeof LANGS
 
-const dict: Record<Lang, Partial<Record<Key, string>>> = {
+const dict: Record<Lang, Partial<Record<I18nKey, string>>> = {
   en,
-  ro: { tagline: 'Schelet de bază al interfeței. Structura aplicației vine în următorul task.', language: 'Limbă', plugins: 'Integrări', noPlugins: 'Nicio integrare înregistrată. Adaugă plugins.json în engine.', pluginsError: 'Engine-ul nu poate fi contactat.', kits: 'Kituri de brand', noKits: 'Niciun kit încă. Alege o culoare și o schemă, dă-i un nume și salvează.', kitName: 'Nume kit', baseColour: 'Culoare de bază', scheme: 'Schemă', save: 'Salvează kitul', remove: 'Șterge', template: 'Șablon', editCopy: 'Editează o copie', pickColour: 'Alege o culoare', addColour: 'Adaugă culoare', removeColour: 'Elimină culoarea', layouts: 'layout-uri', tabFiles: 'Fișiere', tabTasks: 'Sarcini', tabKits: 'Kituri', tabIntegrations: 'Integrări', username: 'Utilizator', password: 'Parolă', signIn: 'Autentificare', signInFirst: 'Autentifică-te pentru fișiere, sarcini și chat.', recent: 'Fișiere recente', search: 'Caută fișiere', allKinds: 'Toate tipurile', folders: 'Foldere', newFolder: 'Folder nou', allFiles: 'Toate fișierele', unfiled: 'Neclasate', autoOrganise: 'Organizare automată', tagsLabel: 'Etichete', addTags: 'Adaugă etichete (separate prin virgulă)', moveTo: 'Mută în', noFiles: 'Niciun fișier încă. Trage un fișier oriunde.', dropHint: 'Lasă fișierele aici ca să le adaugi în proiect', uploaded: 'încărcat și sortat', organised: 'fișiere organizate', taskTitle: 'Sarcină', assignee: 'Atribuit lui', due: 'Termen', remindAt: 'Amintește-mi', addTask: 'Adaugă sarcina', brief: 'Descrie lucrarea și o împart în sarcini', people: 'Persoane (separate prin virgulă)', makeAssignments: 'Creează atribuiri', todo: 'De făcut', doing: 'În lucru', done: 'Gata', fileCount: 'fișiere', reminders: 'Mementouri', dismiss: 'Închide', noTasks: 'Nicio sarcină încă.', chat: 'Asistent', chatPlaceholder: 'Cere un poster, o verificare, o sarcină…', send: 'Trimite', working: 'Lucrez…', chatError: 'Asistentul nu este disponibil. Verifică cheia din backend.', role: 'Rol', main: 'Principală', secondary: 'Secundară', tertiary: 'Terțiară', accent: 'Accent', subaccent: 'Sub-accent', background: 'Fundal', ink: 'Culoarea textului', mood: 'Cuvinte de stare (separate prin virgulă)', preview: 'Previzualizare kit', kitRule: '3-6 culori: 1-2 principale, 2-4 secundare, 0-2 terțiare' },
-  fr: { tagline: "Squelette de base de l'interface. La structure de l'application arrive au prochain ticket.", language: 'Langue', plugins: 'Intégrations', noPlugins: 'Aucune intégration enregistrée. Ajoutez plugins.json au moteur.', pluginsError: 'Moteur injoignable.', kits: 'Kits de marque', noKits: 'Aucun kit. Choisissez une couleur et un schéma, nommez-le et enregistrez.', kitName: 'Nom du kit', baseColour: 'Couleur de base', scheme: 'Schéma', save: 'Enregistrer le kit', remove: 'Supprimer', template: 'Modèle', editCopy: 'Modifier une copie', pickColour: 'Choisir une couleur', addColour: 'Ajouter une couleur', removeColour: 'Retirer la couleur', layouts: 'mises en page' },
-  de: { tagline: 'Grundgerüst der Oberfläche. Die Anwendungsstruktur folgt im nächsten Ticket.', language: 'Sprache', plugins: 'Integrationen', noPlugins: 'Keine Integrationen registriert. Füge plugins.json zur Engine hinzu.', pluginsError: 'Engine nicht erreichbar.', kits: 'Marken-Kits', noKits: 'Noch keine Kits. Wähle Farbe und Schema, benenne es und speichere.', kitName: 'Kit-Name', baseColour: 'Grundfarbe', scheme: 'Schema', save: 'Kit speichern', remove: 'Löschen', template: 'Vorlage', editCopy: 'Kopie bearbeiten', pickColour: 'Farbe wählen', addColour: 'Farbe hinzufügen', removeColour: 'Farbe entfernen', layouts: 'Layouts' },
-  es: { tagline: 'Estructura base de la interfaz. El armazón de la aplicación llega en la siguiente tarea.', language: 'Idioma', plugins: 'Integraciones', noPlugins: 'No hay integraciones registradas. Añade plugins.json al motor.', pluginsError: 'Motor no accesible.', kits: 'Kits de marca', noKits: 'Aún no hay kits. Elige un color y un esquema, ponle nombre y guarda.', kitName: 'Nombre del kit', baseColour: 'Color base', scheme: 'Esquema', save: 'Guardar kit', remove: 'Eliminar', template: 'Plantilla', editCopy: 'Editar una copia', pickColour: 'Elegir un color', addColour: 'Añadir color', removeColour: 'Quitar color', layouts: 'diseños' },
-  it: { tagline: "Struttura di base dell'interfaccia. La struttura dell'app arriva nel prossimo task.", language: 'Lingua', plugins: 'Integrazioni', noPlugins: 'Nessuna integrazione registrata. Aggiungi plugins.json al motore.', pluginsError: 'Motore non raggiungibile.', kits: 'Kit del brand', noKits: 'Nessun kit. Scegli un colore e uno schema, dagli un nome e salva.', kitName: 'Nome del kit', baseColour: 'Colore base', scheme: 'Schema', save: 'Salva kit', remove: 'Elimina', template: 'Modello', editCopy: 'Modifica una copia', pickColour: 'Scegli un colore', addColour: 'Aggiungi colore', removeColour: 'Rimuovi colore', layouts: 'layout' },
+  ro: {
+    language: 'Limbă',
+    languageHint: 'Limba interfeței. Se aplică imediat și este reținută în acest browser.',
+    mainNavigation: 'Navigare principală',
+    mobileNavigation: 'Navigare mobilă',
+    openMenu: 'Deschide meniul',
+    closeMenu: 'Închide meniul',
+    workspace: 'Spațiu de lucru Atelier',
+    localStudio: 'Studio local',
+    saved: 'Preferințe și schițe salvate',
+    overview: 'Prezentare Motive',
+    navStudio: 'Studio',
+    navDashboard: 'Panou',
+    navProjects: 'Proiecte',
+    navCreate: 'Creează',
+    navCreativeSuite: 'Suita creativă',
+    navProduction: 'Producție',
+    navMedia: 'Bibliotecă media',
+    navScripts: 'Scenarii',
+    navTimeline: 'Cronologie',
+    navSettings: 'Setări',
+  },
+  fr: {
+    language: 'Langue',
+    languageHint: "Langue de l'interface. S'applique immédiatement et est mémorisée dans ce navigateur.",
+    mainNavigation: 'Navigation principale',
+    mobileNavigation: 'Navigation mobile',
+    openMenu: 'Ouvrir le menu',
+    closeMenu: 'Fermer le menu',
+    workspace: 'Espace de travail Atelier',
+    localStudio: 'Studio local',
+    saved: 'Préférences et brouillons enregistrés',
+    overview: 'Aperçu de Motive',
+    navStudio: 'Studio',
+    navDashboard: 'Tableau de bord',
+    navProjects: 'Projets',
+    navCreate: 'Créer',
+    navCreativeSuite: 'Suite créative',
+    navProduction: 'Production',
+    navMedia: 'Médiathèque',
+    navScripts: 'Scénarios',
+    navTimeline: 'Chronologie',
+    navSettings: 'Paramètres',
+  },
+  de: {
+    language: 'Sprache',
+    languageHint: 'Sprache der Oberfläche. Gilt sofort und wird in diesem Browser gespeichert.',
+    mainNavigation: 'Hauptnavigation',
+    mobileNavigation: 'Mobile Navigation',
+    openMenu: 'Menü öffnen',
+    closeMenu: 'Menü schließen',
+    workspace: 'Atelier-Arbeitsbereich',
+    localStudio: 'Lokales Studio',
+    saved: 'Einstellungen und Entwürfe gespeichert',
+    overview: 'Motive-Übersicht',
+    navStudio: 'Studio',
+    navDashboard: 'Übersicht',
+    navProjects: 'Projekte',
+    navCreate: 'Erstellen',
+    navCreativeSuite: 'Kreativ-Suite',
+    navProduction: 'Produktion',
+    navMedia: 'Medienbibliothek',
+    navScripts: 'Skripte',
+    navTimeline: 'Zeitleiste',
+    navSettings: 'Einstellungen',
+  },
+  es: {
+    language: 'Idioma',
+    languageHint: 'Idioma de la interfaz. Se aplica al instante y se recuerda en este navegador.',
+    mainNavigation: 'Navegación principal',
+    mobileNavigation: 'Navegación móvil',
+    openMenu: 'Abrir menú',
+    closeMenu: 'Cerrar menú',
+    workspace: 'Espacio de trabajo Atelier',
+    localStudio: 'Estudio local',
+    saved: 'Preferencias y borradores guardados',
+    overview: 'Vista general de Motive',
+    navStudio: 'Estudio',
+    navDashboard: 'Panel',
+    navProjects: 'Proyectos',
+    navCreate: 'Crear',
+    navCreativeSuite: 'Suite creativa',
+    navProduction: 'Producción',
+    navMedia: 'Biblioteca multimedia',
+    navScripts: 'Guiones',
+    navTimeline: 'Línea de tiempo',
+    navSettings: 'Ajustes',
+  },
+  it: {
+    language: 'Lingua',
+    languageHint: "Lingua dell'interfaccia. Si applica subito e viene ricordata in questo browser.",
+    mainNavigation: 'Navigazione principale',
+    mobileNavigation: 'Navigazione mobile',
+    openMenu: 'Apri menu',
+    closeMenu: 'Chiudi menu',
+    workspace: 'Spazio di lavoro Atelier',
+    localStudio: 'Studio locale',
+    saved: 'Preferenze e bozze salvate',
+    overview: 'Panoramica di Motive',
+    navStudio: 'Studio',
+    navDashboard: 'Pannello',
+    navProjects: 'Progetti',
+    navCreate: 'Crea',
+    navCreativeSuite: 'Suite creativa',
+    navProduction: 'Produzione',
+    navMedia: 'Libreria multimediale',
+    navScripts: 'Sceneggiature',
+    navTimeline: 'Cronologia',
+    navSettings: 'Impostazioni',
+  },
 }
 
-const isLang = (s: string | null): s is Lang => !!s && s in LANGS
-const initial = (): Lang => {
-  const saved = localStorage.getItem('lang')
-  if (isLang(saved)) return saved
-  const nav = navigator.language.slice(0, 2)
-  return isLang(nav) ? nav : 'en'
+const STORAGE_KEY = 'motive:lang:v1'
+
+// `in` would also accept prototype keys such as "toString"; only own keys are languages.
+const isLang = (value: string | null): value is Lang =>
+  !!value && Object.prototype.hasOwnProperty.call(LANGS, value)
+
+function readStoredLang(): Lang | null {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    return isLang(saved) ? saved : null
+  } catch {
+    // storage blocked: fall back to the browser language
+    return null
+  }
 }
 
-let current = initial()
-const subs = new Set<() => void>()
+function initialLang(): Lang {
+  const stored = readStoredLang()
+  if (stored) return stored
+  const fromBrowser = typeof navigator === 'undefined' ? '' : navigator.language.slice(0, 2)
+  return isLang(fromBrowser) ? fromBrowser : 'en'
+}
 
-export function setLang(l: Lang) {
-  current = l
-  localStorage.setItem('lang', l)
-  document.documentElement.lang = l
-  subs.forEach((f) => f())
+let current: Lang = initialLang()
+const subscribers = new Set<() => void>()
+
+if (typeof document !== 'undefined') {
+  document.documentElement.lang = current
+}
+
+export function setLang(lang: Lang): void {
+  current = lang
+  try {
+    localStorage.setItem(STORAGE_KEY, lang)
+  } catch {
+    // storage blocked: the choice only lasts for this page view
+  }
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = lang
+  }
+  subscribers.forEach((notify) => notify())
+}
+
+function subscribe(notify: () => void): () => void {
+  subscribers.add(notify)
+  return () => void subscribers.delete(notify)
 }
 
 export function useI18n() {
-  const lang = useSyncExternalStore(
-    (f) => (subs.add(f), () => void subs.delete(f)),
-    () => current,
-  )
-  return { lang, t: (k: Key) => dict[lang][k] ?? en[k] }
+  const lang = useSyncExternalStore(subscribe, () => current)
+  return { lang, t: (key: I18nKey) => dict[lang][key] ?? en[key] }
 }

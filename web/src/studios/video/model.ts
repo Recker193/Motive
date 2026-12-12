@@ -11,6 +11,16 @@ export interface ClipGrade {
   temperature: number;
 }
 
+export interface ClipKeyframe {
+  /** Seconds from the start of the clip. */
+  time: number;
+  /** 0..1; 1 is fully visible. */
+  opacity?: number;
+  /** Canvas fractions, -0.5..0.5; 0 is centred. */
+  x?: number;
+  y?: number;
+}
+
 export const NEUTRAL_GRADE: ClipGrade = {
   exposure: 0,
   contrast: 0,
@@ -68,6 +78,8 @@ export interface VideoClip {
   /** "cover" fills the frame (crops); "contain" shows the whole image with bars. Default cover. */
   fit?: "cover" | "contain";
   grade: ClipGrade;
+  /** Optional opacity/position animation, sorted by time. */
+  keyframes?: ClipKeyframe[];
 }
 
 export interface TitleCard {
@@ -112,10 +124,29 @@ export interface VideoTimeline {
   soundtrack?: SoundtrackClip | null;
 }
 
+export const EXPORT_PRESETS = [
+  { id: "match", label: "Match timeline", width: 0, height: 0 },
+  { id: "square", label: "Square 1080×1080", width: 1080, height: 1080 },
+  { id: "portrait", label: "Story 1080×1920", width: 1080, height: 1920 },
+  { id: "landscape", label: "Landscape 1920×1080", width: 1920, height: 1080 },
+] as const;
+export type ExportPreset = (typeof EXPORT_PRESETS)[number];
+export type ExportPresetId = ExportPreset["id"];
+
+/** The same timeline at another output size; the document itself is not changed. */
+export function timelineForPreset(
+  timeline: VideoTimeline,
+  preset: ExportPreset,
+): VideoTimeline {
+  if (preset.width <= 0 || preset.height <= 0) return timeline;
+  return { ...timeline, width: preset.width, height: preset.height };
+}
+
 export const TIMELINE_SCHEMA = [
   "Motive video timeline: {schema, width, height, fps, clips:[{id, assetId, name, trim, duration, transition, grade}], titles:[{id, text, start, duration, size, color, x, y}]}.",
   "clips play in array order; trim is seconds into the source; duration is seconds; transition is 'cut', 'crossfade', 'dip', 'wipe-left' or 'wipe-right' and joins this clip to the next.",
   "motion is 'none', 'zoom-in', 'zoom-out', 'pan-left' or 'pan-right'; grade is {exposure, contrast, saturation, temperature} in -1..1; fit is 'cover' (fill, crops) or 'contain' (whole image).",
+  "keyframes are optional: [{time, opacity?, x?, y?}] in seconds, opacity 0..1 and x/y canvas fractions -0.5..0.5; the clip interpolates between them.",
   "title x/y are 0..1 canvas fractions, align is 'left', 'center' or 'right', animation is 'fade', 'slide' or 'none'; all times are seconds.",
   "soundtrack is optional: {assetId, name, start, trim, duration, volume, fadeIn?, fadeOut?}; it places an audio shelf asset under the video with start/trim/duration/fadeIn/fadeOut in seconds and volume 0..1.",
 ].join("\n");
@@ -135,6 +166,42 @@ export function emptyTimeline(width = 1080, height = 1080): VideoTimeline {
 export function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
   return Math.min(max, Math.max(min, value));
+}
+
+export interface ClipFrame {
+  opacity: number;
+  x: number;
+  y: number;
+}
+
+/** Linear interpolation of a clip's opacity/position keyframes at `local` seconds. */
+export function clipFrameAt(clip: VideoClip, local: number): ClipFrame {
+  const frames = [...(clip.keyframes ?? [])].sort((a, b) => a.time - b.time);
+  if (frames.length === 0) return { opacity: 1, x: 0, y: 0 };
+  const at = (frame: ClipKeyframe): ClipFrame => ({
+    opacity: frame.opacity ?? 1,
+    x: frame.x ?? 0,
+    y: frame.y ?? 0,
+  });
+  if (local <= frames[0].time) return at(frames[0]);
+  const last = frames[frames.length - 1];
+  if (local >= last.time) return at(last);
+  for (let i = 0; i < frames.length - 1; i++) {
+    const a = frames[i];
+    const b = frames[i + 1];
+    if (local >= a.time && local <= b.time) {
+      const span = Math.max(1e-6, b.time - a.time);
+      const t = (local - a.time) / span;
+      const mix = (from: number | undefined, to: number | undefined, fallback: number) =>
+        (from ?? fallback) + ((to ?? fallback) - (from ?? fallback)) * t;
+      return {
+        opacity: mix(a.opacity, b.opacity, 1),
+        x: mix(a.x, b.x, 0),
+        y: mix(a.y, b.y, 0),
+      };
+    }
+  }
+  return { opacity: 1, x: 0, y: 0 };
 }
 
 export function uid(): string {
@@ -258,6 +325,23 @@ export function isTimeline(value: unknown): value is VideoTimeline {
       isTransition(clip.transition) &&
       (clip.motion === undefined || isClipMotion(clip.motion)) &&
       (clip.fit === undefined || clip.fit === "cover" || clip.fit === "contain") &&
+      (clip.keyframes === undefined ||
+        (Array.isArray(clip.keyframes) &&
+          clip.keyframes.length <= 50 &&
+          clip.keyframes.every((frame) => {
+            if (!frame || typeof frame !== "object") return false;
+            const kf = frame as Record<string, unknown>;
+            return (
+              typeof kf.time === "number" &&
+              kf.time >= 0 &&
+              (kf.opacity === undefined ||
+                (typeof kf.opacity === "number" && kf.opacity >= 0 && kf.opacity <= 1)) &&
+              (kf.x === undefined ||
+                (typeof kf.x === "number" && Math.abs(kf.x) <= 0.5)) &&
+              (kf.y === undefined ||
+                (typeof kf.y === "number" && Math.abs(kf.y) <= 0.5))
+            );
+          }))) &&
       !!grade &&
       typeof grade.exposure === "number" &&
       typeof grade.contrast === "number" &&

@@ -1,4 +1,4 @@
-import type { ClipGrade, VideoClip, VideoTimeline } from "./model";
+import { clipFrameAt, type ClipGrade, type VideoClip, type VideoTimeline } from "./model";
 
 export type ImageCache = Map<string, HTMLImageElement>;
 
@@ -24,8 +24,9 @@ function drawClip(
   progress = 0,
 ): void {
   const image = images.get(clip.assetId);
+  const frame = clipFrameAt(clip, progress * Math.max(0, clip.duration));
   ctx.save();
-  ctx.globalAlpha = alpha;
+  ctx.globalAlpha = alpha * frame.opacity;
 
   if (!image) {
     const gradient = ctx.createLinearGradient(0, 0, width, height);
@@ -63,8 +64,8 @@ function drawClip(
   const scale = base * zoom;
   const drawWidth = sourceWidth * scale;
   const drawHeight = sourceHeight * scale;
-  const x = (width - drawWidth) / 2 + pan;
-  const y = (height - drawHeight) / 2;
+  const x = (width - drawWidth) / 2 + pan + frame.x * width;
+  const y = (height - drawHeight) / 2 + frame.y * height;
 
   if (fitAll) {
     // Soft backdrop so the bars are not dead black: the same image, blurred and zoomed to fill.

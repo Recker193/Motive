@@ -170,6 +170,9 @@ export interface Asset {
   source: AssetSource;
   prompt: string | null;
   created_at: string;
+  /** Present on /generate/image: true when a provider drew it, false for the mock. */
+  ai_generated?: boolean;
+  provider?: string;
 }
 
 export interface LoginResponse {
@@ -326,9 +329,11 @@ export async function createProject(input: {
 }
 
 export async function generateImage(projectId: number, prompt: string): Promise<Asset> {
+  const key = getAiKey();
   return apiJson<Asset>("/generate/image", {
     method: "POST",
     json: { project_id: projectId, prompt },
+    headers: key ? { "X-Motive-AI-Key": key } : {},
   });
 }
 

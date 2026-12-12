@@ -7,12 +7,14 @@ import { Badge, Button, CHROME } from "../../components/suite-ui";
 import {
   type TitleCard,
   CLIP_MOTIONS,
+  EXPORT_PRESETS,
   NEUTRAL_GRADE,
   TIMELINE_SCHEMA,
   TITLE_ALIGNS,
   TITLE_ANIMATIONS,
   TRANSITIONS,
   clamp,
+  clipFrameAt,
   isClipMotion,
   isTransition,
   isTitleAlign,
@@ -21,9 +23,12 @@ import {
   formatTime,
   isTimeline,
   splitClip,
+  timelineForPreset,
   totalDuration,
   uid,
+  type ExportPresetId,
   type ClipGrade,
+  type ClipKeyframe,
   type SoundtrackClip,
   type VideoClip,
   type VideoTimeline,
@@ -134,6 +139,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
   const [imageVersion, setImageVersion] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [exported, setExported] = useState<ExportedVideo | null>(null);
+  const [exportPreset, setExportPreset] = useState<ExportPresetId>("match");
   const [log, setLog] = useState<LogEntry[]>([]);
   const [beforeAi, setBeforeAi] = useState<VideoTimeline | null>(null);
   const [aiEditApplied, setAiEditApplied] = useState(false);
@@ -151,6 +157,17 @@ export default function VideoStudio({ assets, publish }: AppProps) {
     : -1;
   const hasNextClip =
     selectedClipIndex >= 0 && selectedClipIndex < timeline.clips.length - 1;
+  const selectedClipStart = selectedClip
+    ? timeline.clips
+        .slice(0, selectedClipIndex)
+        .reduce((sum, clip) => sum + Math.max(0, clip.duration), 0)
+    : 0;
+  const selectedLocal = selectedClip
+    ? clamp(playhead - selectedClipStart, 0, selectedClip.duration)
+    : 0;
+  const selectedFrame = selectedClip
+    ? clipFrameAt(selectedClip, selectedLocal)
+    : { opacity: 1, x: 0, y: 0 };
   const assetById = new Map(assets.map((asset) => [asset.id, asset]));
   const addable = assets.filter(isDrawable);
   const audioAssets = assets.filter(isAudio);
@@ -443,6 +460,16 @@ export default function VideoStudio({ assets, publish }: AppProps) {
           saturation: clamp(clip.grade.saturation, -1, 1),
           temperature: clamp(clip.grade.temperature, -1, 1),
         },
+        keyframes: (clip.keyframes ?? [])
+          .filter((frame) => Number.isFinite(frame.time))
+          .slice(0, 50)
+          .map((frame) => ({
+            time: clamp(frame.time, 0, 60),
+            ...(frame.opacity === undefined ? {} : { opacity: clamp(frame.opacity, 0, 1) }),
+            ...(frame.x === undefined ? {} : { x: clamp(frame.x, -0.5, 0.5) }),
+            ...(frame.y === undefined ? {} : { y: clamp(frame.y, -0.5, 0.5) }),
+          }))
+          .sort((a, b) => a.time - b.time),
       }));
     const duration = clips.reduce((sum, clip) => sum + clip.duration, 0);
     const soundtrackClip =
@@ -675,6 +702,39 @@ export default function VideoStudio({ assets, publish }: AppProps) {
     }));
   }
 
+  /** Add or update a keyframe at the playhead for one clip. */
+  function setKeyframeAt(id: string, local: number, patch: Partial<ClipKeyframe>) {
+    setTimeline((current) => ({
+      ...current,
+      clips: current.clips.map((clip) => {
+        if (clip.id !== id) return clip;
+        const time = Math.round(clamp(local, 0, clip.duration) * 100) / 100;
+        const frames = [...(clip.keyframes ?? [])];
+        const index = frames.findIndex((frame) => Math.abs(frame.time - time) < 0.05);
+        if (index >= 0) frames[index] = { ...frames[index], ...patch, time };
+        else frames.push({ time, ...patch });
+        frames.sort((a, b) => a.time - b.time);
+        return { ...clip, keyframes: frames.slice(0, 50) };
+      }),
+    }));
+  }
+
+  function removeKeyframeAt(id: string, local: number) {
+    setTimeline((current) => ({
+      ...current,
+      clips: current.clips.map((clip) =>
+        clip.id === id
+          ? {
+              ...clip,
+              keyframes: (clip.keyframes ?? []).filter(
+                (frame) => Math.abs(frame.time - local) >= 0.05,
+              ),
+            }
+          : clip,
+      ),
+    }));
+  }
+
   function updateGrade(id: string, key: keyof ClipGrade, value: number) {
     setTimeline((current) => ({
       ...current,
@@ -772,10 +832,17 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       setNote("This browser cannot record WebM (MediaRecorder is unavailable).");
       return;
     }
-    const canvas = canvasRef.current;
-    const context = canvas?.getContext("2d");
-    if (!canvas || !context) {
-      setNote("The preview canvas is not available, so the export cannot start.");
+    const preset =
+      EXPORT_PRESETS.find((item) => item.id === exportPreset) ?? EXPORT_PRESETS[0];
+    const exportTimeline = timelineForPreset(timeline, preset);
+    // Record from an offscreen canvas at the chosen format, so the preview size
+    // never limits the export and the document itself is not resized.
+    const canvas = document.createElement("canvas");
+    canvas.width = exportTimeline.width;
+    canvas.height = exportTimeline.height;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      setNote("This browser cannot create the export canvas.");
       return;
     }
 
@@ -799,7 +866,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       fadeOut: number;
     } | null = null;
     try {
-      stream = canvas.captureStream(timeline.fps);
+      stream = canvas.captureStream(exportTimeline.fps);
       const sound = timeline.soundtrack;
       const soundAsset = sound ? assetById.get(sound.assetId) : null;
       if (sound && soundAsset?.kind === "audio") {
@@ -885,12 +952,12 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       await new Promise<void>((resolve) => {
         const tick = () => {
           const time = Math.min(total, (performance.now() - started) / 1000);
-          drawTimeline(context, timeline, imageCache.current, time);
+          drawTimeline(context, exportTimeline, imageCache.current, time);
           setPlayhead(time);
-          if (exportAudio && timeline.soundtrack) {
-            const local = time - timeline.soundtrack.start;
-            if (local >= 0 && local < timeline.soundtrack.duration) {
-              const target = timeline.soundtrack.trim + local;
+          if (exportAudio && exportTimeline.soundtrack) {
+            const local = time - exportTimeline.soundtrack.start;
+            if (local >= 0 && local < exportTimeline.soundtrack.duration) {
+              const target = exportTimeline.soundtrack.trim + local;
               if (Math.abs(exportAudio.currentTime - target) > 0.25) {
                 exportAudio.currentTime = target;
               }
@@ -920,7 +987,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       const blob = new Blob(chunks, { type: mimeType || "video/webm" });
       if (blob.size === 0) throw new Error("The recorder returned an empty file.");
       const url = URL.createObjectURL(blob);
-      const filename = `motive-video-${Date.now()}.webm`;
+      const filename = `motive-video-${preset.id}-${Date.now()}.webm`;
       setExported({ url, filename, size: blob.size });
       publish({
         name: filename,
@@ -931,7 +998,11 @@ export default function VideoStudio({ assets, publish }: AppProps) {
         parentId: timeline.clips[0]?.assetId,
       });
       setNote(
-        `Exported ${filename} (${(blob.size / 1024 / 1024).toFixed(1)} MB) and published it to the shelf.`,
+        `Exported ${filename} (${exportTimeline.width}×${exportTimeline.height}, ${(
+          blob.size /
+          1024 /
+          1024
+        ).toFixed(1)} MB) and published it to the shelf.`,
       );
       logEntry("artist", `Exported ${filename} to the shelf`);
     } catch (cause) {
@@ -1606,6 +1677,105 @@ export default function VideoStudio({ assets, publish }: AppProps) {
                 </Button>
               </div>
             </div>
+            <div className="rounded-lg border border-motive-wood bg-motive-bg/60 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-motive-tangerine">
+                  Keyframes · {selectedClip.keyframes?.length ?? 0}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="secondary"
+                    onClick={() => removeKeyframeAt(selectedClip.id, selectedLocal)}
+                    disabled={!selectedClip.keyframes?.length}
+                  >
+                    Remove at playhead
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => updateClip(selectedClip.id, { keyframes: [] })}
+                    disabled={!selectedClip.keyframes?.length}
+                  >
+                    Clear
+                  </Button>
+                </div>
+              </div>
+              <p className={`mt-1 text-xs ${CHROME.muted}`}>
+                Move the playhead, then change opacity or position to add a keyframe. Values
+                interpolate between keyframes.
+              </p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  Opacity {selectedFrame.opacity.toFixed(2)}
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={selectedFrame.opacity}
+                    onChange={(event) =>
+                      setKeyframeAt(selectedClip.id, selectedLocal, {
+                        opacity: Number(event.target.value),
+                      })
+                    }
+                    className="mt-1 w-full accent-motive-tangerine"
+                  />
+                </label>
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  X {selectedFrame.x.toFixed(2)}
+                  <input
+                    type="range"
+                    min={-0.5}
+                    max={0.5}
+                    step={0.01}
+                    value={selectedFrame.x}
+                    onChange={(event) =>
+                      setKeyframeAt(selectedClip.id, selectedLocal, {
+                        x: Number(event.target.value),
+                      })
+                    }
+                    className="mt-1 w-full accent-motive-tangerine"
+                  />
+                </label>
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  Y {selectedFrame.y.toFixed(2)}
+                  <input
+                    type="range"
+                    min={-0.5}
+                    max={0.5}
+                    step={0.01}
+                    value={selectedFrame.y}
+                    onChange={(event) =>
+                      setKeyframeAt(selectedClip.id, selectedLocal, {
+                        y: Number(event.target.value),
+                      })
+                    }
+                    className="mt-1 w-full accent-motive-tangerine"
+                  />
+                </label>
+              </div>
+              {selectedClip.keyframes?.length ? (
+                <ul className="mt-2 space-y-1 text-xs">
+                  {[...selectedClip.keyframes]
+                    .sort((a, b) => a.time - b.time)
+                    .map((frame, index) => (
+                      <li key={`${frame.time}-${index}`} className="flex items-center gap-2">
+                        <span className="font-mono">{frame.time.toFixed(2)}s</span>
+                        <span className={`flex-1 ${CHROME.muted}`}>
+                          opacity {(frame.opacity ?? 1).toFixed(2)} · x {(frame.x ?? 0).toFixed(2)} · y{" "}
+                          {(frame.y ?? 0).toFixed(2)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => removeKeyframeAt(selectedClip.id, frame.time)}
+                          className="text-motive-tangerine"
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              ) : null}
+            </div>
             <p className={`text-xs ${CHROME.muted}`}>
               {selectedClip.name} · trim starts at {selectedClip.trim.toFixed(1)}s · {selectedClip.transition}
               {hasNextClip ? "" : " · this is the last clip, so its transition is unused"}
@@ -1788,7 +1958,23 @@ export default function VideoStudio({ assets, publish }: AppProps) {
         subtitle="Render the timeline in realtime to WebM, publish it to the shelf and download it."
         aside={<Badge tone="accent">canvas.captureStream</Badge>}
       >
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="text-xs font-semibold text-motive-tangerine">
+            Format
+            <select
+              aria-label="Export format"
+              value={exportPreset}
+              onChange={(event) => setExportPreset(event.target.value as ExportPresetId)}
+              disabled={exporting}
+              className={`mt-1 block rounded-lg border border-motive-wood bg-motive-bg px-2 py-1 text-sm text-motive-cream ${CHROME.focus}`}
+            >
+              {EXPORT_PRESETS.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.label}
+                </option>
+              ))}
+            </select>
+          </label>
           <Button
             onClick={() => void exportVideo()}
             busy={exporting}

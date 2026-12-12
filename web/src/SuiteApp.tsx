@@ -88,6 +88,8 @@ interface Reference {
   origin: "ai" | "upload";
   filename: string;
   pngDataUrl: string;
+  /** True when a real provider drew it; false/absent is the labelled mock. */
+  aiGenerated?: boolean;
 }
 
 interface Motion {
@@ -492,6 +494,7 @@ export default function SuiteApp({
         origin: "ai",
         filename: asset.filename,
         pngDataUrl: png,
+        aiGenerated: asset.ai_generated === true,
       };
       setReferences((current) => [...current, reference]);
       setSelectedKey(reference.key);
@@ -1119,7 +1122,7 @@ export default function SuiteApp({
               <Panel
                 title="3 · References"
                 subtitle="Generate from the concept, or upload a PNG/JPEG. Pick the one the artwork is built from."
-                aside={<Badge tone="mock">AI mock / uploaded</Badge>}
+                aside={<Badge tone="mock">AI-generated / mock / uploaded</Badge>}
               >
                 <div className="flex flex-wrap items-center gap-3">
                   <Button
@@ -1179,12 +1182,16 @@ export default function SuiteApp({
                             />
                             <img
                               src={reference.pngDataUrl}
-                              alt={`${reference.origin === "ai" ? "AI mock" : "Uploaded"} reference ${reference.filename}`}
+                              alt={`${reference.origin === "ai" ? (reference.aiGenerated ? "AI-generated" : "AI mock") : "Uploaded"} reference ${reference.filename}`}
                               className="aspect-square w-full rounded object-cover"
                             />
                             <span className="mt-2 flex flex-wrap items-center gap-1 text-xs">
-                              <Badge tone={reference.origin === "ai" ? "mock" : "neutral"}>
-                                {reference.origin === "ai" ? "AI mock" : "uploaded"}
+                              <Badge tone={reference.origin === "ai" ? (reference.aiGenerated ? "accent" : "mock") : "neutral"}>
+                                {reference.origin === "ai"
+                                  ? reference.aiGenerated
+                                    ? "AI-generated"
+                                    : "AI mock"
+                                  : "uploaded"}
                               </Badge>
                               <span className={CHROME.muted}>from: concept</span>
                             </span>

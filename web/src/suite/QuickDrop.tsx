@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useI18n } from '../lib/i18n'
+import { useI18n } from '../lib/toolsI18n'
 import { quickUpload } from '../lib/suite'
 import { useSession } from './session'
 

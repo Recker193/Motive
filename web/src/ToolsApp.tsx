@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ENGINE_BASE_URL } from './lib/api'
-import { LANGS, setLang, useI18n, type Lang } from './lib/i18n'
+import { LANGS, setLang, type Lang } from './lib/i18n'
+import { useI18n } from './lib/toolsI18n'
 import { ChatDock } from './suite/ChatDock'
 import { Files } from './suite/Files'
 import { LoginBar } from './suite/LoginBar'

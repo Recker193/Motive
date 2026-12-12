@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { AssetKind } from '../lib/api'
-import { useI18n } from '../lib/i18n'
+import { useI18n } from '../lib/toolsI18n'
 import {
   autoOrganise, createFolder, deleteFolder, listFolders, organiseFile, searchFiles,
   type Folder, type OrganisedAsset,
