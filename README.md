@@ -1,7 +1,6 @@
 # Motive
 
-**Motive** is an AI-native creative workspace that carries one idea through a complete artistic workflow. It is a prototype created during **HACKSTAGE 2026** (12–13 Dec 2026, Bucharest).  
-This repository is the team workspace for delivering a working, demo-able vertical slice by the end of the event.
+**Motive** is a creative suite where an artist and an AI make work together: separate 2D, 3D and video apps (in the spirit of Inkscape, Blender and DaVinci Resolve) in one window, with an AI collaborator inside each app and a shared, traceable shelf between them. It is a prototype created during **HACKSTAGE 2026** (12–13 Dec 2026, Bucharest).
 
 > Status: in active hackathon development. This README describes the intended end-of-hackathon state and the plan to get there.
 
@@ -32,98 +31,93 @@ This repository is the team workspace for delivering a working, demo-able vertic
 
 ## Vision
 
-Motive is an AI-native creative workspace where one idea travels through a complete artistic workflow (concept, references, artwork, refinement, export) without leaving the app or losing its context.
+Motive is a **creative suite where the artist and AI work on the same piece together**. Instead of typing a prompt and receiving a finished image, the artist works in real editors and the AI works in them too, as a collaborator:
 
-Creative work today is spread across disconnected tools: a notes app for the idea, an AI site for references, an image editor for the artwork and a file browser to keep track of versions. Every hand-off loses context. Motive keeps every stage in **one project**, where each asset knows where it came from.
+| App | Feels like | What the artist does | What the AI does |
+|---|---|---|---|
+| **2D** | Inkscape | Layers, text, shapes, images; drag, align, export PNG/SVG | Edits the same layer document on request ("add a frame", "tidy to a grid"), as one undoable step |
+| **3D** | Blender | Primitives, transforms, materials, lights, camera; render to the shelf | Builds or rearranges the scene from an instruction |
+| **Video** | DaVinci Resolve | Timeline of clips from the other apps, cuts, transitions, colour page, export | Proposes cuts, pacing, titles and grades on the same timeline |
+| **Promo** | a content dashboard | Picks a brief and a reference | Writes posts from a reference prompt (with the artist's API key); the engine renders them in batch |
 
-The hackathon goal is not the full creative platform. It is **one complete artistic workflow, end to end**, that:
-- starts from a written idea,
-- turns it into a concept and visual references with AI assistance,
-- produces an editable artwork rendered by a real local Rust engine,
-- lets the artist refine it while the original idea stays attached,
-- and exports a finished piece that has its full lineage (idea → concept → references → versions → export).
+The apps are separate tabs in one application, and they share one **shelf**: anything published from one app (a 2D design, a 3D render, a motion GIF) can be used in another. Every item records **who made it** (`artist`, `ai` or `engine`) and **what it came from**. That is the project's lineage, so the final piece can always be traced back through every hand-off.
 
-The product direction favors:
-- **one connected workflow** over many disconnected tools,
-- **the artist stays in control**: AI proposes and the artist decides; every AI result is editable, undoable and labelled,
-- **local-first performance**: image work runs in a local Rust engine, not a remote service,
-- **clear boundaries** between UI, backend and engine,
-- **transparent disclosure** of AI-assisted and third-party components.
+Principles:
+- **Collaboration, not generation:** the AI edits the artist's document, never replaces it. Every AI step is labelled, logged and undoable.
+- **The artist stays in control:** the collaboration log shows who changed what; the artist can undo or keep editing at any point.
+- **Local-first performance:** pixels are rendered by a local Rust engine, not a remote service.
+- **Your key, your AI:** the AI runs on the artist's own Anthropic key (stored in their browser) or the deployer's server key; without one, every app still works by hand.
+- **Agents welcome:** the engine is also an MCP server, so coding agents can drive the same tools.
+- **Transparent disclosure** of AI-assisted and third-party components.
 
 ## End-of-hackathon outcome
 
 By the end of HACKSTAGE 2026, the project will deliver:
 
-1. **A runnable demo** of the Motive vertical slice on the demo machine.
-2. **A web/desktop UI** that takes the artist from a written brief to a finished, exported artwork, with its lineage visible.
-3. **A Python FastAPI backend** (small scale) that stores projects and assets, and wraps AI generation behind one provider map. A Go modular monolith is the bigger-scale path after the event.
-4. **A Rust creative engine** on `127.0.0.1:8787` that does the real image work: palette extraction, style filters, layer compositing and PNG rendering.
-5. **A stable contract** between UI ↔ backend ↔ Rust engine (documented, versioned in-repo).
+1. **A runnable suite** on the demo machine: 2D, 3D, Video, Promo and Settings apps in one window, sharing a shelf.
+2. **An AI collaborator in each app** that edits that app's own document through one backend route (`/api/v1/ai/assist`).
+3. **A Python FastAPI backend** (small scale) for accounts, projects, assets and the AI step. A Go modular monolith is the bigger-scale path after the event.
+4. **A Rust creative engine** on `127.0.0.1:8787`: compositing, text, palette, filters, colour grade, SVG export, motion (GIF), batch templating, and an MCP server for agents.
+5. **A stable contract** between UI ↔ backend ↔ engine (documented, versioned in-repo).
 6. **A fallback demo path** (recorded video + reproducible local run) in case of live-demo failure.
 7. **Complete event disclosure** (libraries, assets, AI tools, AI-generated/assisted parts).
-8. **Submission-ready materials**: repository, run instructions, presentation, demo video, and disclosure text.
+8. **Submission-ready materials**: repository, run instructions, presentation, demo video and disclosure text.
 
 ### Definition of done (hackathon)
 
-- [ ] The 5-step demo story runs end to end on a clean demo setup.
-- [ ] `main` contains the demoable slice (merged via reviewed PRs).
-- [ ] Core checks pass for the demo path (tests/smoke checks as applicable).
-- [ ] Rust engine health endpoint responds, and `/v1/render` produces the demo poster.
-- [ ] The exported artwork carries a lineage file back to the original brief.
-- [ ] Every AI-generated element is labelled in the UI and the disclosure log.
+- [ ] The demo story below runs end to end on a clean demo setup.
+- [ ] `main` contains the demoable suite (merged via reviewed PRs).
+- [ ] Engine, backend and web checks pass (tests, lint, build).
+- [ ] Each app can publish to the shelf, and the shelf shows origin and parent.
+- [ ] Every AI edit is labelled in the UI, logged, undoable, and listed in the disclosure log.
 - [ ] No secrets, no excluded/pre-event material, no undisclosed dependencies.
 - [ ] Fallback video recorded and accessible on two devices.
 - [ ] Disclosure log and submission checklist completed.
 
 ## Demo story (vertical slice)
 
-**Story: "From one sentence to a finished poster."** The jury sees one artist idea become a finished, exportable artwork in under four minutes, and sees that every stage remembers the ones before it.
+**Story: "An artist and an AI make a launch campaign together."** In under four minutes the jury sees one piece move through three editors and a promo layer, with the human and the AI both visibly at work, and every hand-off remembered.
 
-| Step | Artist action | System behavior | Visible result |
+| Step | Artist | AI collaborator | Visible result |
 |---|---|---|---|
-| 1. Idea | Creates a project and types a brief, e.g. *"poster for a late-night jazz concert in Bucharest, neon, rainy streets"* | UI creates the project; backend stores the brief as the project's root node | Project workspace with the brief pinned as the source of everything that follows |
-| 2. Concept | Clicks **Develop concept** | Backend asks the AI provider adapter for a concept card (title, mood words, composition note, colour direction); deterministic demo mode serves a cached response | Editable concept card linked to the brief |
-| 3. References | Generates one or two references from the concept, or drops in their own image | AI image generation through the adapter (cached in demo mode) or upload; each image becomes an asset with lineage | Reference images in the asset library, each showing "from: concept" and an AI label |
-| 4. Artwork | Clicks **Compose poster** | Backend sends the layers (reference, palette, title text, layout) to the Rust engine: palette extraction, style filter, layer compositing, PNG render | Rendered poster on the 2D canvas, built from the reference's real palette |
-| 5. Refine and export | Moves or edits the title, swaps the palette or filter, compares versions, exports | Each change is a new version (undo/redo); the engine re-renders; export writes the PNG and a lineage file | Final PNG plus a lineage view: brief → concept → references → versions → export |
+| 1. 2D | Lays out a poster: title, accent bar, a photo | "Make it feel like a velvet jazz-club poster" edits the same layers; the artist undoes one change and keeps the rest | Live render from the Rust engine, collaboration log (artist / AI), SVG export, published to the shelf |
+| 2. 3D | Adds a stage and two pillars, moves the camera | "Warm light from the left, low-poly" adjusts the scene | A 3D render published to the shelf, parented to nothing (new branch of the work) |
+| 3. Video | Drops the poster and the 3D render on the timeline, sets a crossfade, grades the clips | Suggests pacing and a title card | An exported clip on the shelf, parented to the first clip |
+| 4. Promo | Writes one reference prompt for the campaign | Writes N post titles and captions | N posts rendered in one batch by the engine |
+| 5. Lineage | Opens the shelf | — | Every item shows who made it and what it came from |
 
-**Step 6, Motion (the next studio on the same lineage):** "Animate" turns the final poster into a looping motion poster (the photo pushes in, the title slides in, the accent grows) through the Rust engine's `/v1/animate`. It uses the same layers and is stored as a child of the poster version, which shows the platform growing beyond 2D without losing context.
+**What the jury should remember:** the AI did not replace the artist; it worked inside the artist's tools, on the artist's documents, and every step is visible and reversible.
 
-**What the jury should remember:** the idea never got lost. The final poster can be traced back to the sentence that started it, and every AI step was visible, editable and labelled.
-
-**13:00 target (day 1):** steps 1–4 runnable with the engine stubbed (`/v1/render` returns a fixed PNG) and AI responses hard-coded, clearly labelled as mocks.
-**End-of-day target:** real Rust rendering and palette extraction, a real AI provider behind a demo-mode cache, versioning and export working, fallback video recorded.
+**Status (12 Dec, 15:00):** 2D (with AI collaborator, log, undo, publish), Promo (brief → concept → poster → motion → soundtrack, batch posts) and Settings (API key, MCP) are built and tested. 3D and Video are being built in their own branches; until Video lands, its tab shows the working colour grade and motion timeline.
 
 ## Product capabilities
 
 ### Core (must ship in the slice)
 
-- **Project as creative lineage:** a project is a small graph (brief → concept → assets → versions → export). Each node stores its parent, so context is never lost.
-- **AI concept development:** brief → structured concept card, through one provider adapter (replaceable provider, demo-mode cache).
-- **Reference generation or upload:** AI-generated or artist-supplied images become assets with lineage and an AI label.
-- **Rust creative engine:** palette extraction, filters, layer compositing and PNG rendering on `127.0.0.1`.
-- **Minimal 2D canvas:** layers (image, text, shape), move/scale, edit text, swap palette or filter.
-- **Versions, undo and redo:** every edit or AI action creates a version; nothing is destroyed silently.
-- **Export with lineage:** a final PNG plus a JSON lineage record (inputs, AI steps, versions).
-- **Deterministic demo mode:** cached AI responses and fixed seeds, so the live demo is repeatable offline.
+- **Separate apps in one window:** 2D, 3D, Video, Promo and Settings in a lateral app bar.
+- **AI collaborator per app:** instruction → Claude edits the app's document → validated → applied as one undoable step, logged as "AI".
+- **Shared shelf with lineage:** published items carry `origin` (`artist`, `ai`, `engine`) and `parentId`.
+- **2D editor:** image/shape/text layers, drag to move, properties panel, canvas presets (post, story, square, banner), PNG and SVG export.
+- **Rust creative engine:** compositing, text (Bebas Neue, OFL), palette, filters, colour grade, SVG, motion GIF, batch templating.
+- **Promo layer:** brief → AI concept (or a labelled offline concept) → poster → motion → soundtrack; CSV/AI-driven batch posts.
+- **Bring your own key:** the Anthropic key is entered in Settings, kept in the browser, sent per request, never stored or logged by the backend.
+- **MCP server for agents:** `motive-mcp` exposes render, SVG export, animate, batch and palette tools.
 - **Health and status visibility:** health checks for the backend and engine.
 
 ### Supporting (should ship if time allows)
 
-- Lineage view as a visual graph instead of a list.
-- Side-by-side version comparison.
-- Second export target (e.g. social-media crop sizes from the same artwork).
-- Polished empty, loading and error states.
+- Shelf persisted to the backend project (today it lives in the browser session).
+- Click-to-select and resize handles on the 2D canvas; ellipses and paths in the engine.
+- Audio track on the video timeline from the soundtrack generator.
 - Tauri desktop packaging for the demo machine.
 
 ### Explicitly out of scope (hackathon)
 
-- 3D, animation, video, audio, interactive and narrative studios (long-term vision only, shown on one roadmap slide).
-- Authentication, user accounts, teams and collaboration.
+- Real-time multi-user collaboration, teams and permissions.
 - Payments, subscriptions and marketplace.
 - Plugin/extension system.
-- Multiple AI providers live at once (the adapter exists; one provider is wired).
-- PostgreSQL, Redis and S3 (the slice stores projects as local files or SQLite).
+- Multiple AI providers live at once (one provider, Claude, is wired; the route is provider-agnostic).
+- PostgreSQL, Redis and S3 (SQLite and local files for the slice).
 - Unvetted dependencies, datasets, models or assets.
 - Any pre-event code or material.
 
@@ -132,66 +126,63 @@ By the end of HACKSTAGE 2026, the project will deliver:
 Motive uses a **lane-based modular architecture**: three components, one contract, one local machine.
 
 ```text
-+-------------------------------+   HTTP/JSON via Vite proxy   +--------------------------------+
-|   Web UI  (web/)              | ---------------------------> |  Backend  (Python FastAPI)     |
-|   React 19 + TS + Tailwind 4  |   /api/v1/...  -> :8000      |  127.0.0.1:8000                |
-|   - 5-step demo flow          |                              |  - auth, projects, assets      |
-|   - concept card, references  |                              |  - generation (provider map,   |
-|   - poster preview + edits    |                              |    mock provider today)        |
-|   - lineage view, export      |                              |  - SQLite + local storage      |
-+---------------+---------------+                              +---------------+----------------+
-                |  /engine/v1/... -> :8787                                     | (planned) /render,
-                |  (the UI still calls /engine/v1 directly for                     |  /concept planned
-                |   render, palette and animate)                               v
-                |                                              +--------------------------------+
-                +--------------------------------------------> |  Rust Creative Engine (engine/)|
-                                                               |  127.0.0.1:8787                |
-                                                               |  /v1/palette /v1/filter        |
-                                                               |  /v1/render (image/shape/text) |
-                                                               |  stateless, deterministic      |
-                                                               +--------------------------------+
++----------------------------------+   HTTP/JSON via Vite proxy   +--------------------------------+
+|  Web suite  (web/)               | ---------------------------> |  Backend  (Python FastAPI)     |
+|  React 19 + TS + Tailwind 4      |   /api/v1/...  -> :8000      |  127.0.0.1:8000                |
+|  lateral app bar:                |                              |  - auth, projects, assets      |
+|   2D | 3D | Video | Promo | Set. |                              |  - /ai/assist  (Claude edits   |
+|  shared shelf (origin + parent)  |                              |    any app's document)         |
+|  AI collaborator in every app    |                              |  - /generate/concept, mocks    |
++----------------+-----------------+                              |  - /projects/{id}/render       |
+                 |  /engine/v1/... -> :8787                       +---------------+----------------+
+                 v                                                                |
++----------------------------------+  <-----------------------------------------+
+|  Rust Creative Engine (engine/)  |        (backend render/palette bridge)
+|  127.0.0.1:8787, stateless       |
+|  render, svg, animate, batch,    |  <----  motive-mcp (stdio MCP server, same code)
+|  palette, filter, grade          |          for Claude Code / other agents
++----------------------------------+
 ```
 
 ### Why each piece exists
 
 | Component | Owns | Does not own |
 |---|---|---|
-| UI | Interaction, editing, showing lineage | Storage, AI keys, pixel processing |
-| Backend | Accounts, projects, assets, AI provider adapter, orchestration | Pixel processing |
-| Rust engine | CPU-heavy image work: palette, filters, compositing, text, PNG encode | State, storage, network beyond localhost |
+| Web suite | The apps, editing, the shelf, applying/undoing AI edits | Storage, pixel processing |
+| Backend | Accounts, projects, assets, the AI step (key handling, per-app guides) | Pixel processing |
+| Rust engine | CPU-heavy image work: compositing, text, palette, filters, grade, SVG, GIF, batch | State, storage, network beyond localhost |
 
 ### Scale path: Python now, Go when it grows
 
 | Stage | Backend | Data | Files |
 |---|---|---|---|
-| **Hackathon / small scale** (now) | **Python FastAPI** (`Hackstage backend Freebuff/backend/`): fastest to build, tested, provider map for AI | SQLite | Local `storage/` |
+| **Hackathon / small scale** (now) | **Python FastAPI** (`Hackstage backend Freebuff/backend/`): fastest to build, tested | SQLite | Local `storage/` |
 | **Bigger scale** (post-event) | **Go modular monolith** (`arhitect design/`: projects, job queue with workers and timeouts, HTTP API on `:8080`): concurrency, a single binary, predictable memory under load | PostgreSQL (the models already use standard SQLAlchemy types) | S3-compatible (the `StorageService` interface is ready for it) |
 
 The UI and engine contracts stay the same across the switch: the UI talks to `/api/v1`, and every backend talks to the engine over HTTP. Rust stays the engine at every scale.
 
 ### Design principles
 
-- **One workflow, end to end:** every layer exists to move one idea to one finished artwork.
-- **Lineage is the core data model:** every node has a parent, an origin (`artist`, `ai`, `engine`) and a version. The product's differentiation lives here.
-- **Contract-first boundaries:** shapes are agreed in `docs/CONTRACT.md` before deep implementation.
-- **The engine is stateless:** inputs in, PNG/JSON out. It is easy to test, cannot corrupt projects and can be restarted at any time.
-- **AI behind one adapter:** the provider is swappable, keys stay on the backend, and the mock or cached provider keeps the demo offline-safe.
+- **Shared documents:** each app keeps its work as plain JSON that both the artist's UI and the AI edit. The AI never gets a private copy.
+- **Lineage is the core data model:** every shared item has an origin and a parent.
+- **Contract-first boundaries:** `web/src/suite/types.ts` for apps, `docs/CONTRACT.md` for the engine.
+- **The engine is stateless:** inputs in, PNG/SVG/GIF/JSON out; easy to test, safe to restart.
+- **Images never go to the AI:** embedded images are swapped for `@asset:N` tokens before a document is sent, and restored after.
 - **Measure before optimizing:** Rust does the pixel work because it is measurably hot (see `engine/BENCHMARKS.md`).
-- **Fallback-ready:** if AI is down, the mock provider answers; if the engine is down, the UI says so and keeps the last render.
+- **Fallback-ready:** without an AI key every app works by hand; if the engine is down, the UI says so.
 
 ## Tech stack
 
 | Layer | Technology | Role in Motive | Status |
 |---|---|---|---|
-| Web UI | React 19 + TypeScript 5.9 + Vite 8 + Tailwind CSS 4 | 5-step demo flow, poster preview, lineage view | In progress (`web/`) |
+| Web suite | React 19 + TypeScript 5.9 + Vite 8 + Tailwind CSS 4 | App bar, 2D/Video/Promo/Settings apps, shelf, AI collaborator | Built (3D and Video in progress) |
+| 3D | three.js (planned, MIT) | 3D app viewport | In progress |
 | Tooling | Bun (package manager) with Node/npm fallback | Dev server, build, lint | In use |
-| Backend (small scale) | Python 3.11+, FastAPI, SQLAlchemy, Pydantic v2 | Auth, projects, assets, generation | Built + tested |
+| Backend (small scale) | Python 3.11+, FastAPI, SQLAlchemy, Pydantic v2, `anthropic` SDK | Auth, projects, assets, AI step | Built + tested |
 | Backend (bigger scale) | Go (stdlib `net/http`, `log/slog`), modular monolith | Projects, job queue and workers | Skeleton (post-event) |
-| Engine | Rust: axum 0.8, tokio, image 0.25, ab_glyph + Bebas Neue (OFL) | Palette, filters, compositing, text, PNG encode | Built + tested |
+| Engine | Rust: axum 0.8, tokio, image 0.25 (+gif), ab_glyph + Bebas Neue (OFL) | Compositing, text, palette, filters, grade, SVG, GIF, batch, MCP | Built + tested |
+| AI | Claude (`claude-opus-5-5`, configurable via `MOTIVE_AI_MODEL`) | AI collaborator and concept step | Built; needs a key |
 | Storage | SQLite + local files → PostgreSQL + S3 at scale | Projects, assets | SQLite in use |
-| AI | Provider map in `app/services/generation.py` (mock today) | Concept text + reference images | Mock; real provider next |
-| Desktop shell | Tauri 2 | Desktop packaging | Optional |
-| GPU | WebGPU + WGSL | Live filter preview | Not in slice |
 
 > Exact dependency versions live in `engine/Cargo.lock`, `web/bun.lock` and `requirements.txt`. Every library, font and AI tool goes in `delivery/DISCLOSURE_LOG.md`.
 
@@ -205,11 +196,15 @@ The UI and engine contracts stay the same across the switch: the UI talks to `/a
 ├── docs/
 │   └── CONTRACT.md                    # UI ↔ backend ↔ engine contract
 ├── web/                               # Frontend lane (React/TS, Vite, Tailwind)
+│   └── src/
+│       ├── suite/                     # App contract (types.ts), shelf, AI collaborator
+│       └── studios/                   # Studios.tsx (2D, colour & motion, automation, settings),
+│                                      #   scene/ (3D app), video/ (video app)
 ├── Hackstage backend Freebuff/
 │   └── backend/                       # Backend lane, small scale (Python FastAPI)
 ├── arhitect design/                   # Backend lane, bigger scale (Go skeleton, post-event)
 ├── engine/                            # Engine lane (Rust creative engine)
-│   ├── src/  tests/  examples/bench.rs
+│   ├── src/  tests/  examples/bench.rs  # src/bin/motive-mcp.rs = MCP server
 │   ├── fixtures/demo_render.json      # The demo poster request
 │   ├── scripts/smoke.sh / smoke.ps1   # End-to-end engine smoke test
 │   └── BENCHMARKS.md
@@ -229,6 +224,9 @@ The starter kit, pre-event idea documents and agent prompts are kept **outside**
 | `frontend/*` | Frontend | `web/`: UI and demo flow |
 | `backend-matei` | Backend | Python backend (and the Go skeleton) |
 | `feat/rust-local-app` | Middleware & engine | `engine/`, `docs/CONTRACT.md` |
+| `feat/suite` | Integration (middleware lane) | App bar, shelf, AI collaborator, `/ai/assist` |
+| `feat/engine-bridge` → Video app | Agent 2 (human owner: middleware lane) | `web/src/studios/video/` |
+| `feat/3d-studio` | 3D agent (human owner: middleware lane) | `web/src/studios/scene/` |
 
 ### Working rules
 
@@ -279,9 +277,11 @@ Tests: `.venv/bin/python -m pytest -q` (temporary database and storage; the dev 
 
 ```bash
 cd web
-bun install          # or: npm install
+bun install          # or: npm install --legacy-peer-deps  (eslint-plugin-react does not list ESLint 10 yet)
 bun run dev          # or: npm run dev   → http://localhost:5173
 ```
+
+Sign in with the seeded `demo` / `demo1234`. The app bar on the left switches between 2D, 3D, Video, Promo and Settings; paste an Anthropic key in **Settings** to turn on the AI collaborator.
 
 The Vite dev server proxies `/api` → `127.0.0.1:8000` and `/engine` → `127.0.0.1:8787`, so the browser needs no CORS setup.
 
@@ -312,17 +312,21 @@ The Rust engine is Motive's local image-processing core. It is **stateless**: it
 - No panics on bad input; JSON errors with proper HTTP status codes.
 - Deterministic: same input and parameters give byte-identical output.
 - No secrets, no outbound network calls.
-- Performance (release build, i7-13620H on power-save): the full demo poster (neon image + rect + title, 1080×1350) renders in **~12 ms**; palette ~6 ms. See `engine/BENCHMARKS.md`.
+- Performance (release build, i7-13620H on power-save): the demo poster (1080×1350) renders in **~12 ms**; palette ~6 ms; a 24-frame 540×675 motion GIF in ~0.56 s. See `engine/BENCHMARKS.md`.
 
 ### Endpoints
 
 | Method | Path | Purpose | Response |
 |---|---|---|---|
 | `GET` | `/health` | Liveness | `{"status":"ok","version":"0.1.0"}` |
+| `POST` | `/v1/render` | Composite `image` (`fit`, `zoom`, `filter`, `grade`) / `shape` (rect, `opacity`, fade `to_opacity`) / `text` layers into a PNG | `{"image":"<base64 png>","width":…,"height":…}` |
+| `POST` | `/v1/svg` | The same layers as an editable SVG (vector rects, outlined text, embedded graded images) | `{"svg":"<svg…>","width":…,"height":…}` |
+| `POST` | `/v1/animate` | The same layers over 2–48 frames (slide, scale, fade, push-in) → looping GIF | `{"image":"<base64 gif>","frames":…}` |
+| `POST` | `/v1/batch` | `{template, rows}`: `{{key}}` placeholders filled per row → one PNG per row (max 24) | `{"images":[…]}` |
 | `POST` | `/v1/palette` | Dominant colour palette (`count` 1–8, default 5) | `{"colors":["#1b1f3a", ...]}` |
 | `POST` | `/v1/filter` | Style filter: `neon`, `noir`, `warm`, `posterize` | `{"image":"<base64 png>"}` |
-| `POST` | `/v1/animate` | Motion stage: the same layers over 2–48 frames (slide, scale, fade, push-in) → looping GIF | `{"image":"<base64 gif>","frames":…}` |
-| `POST` | `/v1/render` | Composite `image` (optional `fit: cover`, `zoom`) / `shape` (rect, optional `opacity` / vertical fade `to_opacity`) / `text` layers into a PNG | `{"image":"<base64 png>","width":…,"height":…}` |
+
+**MCP:** `cargo build --release` also builds `engine/target/release/motive-mcp`, an MCP stdio server with `render_poster`, `export_svg`, `animate_poster`, `batch_render` and `extract_palette`. The repo's `.mcp.json` registers it for Claude Code, or: `claude mcp add motive -- "$PWD/engine/target/release/motive-mcp"`.
 
 Text uses the embedded Bebas Neue font (SIL OFL 1.1). `y` is the top of the text box and `size` is the line height in px.
 
@@ -336,12 +340,13 @@ cargo test
 
 ## API contract (slice)
 
-The full engine contract lives in `docs/CONTRACT.md`; the backend contract is its OpenAPI page at `http://localhost:8000/docs`. Changes need agreement from both affected lanes.
+The full engine contract lives in `docs/CONTRACT.md`; the app contract in `web/src/suite/types.ts`; the backend contract is its OpenAPI page at `http://localhost:8000/docs`. Changes need agreement from both affected lanes.
 
 ### Contract rules
 
 - Images travel between callers and the engine as base64 PNG/JPEG/WebP in JSON.
-- Lineage target (in progress): every stored node carries `id`, `parent_id`, `origin` (`artist` | `ai` | `engine`), `created_at` and `version`. AI-produced nodes also carry provider, model and whether they were cached, for labelling and disclosure.
+- Shared items carry `origin` (`artist` | `ai` | `engine`) and `parentId`; backend assets carry `origin` and `parent_asset_id`.
+- AI edits: the app sends its document (images replaced by `@asset:N`), the backend returns the edited document; the app validates it before applying.
 - Backward-compatible changes only during the event.
 - Error shapes (the UI handles both):
 
@@ -360,21 +365,6 @@ curl -s -X POST http://127.0.0.1:8787/v1/render \
   -d @engine/fixtures/demo_render.json
 ```
 
-```json
-{
-  "width": 1080,
-  "height": 1350,
-  "background": "#0b0d1a",
-  "layers": [
-    {"type": "image", "image": "<base64 png>", "x": 0, "y": 0, "w": 1080, "h": 1350, "filter": "neon"},
-    {"type": "shape", "shape": "rect", "x": 60, "y": 1100, "w": 960, "h": 4, "color": "#ff3cac"},
-    {"type": "text", "text": "MIDNIGHT JAZZ", "x": 60, "y": 980, "size": 120, "color": "#f5f5f5"}
-  ]
-}
-```
-
-Response: `{"image": "<base64 png>", "width": 1080, "height": 1350}`
-
 ### Backend endpoints (UI-facing)
 
 All routes use the `/api/v1` prefix. List routes take `?limit=20&offset=0` (max 100).
@@ -385,13 +375,16 @@ All routes use the `/api/v1` prefix. List routes take `?limit=20&offset=0` (max 
 | `GET` | `/auth/me` | Current user | Built |
 | `GET/POST` | `/projects` | List or create projects (brief = `description`) | Built |
 | `GET/PATCH/DELETE` | `/projects/{id}` | One project | Built |
-| `GET/POST` | `/projects/{id}/assets` | List or upload references | Built |
+| `GET/POST` | `/projects/{id}/assets` | List or upload assets (`origin` artist/engine) | Built |
 | `GET` | `/assets/{id}/file` | Asset file | Built |
-| `POST` | `/generate/image` (`/music`, `/video`) | Mock generation into a project | Built |
-| `POST` | `/projects/{id}/concept` | Brief → concept card (real LLM, cached) | **Planned** |
-| `POST` | `/projects/{id}/render` | Layer stack → engine → new asset with lineage | Built |
-| `POST` | `/projects/{id}/palette` | Palette extraction from one project image | Built |
+| `POST` | `/ai/assist` | `{studio, instruction, document}` → Claude's edited document + summary | Built (needs a key) |
+| `POST` | `/generate/concept` | Brief → concept card (Claude) | Built (needs a key) |
+| `GET` | `/settings/ai` | Whether a server key is set, and the model | Built |
+| `POST` | `/generate/image` (`/music`, `/video`) | Mock generation into a project | Built (mock) |
+| `POST` | `/projects/{id}/render`, `/palette` | Layer stack → engine → asset with lineage | Built |
 | — | `/posts`, `/feed`, likes | Social feed | Built, **not part of the demo** |
+
+AI routes take the key from the `X-Motive-AI-Key` header (the Settings app) or `ANTHROPIC_API_KEY` on the server. Without either they answer `503 ai_not_configured` and the UI says so.
 
 ## Quality, testing, and demo guardrails
 
@@ -422,9 +415,11 @@ All routes use the `/api/v1` prefix. List routes take `?limit=20&offset=0` (max 
 ## Security & privacy
 
 - **No secrets** in source, prompts, issues, PRs, logs, or slides.
-- **Least privilege** for tools, tokens, and MCP integrations.
+- **AI keys:** a user's key stays in their browser's localStorage and is sent only to the local backend, per request; the backend never stores or logs it. A server key lives only in `backend/.env`.
+- **Images never leave the machine for the AI step:** documents are sent with images replaced by tokens.
+- **Least privilege** for tools, tokens, and MCP integrations; the MCP server has no network access.
 - **Localhost by default** for local engine services.
-- **Input validation** on all externally reachable endpoints.
+- **Input validation** on all externally reachable endpoints, and on every AI-edited document before it is applied.
 - **No destructive actions** without explicit human approval.
 - **Excluded/private paths** are never read by agents, committed, or submitted.
 - **Payments are out of scope** (no payment keys, no card data).
