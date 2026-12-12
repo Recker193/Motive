@@ -27,7 +27,6 @@ LABELS = PARTS + ("other",)
 OTHER = len(PARTS)
 
 SIDE = 64  # pictures the model sees are SIDE x SIDE
-MAX_SHIFT = 0.06  # longest allowed move, as a fraction of the picture side
 PART_BYTES = 12 * 1024 * 1024
 OTHER_BYTES = 4 * 1024 * 1024
 

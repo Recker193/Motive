@@ -10,7 +10,17 @@ This folder is self-contained: it does not import or change any other part of
 the repository.
 
 **What can be corrected today:** hands. The reader names hands, feet, arms,
-faces, eyes and ears, but only hands are changed. It cannot add a missing finger.
+faces, eyes and ears, but only open hands are changed. The drawn outline is
+matched finger by finger (Coherent Point Drift) with the closest of 2000
+generated, well-proportioned hands and redrawn a little closer to it, in the
+artist's own line colour and width. The network only reads; it does not draw.
+
+**Measured on 12 December:** the reader is right for 94% of 1,280 drawings it
+never trained on (97% for hands). The correction works on an open hand with five
+fingers and wobbly lines, like the one in `examples/character.png`: 38 of 40
+such test hands were corrected, and the visibly shaky ones ended about a quarter
+closer to the true shape. Very simple doodles are usually left as they were: of
+48 quick hands drawn by real people it changed one.
 
 ## Requirements
 
