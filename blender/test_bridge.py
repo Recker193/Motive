@@ -99,6 +99,19 @@ def _run_suite(token: str) -> None:
     status, _ = _req("POST", "/v1/ops", token=token, body={"ops": too_many})
     assert status == 400, f"Expected 400 for 201 ops, got {status}"
 
+    # 5b. Oversized body (> 1 MB) rejected -> 413
+    oversized_req = urllib.request.Request(
+        f"{BASE_URL}/v1/ops",
+        data=b"{" + b" " * (1024 * 1024 + 16) + b"}",
+        headers={"Content-Type": "application/json", "X-Motive-Token": token},
+        method="POST",
+    )
+    try:
+        urllib.request.urlopen(oversized_req, timeout=10)
+        raise AssertionError("Expected 413 for oversized body")
+    except urllib.error.HTTPError as exc:
+        assert exc.code == 413, f"Expected 413 for oversized body, got {exc.code}"
+
     # 6. Add motive cube, light, world color, camera
     status, res = _req(
         "POST",
