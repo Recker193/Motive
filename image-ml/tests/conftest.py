@@ -29,6 +29,7 @@ class FakeSketch:
     """Same interface as sketch_fix.read/fix, without a model."""
 
     ModelMissing = FakeSketchMissing
+    MODEL_FILE = Path(__file__)  # any file that exists
     calls = []
 
     @staticmethod

@@ -75,11 +75,11 @@ def _sniff(raw: bytes) -> str:
     return ""
 
 
-async def _read_upload(upload: UploadFile) -> bytes:
+def _read_upload(upload: UploadFile) -> bytes:
     chunks: list[bytes] = []
     total = 0
     while True:
-        chunk = await upload.read(1024 * 256)
+        chunk = upload.file.read(1024 * 256)
         if not chunk:
             break
         total += len(chunk)
@@ -123,6 +123,12 @@ def _rgba(image: Image.Image) -> np.ndarray:
     return np.asarray(image.convert("RGBA"))
 
 
+def _on_white(image: Image.Image) -> np.ndarray:
+    """RGB for models without transparency; a plain convert would turn clear paper black."""
+    paper = Image.new("RGBA", image.size, "white")
+    return np.asarray(Image.alpha_composite(paper, image.convert("RGBA")).convert("RGB"))
+
+
 def _parse_box(box: str | None) -> tuple[int, int, int, int] | None:
     if not box:
         return None
@@ -160,27 +166,36 @@ def _run_sketch(name: str, *args, **kwargs):
         raise
 
 
+def _highlight(mask: np.ndarray) -> str:
+    """The moved lines in orange on a transparent picture, to lay over the drawing."""
+    picture = np.zeros(mask.shape + (4,), dtype=np.uint8)
+    picture[mask] = (255, 122, 0, 255)
+    return _png_base64(picture)
+
+
+# The routes below are plain functions on purpose: FastAPI runs them in worker
+# threads, so /health keeps answering while a model works.
 edit_lock = threading.Lock()
 
 
 @app.get("/health")
 def health():
     models = {name: bool(present) for name, present in editors.available().items()}
-    models["sketch_fix"] = sketch_fix is not None and hasattr(sketch_fix, "read")
+    models["sketch_fix"] = sketch_fix is not None and sketch_fix.MODEL_FILE.exists()
     return {"status": "ok", "service": "sketch-ocr", "models": models}
 
 
 @app.post("/analyze")
-async def analyze(image: UploadFile = File(...)):
+def analyze(image: UploadFile = File(...)):
     """Read the drawing: labelled body parts with boxes and confidence."""
-    raw = await _read_upload(image)
+    raw = _read_upload(image)
     rgba = _rgba(_open(raw))
     parts = _run_sketch("read", rgba)
     return {"parts": parts}
 
 
 @app.post("/sketch-fix")
-async def sketch_fix_endpoint(
+def sketch_fix_endpoint(
     image: UploadFile = File(...),
     part: str = Form("auto"),
     strength: float = Form(0.7),
@@ -190,7 +205,9 @@ async def sketch_fix_endpoint(
     if not 0.0 <= strength <= 1.0:
         raise ApiError(422, "bad_strength", "strength must be between 0.0 and 1.0.")
     parsed_box = _parse_box(box)
-    raw = await _read_upload(image)
+    if parsed_box is None:
+        raise ApiError(422, "bad_box", "Choose a part or draw a box: 'x,y,width,height'.")
+    raw = _read_upload(image)
     rgba = _rgba(_open(raw))
 
     if not edit_lock.acquire(blocking=False):
@@ -215,6 +232,7 @@ async def sketch_fix_endpoint(
         "strength": strength,
         "confidence_before": result.get("confidence_before"),
         "confidence_after": result.get("confidence_after"),
+        "moved_mask": _highlight(result["moved_mask"]),
         "max_shift_px": result.get("max_shift_px"),
         "changed_percent": result.get("changed_percent"),
         "kept": bool(result.get("kept", True)),
@@ -224,14 +242,14 @@ async def sketch_fix_endpoint(
 
 
 @app.post("/edit")
-async def edit(
+def edit(
     image: UploadFile = File(...),
     mode: str = Form(...),
     operation: str | None = Form(None),
 ):
     """auto: read the drawing and return the parts to choose from.
     manual: the optional HD export (upscale) of an accepted correction."""
-    raw = await _read_upload(image)
+    raw = _read_upload(image)
     pixels = _open(raw)
     if mode not in {"auto", "manual"}:
         raise ApiError(422, "bad_mode", "mode must be 'auto' or 'manual'.")
@@ -265,7 +283,7 @@ async def edit(
         except pipeline.UnknownOperation as error:
             raise ApiError(422, "unknown_operation", str(error))
         try:
-            result = pipeline.manual_edit(np.asarray(pixels.convert("RGB")), operation)
+            result = pipeline.manual_edit(_on_white(pixels), operation)
         except editors.ModelMissing as error:
             raise ApiError(503, "model_missing", str(error))
     finally:
