@@ -2,9 +2,9 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 
 export const CHROME = {
   // The same warm glow as the landing banner, behind every screen.
-  page: "min-h-screen bg-motive-bg bg-[radial-gradient(110%_70%_at_100%_0%,color-mix(in_oklab,var(--accent)_9%,transparent),transparent_60%),radial-gradient(80%_55%_at_0%_100%,color-mix(in_oklab,var(--accent)_5%,transparent),transparent_60%)] bg-fixed text-motive-cream",
+  page: "paper-grain min-h-screen bg-motive-bg bg-[radial-gradient(110%_70%_at_100%_0%,color-mix(in_oklab,var(--accent)_9%,transparent),transparent_60%),radial-gradient(80%_55%_at_0%_100%,color-mix(in_oklab,var(--accent)_5%,transparent),transparent_60%)] bg-fixed text-motive-cream",
   panel:
-    "rounded-[1.25rem] border border-motive-line bg-motive-card p-5 shadow-lg shadow-black/20",
+    "rounded-[1.25rem] border border-motive-line bg-motive-card p-5 shadow-[var(--shadow-soft)]",
   muted: "text-motive-muted",
   focus:
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-motive-tangerine",
@@ -46,7 +46,7 @@ export function Button({
       type="button"
       aria-busy={busy || undefined}
       disabled={disabled || busy}
-      className={`inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${variants[variant]} ${CHROME.focus} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition duration-150 ease-out enabled:hover:-translate-y-px enabled:active:translate-y-0 enabled:active:scale-[0.97] motion-reduce:transform-none disabled:cursor-not-allowed disabled:opacity-60 ${variants[variant]} ${CHROME.focus} ${className}`}
       {...rest}
     >
       {busy ? <Spinner label={busyLabel ?? "Working"} /> : null}

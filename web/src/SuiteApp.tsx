@@ -809,9 +809,9 @@ export default function SuiteApp({
               </ol>
             </div>
             <section className={CHROME.panel}>
-              <h2 className="text-lg font-bold text-motive-tangerine">Sign in</h2>
+              <h2 className="text-lg font-bold text-motive-tangerine">Welcome back</h2>
               <p className={`mt-1 mb-4 text-sm ${CHROME.muted}`}>
-                The demo user is seeded by the backend. The token is kept in memory only.
+                Pick up where you left off. The demo studio account is filled in for you, and you only sign in once per tab.
               </p>
               <form
                 className="space-y-4"
@@ -892,7 +892,7 @@ export default function SuiteApp({
                 aria-label={`${a.label} (Alt+${idx + 1})`}
                 title={`${a.label}: ${a.hint} (Alt+${idx + 1})`}
                 onClick={() => go(a.id)}
-                className={`group flex min-w-[130px] flex-1 items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition ${CHROME.focus} ${
+                className={`group flex min-w-[112px] flex-1 items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition ${CHROME.focus} ${
                   active
                     ? "border-motive-tangerine bg-motive-velvet text-motive-cream shadow-md ring-1 ring-motive-tangerine/40"
                     : "border-motive-wood/60 bg-motive-bg/70 text-motive-cream/85 hover:border-motive-tangerine/70 hover:bg-motive-velvet-deep/60"
@@ -915,7 +915,7 @@ export default function SuiteApp({
                   </span>
                 </span>
                 <kbd
-                  className={`hidden rounded border px-1.5 py-0.5 text-[10px] font-semibold sm:inline-block ${
+                  className={`hidden rounded border px-1.5 py-0.5 text-[10px] font-semibold 2xl:inline-block ${
                     active
                       ? "border-motive-tangerine/60 bg-motive-velvet-deep text-motive-cream"
                       : "border-motive-wood bg-motive-maroon/60 text-motive-cream/70"

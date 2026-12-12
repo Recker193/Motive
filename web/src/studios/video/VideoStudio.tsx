@@ -1058,7 +1058,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
           >
             {addable.length === 0 ? (
               <p className={`text-sm ${CHROME.muted}`}>
-                The shelf has nothing drawable yet. Publish an image from the 2D app, or a render from 3D.
+                Nothing to cut with yet. Import a photo above, or publish a poster from 2D or a render from 3D.
               </p>
             ) : (
               <AssetShelf assets={addable} onPick={addClip} pickLabel="Add clip" compact />
@@ -1357,7 +1357,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
             ) : null}
         {timeline.clips.length === 0 ? (
           <p className={`text-sm ${CHROME.muted}`}>
-            Add a clip from the shelf to start the video track.
+            Press Import or add a picture from the media pool to start your cut.
           </p>
         ) : (
           <div className="relative">
@@ -1612,7 +1612,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
             </p>
           </div>
         ) : (
-          <p className={`mt-4 text-sm ${CHROME.muted}`}>Select a clip to edit it.</p>
+          <p className={`mt-4 text-sm ${CHROME.muted}`}>Click a clip on the timeline to shape it.</p>
         )}
     </Panel>
   );

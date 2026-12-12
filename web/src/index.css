@@ -529,3 +529,24 @@
 }
 .hero-chip { animation: hero-chip-float 4.2s ease-in-out infinite; }
 :root[data-motion='reduced'] .hero-chip { animation: none; }
+
+
+/* A little warmth: printed-paper grain, an accent-tinted selection, and gentler focus. */
+.paper-grain { position: relative; }
+.paper-grain::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.05;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.25  0 0 0 0 0.18  0 0 0 0 0.12  0 0 0 0.9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+[data-theme="dark"] .paper-grain::before { mix-blend-mode: soft-light; opacity: 0.08; }
+::selection { background: color-mix(in oklab, var(--accent) 30%, transparent); }
+input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent) 18%, transparent);
+}

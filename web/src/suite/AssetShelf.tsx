@@ -15,7 +15,7 @@ export function AssetShelf({
   compact?: boolean;
 }) {
   if (!assets.length) {
-    return <p className={`text-sm ${CHROME.muted}`}>The shelf is empty. Publish from any app to share work.</p>;
+    return <p className={`text-sm ${CHROME.muted}`}>Nothing on the shelf yet. Publish from 2D, 3D or Video and it lands here, with a note of who made it.</p>;
   }
   const byId = new Map(assets.map((a) => [a.id, a]));
   return (
