@@ -36,6 +36,20 @@ async function toBase64(url: string): Promise<string> {
   return dataUrlToBase64(await blobToPngDataUrl(blob, "hero"));
 }
 
+/** A first caption from the brief: the lines the artist already wrote, plus tags from the title. */
+export function suggestCaption(title: string, subtitle: string, details: string): string {
+  const tags = [
+    ...new Set(
+      title
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter((w) => w.length >= 4)
+        .slice(0, 3)
+        .map((w) => `#${w[0].toUpperCase()}${w.slice(1).toLowerCase()}`),
+    ),
+  ];
+  return [title.trim(), subtitle.trim(), details.trim(), tags.join(" ")].filter(Boolean).join("\n");
+}
+
 function describeError(cause: unknown): string {
   return cause instanceof Error ? cause.message : "Something went wrong.";
 }
@@ -50,11 +64,14 @@ export function Variants({
   heroes,
   publish,
   onOpen,
+  onPost,
 }: {
   defaults: { title: string; subtitle: string };
   heroes: Hero[];
   publish: (asset: NewAsset) => SuiteAsset;
   onOpen: (document: EngineRenderRequest) => void;
+  /** Hand a published variant to the Publish tab with a suggested caption. */
+  onPost: (asset: SuiteAsset, caption: string) => void;
 }) {
   const [title, setTitle] = useState(defaults.title);
   const [subtitle, setSubtitle] = useState(defaults.subtitle);
@@ -69,7 +86,7 @@ export function Variants({
   const [shown, setShown] = useState<{ seed: number; heroId: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [published, setPublished] = useState<Record<number, boolean>>({});
+  const [published, setPublished] = useState<Record<number, SuiteAsset>>({});
   const edited = useRef({ title: false, subtitle: false });
 
   // Follow the concept until the user types their own text.
@@ -136,8 +153,10 @@ export function Variants({
     onOpen(doc);
   }
 
-  function publishVariant(variant: EngineVariant) {
-    publish({
+  function publishVariant(variant: EngineVariant): SuiteAsset {
+    const existing = published[variant.index];
+    if (existing) return existing;
+    const asset = publish({
       name: `${title.trim()} · ${variant.layout} · seed ${shown?.seed ?? seed} #${variant.index + 1}`,
       kind: "image",
       url: `data:image/png;base64,${variant.image}`,
@@ -145,7 +164,8 @@ export function Variants({
       app: "promo",
       parentId: hero?.assetId,
     });
-    setPublished((current) => ({ ...current, [variant.index]: true }));
+    setPublished((current) => ({ ...current, [variant.index]: asset }));
+    return asset;
   }
 
   return (
@@ -317,10 +337,18 @@ export function Variants({
                 <Button
                   variant="secondary"
                   aria-label={`Publish variant ${v.index + 1} to the shelf`}
-                  disabled={published[v.index]}
+                  disabled={Boolean(published[v.index])}
                   onClick={() => publishVariant(v)}
                 >
                   {published[v.index] ? "On shelf" : "Publish"}
+                </Button>
+                <Button
+                  aria-label={`Post variant ${v.index + 1}`}
+                  onClick={() =>
+                    onPost(publishVariant(v), suggestCaption(title, subtitle, details))
+                  }
+                >
+                  Post…
                 </Button>
                 <Button
                   variant="ghost"

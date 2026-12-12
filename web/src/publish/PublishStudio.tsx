@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Badge, Button, CHROME, Panel, TextField } from "../components/ui";
 import { downloadDataUrl } from "../lib/lineage";
@@ -51,7 +51,10 @@ function describe(cause: unknown): string {
  * Publish: link the socials you post to, pick finished work from the shelf (or upload),
  * write the caption, review, and post. Nothing is sent until you confirm, every time.
  */
-export default function PublishStudio({ assets }: AppProps) {
+export default function PublishStudio({
+  assets,
+  draft,
+}: AppProps & { draft?: { nonce: number; assetId: string; caption: string } | null }) {
   const [social, setSocial] = useState(loadSocials);
   const [uploads, setUploads] = useState<Item[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
@@ -69,6 +72,17 @@ export default function PublishStudio({ assets }: AppProps) {
   const [sky, setSky] = useState({ handle: "", password: "", service: "" });
   const [linking, setLinking] = useState<"mastodon" | "bluesky" | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
+
+  // A post prepared elsewhere (e.g. a Promo variant): select its image and fill the caption.
+  const appliedDraft = useRef(0);
+  useEffect(() => {
+    if (!draft || draft.nonce === appliedDraft.current) return;
+    appliedDraft.current = draft.nonce;
+    setSelected([draft.assetId]);
+    setCaption(draft.caption);
+    setResults([]);
+    setReview(false);
+  }, [draft]);
 
   const items: Item[] = [
     ...assets

@@ -287,10 +287,15 @@ export default function App() {
   const [conceptBusy, setConceptBusy] = useState(false);
   const [conceptBy, setConceptBy] = useState<string | null>(null);
   const [mode, setMode] = useState<AppId>("vector");
-  // A document handed to the 2D app (e.g. a poster variant); consumed when 2D mounts.
+  // A document handed to the 2D app (e.g. a poster variant). `openedKey` remounts 2D with it.
   const [openedDoc, setOpenedDoc] = useState<EngineRenderRequest | null>(null);
+  const [openedKey, setOpenedKey] = useState(0);
+  // A post prepared in another app (a Promo variant), handed to Publish.
+  const [publishDraft, setPublishDraft] = useState<{ nonce: number; assetId: string; caption: string } | null>(null);
+  // Apps stay mounted once opened (just hidden), so edits survive switching tabs.
+  const [visited, setVisited] = useState<ReadonlySet<AppId>>(new Set<AppId>(["vector"]));
   function go(id: AppId) {
-    if (id !== "vector") setOpenedDoc(null);
+    setVisited((v) => (v.has(id) ? v : new Set(v).add(id)));
     setMode(id);
   }
 
@@ -352,6 +357,8 @@ export default function App() {
         })
       : null;
   const activeVersion = versions[currentVersion] ?? null;
+  // Changes when a new poster is made or picked, so 2D re-seeds from it (and only then).
+  const posterKey = `${versions.length}:${currentVersion}:${selectedKey ?? ""}`;
   const heroes: Hero[] = [
     ...(selectedReference
       ? [{ id: "reference", name: "Current reference", url: selectedReference.pngDataUrl }]
@@ -868,26 +875,44 @@ export default function App() {
 
         <div className="mt-6">
         <main className="min-w-0">
-        {mode !== "promo" ? (
-          <div className="space-y-6">
-            {mode === "vector" ? (
-              <Studios seed={openedDoc ?? studioSeed} only={["design"]} publish={publish} />
-            ) : mode === "scene" ? (
+        <div className="space-y-6" hidden={mode === "promo"}>
+          {visited.has("vector") ? (
+            <div hidden={mode !== "vector"}>
+              <Studios
+                key={`${openedKey}:${posterKey}`}
+                seed={openedDoc ?? studioSeed}
+                only={["design"]}
+                publish={publish}
+              />
+            </div>
+          ) : null}
+          {visited.has("scene") ? (
+            <div hidden={mode !== "scene"}>
               <SceneStudio assets={shelf} publish={publish} />
-            ) : mode === "video" ? (
+            </div>
+          ) : null}
+          {visited.has("video") ? (
+            <div hidden={mode !== "video"}>
               <VideoStudio assets={shelf} publish={publish} />
-            ) : mode === "publish" ? (
-              <PublishStudio assets={shelf} publish={publish} />
-            ) : (
+            </div>
+          ) : null}
+          {visited.has("publish") ? (
+            <div hidden={mode !== "publish"}>
+              <PublishStudio assets={shelf} publish={publish} draft={publishDraft} />
+            </div>
+          ) : null}
+          {visited.has("settings") ? (
+            <div hidden={mode !== "settings"}>
               <Studios seed={null} only={["agents"]} />
-            )}
-            {mode !== "settings" && mode !== "publish" ? (
-              <Panel title="Shelf" subtitle="Work shared between the apps, with who made it and what it came from.">
-                <AssetShelf assets={shelf} />
-              </Panel>
-            ) : null}
-          </div>
-        ) : (
+            </div>
+          ) : null}
+          {mode === "vector" || mode === "scene" || mode === "video" ? (
+            <Panel title="Shelf" subtitle="Work shared between the apps, with who made it and what it came from.">
+              <AssetShelf assets={shelf} />
+            </Panel>
+          ) : null}
+        </div>
+        {mode === "promo" ? (
           <>
         <Panel
           title="Promo"
@@ -904,7 +929,12 @@ export default function App() {
             publish={publish}
             onOpen={(doc) => {
               setOpenedDoc(doc);
-              setMode("vector");
+              setOpenedKey((k) => k + 1);
+              go("vector");
+            }}
+            onPost={(asset, caption) => {
+              setPublishDraft((d) => ({ nonce: (d?.nonce ?? 0) + 1, assetId: asset.id, caption }));
+              go("publish");
             }}
           />
         </div>
@@ -1433,7 +1463,7 @@ export default function App() {
           <Studios seed={studioSeed} only={["automate"]} publish={publish} />
         </div>
           </>
-        )}
+        ) : null}
         </main>
         </div>
 
