@@ -14,6 +14,7 @@ import {
   TITLE_ANIMATIONS,
   TRANSITIONS,
   clamp,
+  clipFrameAt,
   isClipMotion,
   isTransition,
   isTitleAlign,
@@ -27,6 +28,7 @@ import {
   uid,
   type ExportPresetId,
   type ClipGrade,
+  type ClipKeyframe,
   type SoundtrackClip,
   type VideoClip,
   type VideoTimeline,
@@ -155,6 +157,17 @@ export default function VideoStudio({ assets, publish }: AppProps) {
     : -1;
   const hasNextClip =
     selectedClipIndex >= 0 && selectedClipIndex < timeline.clips.length - 1;
+  const selectedClipStart = selectedClip
+    ? timeline.clips
+        .slice(0, selectedClipIndex)
+        .reduce((sum, clip) => sum + Math.max(0, clip.duration), 0)
+    : 0;
+  const selectedLocal = selectedClip
+    ? clamp(playhead - selectedClipStart, 0, selectedClip.duration)
+    : 0;
+  const selectedFrame = selectedClip
+    ? clipFrameAt(selectedClip, selectedLocal)
+    : { opacity: 1, x: 0, y: 0 };
   const assetById = new Map(assets.map((asset) => [asset.id, asset]));
   const addable = assets.filter(isDrawable);
   const audioAssets = assets.filter(isAudio);
@@ -447,6 +460,16 @@ export default function VideoStudio({ assets, publish }: AppProps) {
           saturation: clamp(clip.grade.saturation, -1, 1),
           temperature: clamp(clip.grade.temperature, -1, 1),
         },
+        keyframes: (clip.keyframes ?? [])
+          .filter((frame) => Number.isFinite(frame.time))
+          .slice(0, 50)
+          .map((frame) => ({
+            time: clamp(frame.time, 0, 60),
+            ...(frame.opacity === undefined ? {} : { opacity: clamp(frame.opacity, 0, 1) }),
+            ...(frame.x === undefined ? {} : { x: clamp(frame.x, -0.5, 0.5) }),
+            ...(frame.y === undefined ? {} : { y: clamp(frame.y, -0.5, 0.5) }),
+          }))
+          .sort((a, b) => a.time - b.time),
       }));
     const duration = clips.reduce((sum, clip) => sum + clip.duration, 0);
     const soundtrackClip =
@@ -675,6 +698,39 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       ...current,
       clips: current.clips.map((clip) =>
         clip.id === id ? { ...clip, ...patch } : clip,
+      ),
+    }));
+  }
+
+  /** Add or update a keyframe at the playhead for one clip. */
+  function setKeyframeAt(id: string, local: number, patch: Partial<ClipKeyframe>) {
+    setTimeline((current) => ({
+      ...current,
+      clips: current.clips.map((clip) => {
+        if (clip.id !== id) return clip;
+        const time = Math.round(clamp(local, 0, clip.duration) * 100) / 100;
+        const frames = [...(clip.keyframes ?? [])];
+        const index = frames.findIndex((frame) => Math.abs(frame.time - time) < 0.05);
+        if (index >= 0) frames[index] = { ...frames[index], ...patch, time };
+        else frames.push({ time, ...patch });
+        frames.sort((a, b) => a.time - b.time);
+        return { ...clip, keyframes: frames.slice(0, 50) };
+      }),
+    }));
+  }
+
+  function removeKeyframeAt(id: string, local: number) {
+    setTimeline((current) => ({
+      ...current,
+      clips: current.clips.map((clip) =>
+        clip.id === id
+          ? {
+              ...clip,
+              keyframes: (clip.keyframes ?? []).filter(
+                (frame) => Math.abs(frame.time - local) >= 0.05,
+              ),
+            }
+          : clip,
       ),
     }));
   }
@@ -1620,6 +1676,105 @@ export default function VideoStudio({ assets, publish }: AppProps) {
                   Remove
                 </Button>
               </div>
+            </div>
+            <div className="rounded-lg border border-motive-wood bg-motive-bg/60 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-motive-tangerine">
+                  Keyframes · {selectedClip.keyframes?.length ?? 0}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="secondary"
+                    onClick={() => removeKeyframeAt(selectedClip.id, selectedLocal)}
+                    disabled={!selectedClip.keyframes?.length}
+                  >
+                    Remove at playhead
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => updateClip(selectedClip.id, { keyframes: [] })}
+                    disabled={!selectedClip.keyframes?.length}
+                  >
+                    Clear
+                  </Button>
+                </div>
+              </div>
+              <p className={`mt-1 text-xs ${CHROME.muted}`}>
+                Move the playhead, then change opacity or position to add a keyframe. Values
+                interpolate between keyframes.
+              </p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  Opacity {selectedFrame.opacity.toFixed(2)}
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={selectedFrame.opacity}
+                    onChange={(event) =>
+                      setKeyframeAt(selectedClip.id, selectedLocal, {
+                        opacity: Number(event.target.value),
+                      })
+                    }
+                    className="mt-1 w-full accent-motive-tangerine"
+                  />
+                </label>
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  X {selectedFrame.x.toFixed(2)}
+                  <input
+                    type="range"
+                    min={-0.5}
+                    max={0.5}
+                    step={0.01}
+                    value={selectedFrame.x}
+                    onChange={(event) =>
+                      setKeyframeAt(selectedClip.id, selectedLocal, {
+                        x: Number(event.target.value),
+                      })
+                    }
+                    className="mt-1 w-full accent-motive-tangerine"
+                  />
+                </label>
+                <label className="text-xs font-semibold text-motive-tangerine">
+                  Y {selectedFrame.y.toFixed(2)}
+                  <input
+                    type="range"
+                    min={-0.5}
+                    max={0.5}
+                    step={0.01}
+                    value={selectedFrame.y}
+                    onChange={(event) =>
+                      setKeyframeAt(selectedClip.id, selectedLocal, {
+                        y: Number(event.target.value),
+                      })
+                    }
+                    className="mt-1 w-full accent-motive-tangerine"
+                  />
+                </label>
+              </div>
+              {selectedClip.keyframes?.length ? (
+                <ul className="mt-2 space-y-1 text-xs">
+                  {[...selectedClip.keyframes]
+                    .sort((a, b) => a.time - b.time)
+                    .map((frame, index) => (
+                      <li key={`${frame.time}-${index}`} className="flex items-center gap-2">
+                        <span className="font-mono">{frame.time.toFixed(2)}s</span>
+                        <span className={`flex-1 ${CHROME.muted}`}>
+                          opacity {(frame.opacity ?? 1).toFixed(2)} · x {(frame.x ?? 0).toFixed(2)} · y{" "}
+                          {(frame.y ?? 0).toFixed(2)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => removeKeyframeAt(selectedClip.id, frame.time)}
+                          className="text-motive-tangerine"
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              ) : null}
             </div>
             <p className={`text-xs ${CHROME.muted}`}>
               {selectedClip.name} · trim starts at {selectedClip.trim.toFixed(1)}s · {selectedClip.transition}
