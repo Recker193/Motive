@@ -73,6 +73,8 @@ Notes:
   - Alpha-blended over canvas.
   - Off-canvas placement is clipped (no error).
   - `filter` is optional and applied to the decoded layer **before** it is scaled and composited: `neon`, `noir`, `warm` or `posterize`. Unknown name => `422 INVALID_INPUT` with `details.valid` listing the names.
+- `image` layer: optional `fit`: `"fill"` (default, stretch to `w`×`h`) or `"cover"` (keep the aspect ratio,
+  crop the centre; use this for photos). Anything else returns `422 INVALID_INPUT`.
 - `shape` layer: `shape` must be `rect`; `color` must be `#rrggbb`; off-canvas is clipped.
   Optional `opacity` (0–1, default 1) blends the rect over what is below. Optional `to_opacity` (0–1)
   fades it vertically from `opacity` at the top edge to `to_opacity` at the bottom edge, e.g. a title

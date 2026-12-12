@@ -63,6 +63,10 @@ pub enum Layer {
         #[serde(default)]
         #[allow(dead_code)]
         filter: Option<String>,
+        /// "fill" (default): stretch to w x h. "cover": scale to fill w x h keeping the
+        /// aspect ratio, then crop the centre, so photos are never distorted.
+        #[serde(default)]
+        fit: Option<String>,
     },
     Shape {
         shape: String,
@@ -225,9 +229,10 @@ fn render_layer(canvas: &mut RgbaImage, layer: &Layer, index: usize) -> Result<(
             w,
             h,
             filter,
-            ..
+            fit,
         } => {
-            let mut decoded = decode_image_layer(image, *w, *h, index)?;
+            let cover = fit.as_deref() == Some("cover");
+            let mut decoded = decode_image_layer(image, *w, *h, cover, index)?;
             if let Some(name) = filter {
                 filter::apply(&mut decoded, name).map_err(|mut e| {
                     // keep apply's message/code/status but add field context
@@ -294,12 +299,37 @@ fn decode_image_layer(
     data_b64: &str,
     target_w: u32,
     target_h: u32,
+    cover: bool,
     index: usize,
 ) -> Result<RgbaImage, ApiError> {
     let field = format!("layers[{index}].image");
     let decoded = decode_base64_image(data_b64, &field, StatusCode::UNPROCESSABLE_ENTITY)?;
-    let resized = imageops::resize(&decoded, target_w, target_h, FilterType::Triangle);
-    Ok(resized)
+    if !cover {
+        return Ok(imageops::resize(
+            &decoded,
+            target_w,
+            target_h,
+            FilterType::Triangle,
+        ));
+    }
+    // Crop the source to the target's aspect ratio first, then resize: memory stays
+    // bounded by the source and target sizes even for extreme aspect ratios.
+    let (sw, sh) = (decoded.width() as u64, decoded.height() as u64);
+    let (tw, th) = (target_w as u64, target_h as u64);
+    let (cw, ch) = if sw * th > sh * tw {
+        (((sh * tw) / th).max(1), sh) // source is wider: trim the sides
+    } else {
+        (sw, ((sw * th) / tw).max(1)) // source is taller: trim top and bottom
+    };
+    let (cx, cy) = ((sw - cw) / 2, (sh - ch) / 2);
+    let cropped =
+        imageops::crop_imm(&decoded, cx as u32, cy as u32, cw as u32, ch as u32).to_image();
+    Ok(imageops::resize(
+        &cropped,
+        target_w,
+        target_h,
+        FilterType::Triangle,
+    ))
 }
 
 /// Encode an RGBA image as base64 PNG.
@@ -558,7 +588,17 @@ fn validate_render_request(req: &RenderRequest) -> Result<(), ApiError> {
 
 fn validate_layer(layer: &Layer, index: usize) -> Result<(), ApiError> {
     match layer {
-        Layer::Image { image, w, h, .. } => {
+        Layer::Image {
+            image, w, h, fit, ..
+        } => {
+            if let Some(f) = fit.as_deref().filter(|f| !matches!(*f, "fill" | "cover")) {
+                return Err(ApiError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "INVALID_INPUT",
+                    "fit must be \"fill\" or \"cover\"",
+                )
+                .with_details(json!({"field": format!("layers[{index}].fit"), "value": f})));
+            }
             if image.is_empty() {
                 return Err(ApiError::new(
                     StatusCode::UNPROCESSABLE_ENTITY,
