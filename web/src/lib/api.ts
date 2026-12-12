@@ -139,11 +139,14 @@ export interface Project {
 
 export type AssetKind = "image" | "audio" | "video";
 export type AssetSource = "upload" | "generated";
+export type AssetOrigin = "artist" | "ai" | "engine";
 
 export interface Asset {
   id: number;
   project_id: number;
   owner_id: number;
+  parent_asset_id: number | null;
+  origin: AssetOrigin;
   kind: AssetKind;
   filename: string;
   path: string;
@@ -291,9 +294,14 @@ export async function generateMusic(
   });
 }
 
-export async function uploadAsset(projectId: number, file: File): Promise<Asset> {
+export async function uploadAsset(
+  projectId: number,
+  file: File,
+  origin: "artist" | "engine" = "artist",
+): Promise<Asset> {
   const form = new FormData();
   form.append("file", file);
+  form.append("origin", origin);
   return request<Asset>(`${API_BASE}/projects/${projectId}/assets`, {
     method: "POST",
     headers: authHeaders(),
