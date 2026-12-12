@@ -31,6 +31,7 @@ import {
   downloadJson,
   withoutPayloads,
   type FilterName,
+  type StudioChild,
   type Version,
 } from "./lib/lineage";
 import {
@@ -203,6 +204,7 @@ export default function App() {
   const [animating, setAnimating] = useState(false);
   const [soundtrack, setSoundtrack] = useState<Soundtrack | null>(null);
   const [soundtrackBusy, setSoundtrackBusy] = useState(false);
+  const [studioChildren, setStudioChildren] = useState<StudioChild[]>([]);
 
   /* ------------------------------------------------------------ chrome */
   const [error, setError] = useState<string | null>(null);
@@ -464,6 +466,14 @@ export default function App() {
     }
   }
 
+  function handleStudioSaved(child: StudioChild) {
+    setStudioChildren((current) =>
+      current.some((item) => item.assetId === child.assetId)
+        ? current
+        : [...current, child],
+    );
+  }
+
   function restoreVersion(index: number) {
     const version = versions[index];
     if (!version) return;
@@ -683,7 +693,13 @@ export default function App() {
 
         {mode === "studios" ? (
           <div className="mt-6">
-            <Studios seed={studioSeed} project={project} />
+            <Studios
+              seed={studioSeed}
+              project={project}
+              posterAssetId={activeVersion?.assetId ?? null}
+              versionIndex={activeVersion?.index ?? null}
+              onSaved={handleStudioSaved}
+            />
           </div>
         ) : (
           <>
@@ -1183,6 +1199,12 @@ export default function App() {
               {activeVersion ? (
                 <p className={`mt-3 text-xs ${CHROME.muted}`}>
                   1080×1350 · {activeVersion.filter} · v{activeVersion.index}
+                </p>
+              ) : null}
+              {studioChildren.length > 0 ? (
+                <p className={`mt-1 text-xs ${CHROME.muted}`}>
+                  {studioChildren.length} studio output
+                  {studioChildren.length === 1 ? "" : "s"} saved with lineage.
                 </p>
               ) : null}
             </section>
