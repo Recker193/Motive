@@ -13,7 +13,8 @@ import { usePageTitle } from '@/lib/usePageTitle'
 import { cn } from '@/lib/cn'
 import { BrandMark } from '@/app-shell/BrandMark'
 import { Badge, buttonClasses } from '@/components/ui'
-import { ScrollProgressBar, ScrollReveal, StudioPrismStage } from '@/components/spatial'
+import { ScrollProgressBar, ScrollReveal, StudioPrismStage, StudioTimelineStage } from '@/components/spatial'
+import { LayeredParallaxScene, ParallaxDepthLayer } from '@/components/visual'
 import { ACCENT_PALETTE, usePreferences } from '@/providers/PreferencesProvider'
 import { LandingWalkthrough } from './LandingWalkthrough'
 
@@ -126,8 +127,9 @@ export function LandingPage() {
       <main>
         {/* A. Asymmetric Editorial Hero (7 / 5 split) */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-16 lg:pt-20 lg:pb-24">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-            <div className="lg:col-span-7 space-y-6">
+          <LayeredParallaxScene pointerReactive perspective>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+              <ParallaxDepthLayer depth="background" className="lg:col-span-7 space-y-6">
               <p className="eyebrow text-accent-ink">Creative Production Platform</p>
               <h1
                 className="font-display text-ink-strong leading-[1.03] tracking-[-0.03em]"
@@ -152,10 +154,10 @@ export function LandingPage() {
                   <ArrowDown className="size-4" aria-hidden="true" />
                 </a>
               </div>
-            </div>
+              </ParallaxDepthLayer>
 
             {/* Grounded Application Desk Preview (5 / 12) */}
-            <div className="lg:col-span-5 space-y-4">
+            <ParallaxDepthLayer depth="midground" className="lg:col-span-5 space-y-4">
               <div className="border border-line bg-card rounded-card p-5 shadow-soft space-y-4">
                 <div className="flex items-center justify-between border-b border-line pb-3">
                   <div>
@@ -219,8 +221,9 @@ export function LandingPage() {
                   </Link>
                 </div>
               </div>
+            </ParallaxDepthLayer>
             </div>
-          </div>
+          </LayeredParallaxScene>
         </section>
 
         {/* B. The Problem (5 / 7 Asymmetric Editorial Ledger) */}
@@ -438,6 +441,35 @@ export function LandingPage() {
                       )
                     })}
                   </div>
+                </div>
+              </div>
+            </ScrollReveal>
+
+            {/* Capability 3: 45 / 55 Multi-Track Sequence Space */}
+            <ScrollReveal>
+              <div className="border-t border-line pt-14 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                <div className="lg:col-span-6 order-2 lg:order-1">
+                  <StudioTimelineStage heightClassName="h-56 sm:h-64" />
+                </div>
+
+                <div className="lg:col-span-6 order-1 lg:order-2 space-y-4">
+                  <p className="eyebrow text-accent-ink">Sequence Alignment</p>
+                  <h2
+                    className="font-display text-ink-strong leading-[1.08]"
+                    style={{ fontSize: 'var(--text-h2)' }}
+                  >
+                    Keep video, overlays, stems, and captions aligned to real deadlines.
+                  </h2>
+                  <p className="text-sm sm:text-base leading-relaxed text-ink-muted">
+                    Every clip in your project timeline connects back to cataloged media and production stages—so pacing, audio stems, and release dates stay synchronized.
+                  </p>
+                  <Link
+                    to="/app/timeline"
+                    className={buttonClasses({ variant: 'secondary', size: 'sm' })}
+                  >
+                    Open Master Timeline
+                    <ArrowRight className="size-3.5" aria-hidden="true" />
+                  </Link>
                 </div>
               </div>
             </ScrollReveal>

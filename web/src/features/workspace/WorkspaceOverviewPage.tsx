@@ -14,7 +14,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import { Badge, Card, SegmentedControl, buttonClasses } from '@/components/ui'
-import { SpatialCard } from '@/components/spatial'
+import { SpatialCard, WorkspaceLayersStage } from '@/components/spatial'
 import { useProjects } from '@/features/projects/ProjectProvider'
 import type { ProjectStatus } from '@/features/projects/types'
 import { cn } from '@/lib/cn'
@@ -398,52 +398,55 @@ export function WorkspaceOverviewPage() {
           </div>
         </Card>
 
-        {/* Recent Production Activity */}
-        <Card className="p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-medium text-ink-strong">Recent Activity</h2>
-            <span className="font-mono text-[0.6875rem] uppercase tracking-wider text-ink-muted">
-              Local log
-            </span>
-          </div>
+        {/* Workspace Stack + Recent Production Activity */}
+        <div className="space-y-6">
+          <WorkspaceLayersStage heightClassName="h-44 sm:h-48" />
+          <Card className="p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-medium text-ink-strong">Recent Activity</h2>
+              <span className="font-mono text-[0.6875rem] uppercase tracking-wider text-ink-muted">
+                Local log
+              </span>
+            </div>
 
-          {data.activities.length === 0 ? (
-            <p className="text-sm text-ink-muted">
-              Task updates, checklist edits, script saves, and timeline placements will appear here.
-            </p>
-          ) : (
-            <ul className="space-y-3">
-              {data.activities.slice(0, 8).map((act) => {
-                const href = getActivityLink(act)
-                return (
-                  <li
-                    key={act.id}
-                    className="flex flex-col gap-0.5 border-l-2 border-line pl-3 text-sm"
-                  >
-                    <p className="text-ink">
-                      <span className="font-medium text-ink-strong">{act.actor}</span>{' '}
-                      <span className="text-ink-muted">{act.action}</span>{' '}
-                      {href ? (
-                        <Link
-                          to={href}
-                          className="font-medium text-accent-ink hover:underline"
-                        >
-                          {act.target}
-                        </Link>
-                      ) : (
-                        <span className="font-medium text-ink-strong">{act.target}</span>
-                      )}
-                    </p>
-                    <span className="inline-flex items-center gap-1 text-xs text-ink-muted">
-                      <Clock className="size-3" aria-hidden="true" />
-                      {formatRelativeTime(new Date(act.timestamp).toISOString())}
-                    </span>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </Card>
+            {data.activities.length === 0 ? (
+              <p className="text-sm text-ink-muted">
+                Task updates, checklist edits, script saves, and timeline placements will appear here.
+              </p>
+            ) : (
+              <ul className="space-y-3">
+                {data.activities.slice(0, 8).map((act) => {
+                  const href = getActivityLink(act)
+                  return (
+                    <li
+                      key={act.id}
+                      className="flex flex-col gap-0.5 border-l-2 border-line pl-3 text-sm"
+                    >
+                      <p className="text-ink">
+                        <span className="font-medium text-ink-strong">{act.actor}</span>{' '}
+                        <span className="text-ink-muted">{act.action}</span>{' '}
+                        {href ? (
+                          <Link
+                            to={href}
+                            className="font-medium text-accent-ink hover:underline"
+                          >
+                            {act.target}
+                          </Link>
+                        ) : (
+                          <span className="font-medium text-ink-strong">{act.target}</span>
+                        )}
+                      </p>
+                      <span className="inline-flex items-center gap-1 text-xs text-ink-muted">
+                        <Clock className="size-3" aria-hidden="true" />
+                        {formatRelativeTime(new Date(act.timestamp).toISOString())}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </Card>
+        </div>
       </div>
     </div>
   )

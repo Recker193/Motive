@@ -82,14 +82,13 @@ export function DashboardPage() {
       {/* Art-Directed Asymmetric Hero Composition (60 / 40 split) */}
       <section aria-label="Studio stage" className="relative pt-2 pb-4">
         <LayeredParallaxScene pointerReactive className="relative">
-          {/* Atmospheric background field with controlled radial fade */}
+          {/* Crisp editorial frame with subtle grid and radial edge fade */}
           <ParallaxDepthLayer
             depth="atmosphere"
             ariaHidden
-            className="pointer-events-none absolute -inset-x-6 -top-8 -bottom-6 overflow-hidden rounded-3xl"
+            className="pointer-events-none absolute -inset-x-6 -top-8 -bottom-6 overflow-hidden rounded-3xl border border-line/50"
           >
-            <div className="absolute right-[8%] top-0 h-72 w-72 rounded-full bg-accent/10 blur-3xl" />
-            <div className="absolute left-[4%] bottom-0 h-56 w-56 rounded-full bg-wood/8 blur-3xl" />
+            <div className="absolute inset-0 studio-grid opacity-30" />
             <EditorialFade direction="edges" />
           </ParallaxDepthLayer>
 

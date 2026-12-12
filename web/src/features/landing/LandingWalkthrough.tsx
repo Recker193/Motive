@@ -11,6 +11,8 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { Badge, buttonClasses } from '@/components/ui'
+import { ProductionPipelineStage } from '@/components/spatial'
+import { LayeredParallaxScene, ParallaxDepthLayer } from '@/components/visual'
 
 interface WalkthroughStep {
   id: string
@@ -83,11 +85,15 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
 
 export function LandingWalkthrough() {
   const [activeId, setActiveId] = useState<string>(WALKTHROUGH_STEPS[0].id)
-  const activeStep =
-    WALKTHROUGH_STEPS.find((step) => step.id === activeId) ?? WALKTHROUGH_STEPS[0]
+  const activeIndex = Math.max(
+    0,
+    WALKTHROUGH_STEPS.findIndex((step) => step.id === activeId),
+  )
+  const activeStep = WALKTHROUGH_STEPS[activeIndex] ?? WALKTHROUGH_STEPS[0]
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+    <LayeredParallaxScene pointerReactive>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
       {/* Left: Connected 5-step vertical narrative (5 cols) */}
       <div className="lg:col-span-5">
         <ol className="relative border-l border-line ml-3 space-y-2" aria-label="Production journey">
@@ -136,7 +142,9 @@ export function LandingWalkthrough() {
       </div>
 
       {/* Right: Grounded interactive workspace preview for the selected step (7 cols) */}
-      <div className="lg:col-span-7 border border-line bg-card rounded-card p-6 sm:p-8 space-y-6 shadow-soft">
+      <ParallaxDepthLayer depth="midground" className="lg:col-span-7 space-y-4">
+        <ProductionPipelineStage activeStepIndex={activeIndex} heightClassName="h-44 sm:h-48" />
+        <div className="border border-line bg-card rounded-card p-6 sm:p-8 space-y-6 shadow-soft">
         <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-5">
           <div className="space-y-1.5">
             <p className="eyebrow text-accent-ink">
@@ -322,8 +330,10 @@ export function LandingWalkthrough() {
               </div>
             </div>
           )}
+          </div>
         </div>
-      </div>
+      </ParallaxDepthLayer>
     </div>
+    </LayeredParallaxScene>
   )
 }
