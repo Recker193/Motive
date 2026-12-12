@@ -1,0 +1,261 @@
+import type { EngineRenderRequest } from "./api";
+
+/** Small, dependency-free colour maths for the poster canvas. */
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+export function isHexColour(value: string): boolean {
+  return HEX.test(value);
+}
+
+export function uniqueColours(colours: string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const colour of colours) {
+    if (!isHexColour(colour)) continue;
+    const hex = colour.toLowerCase();
+    if (seen.has(hex)) continue;
+    seen.add(hex);
+    result.push(hex);
+  }
+  return result;
+}
+
+function channels(hex: string): [number, number, number] {
+  return [
+    parseInt(hex.slice(1, 3), 16),
+    parseInt(hex.slice(3, 5), 16),
+    parseInt(hex.slice(5, 7), 16),
+  ];
+}
+
+function toHex(value: number): string {
+  return Math.max(0, Math.min(255, Math.round(value)))
+    .toString(16)
+    .padStart(2, "0");
+}
+
+export function luminance(hex: string): number {
+  if (!isHexColour(hex)) return 0;
+  const [r, g, b] = channels(hex).map((channel) => {
+    const value = channel / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function contrastRatio(a: string, b: string): number {
+  const first = luminance(a);
+  const second = luminance(b);
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
+export function saturation(hex: string): number {
+  if (!isHexColour(hex)) return 0;
+  const [r, g, b] = channels(hex).map((value) => value / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const lightness = (max + min) / 2;
+  if (max === min) return 0;
+  return lightness > 0.5
+    ? (max - min) / (2 - max - min)
+    : (max - min) / (max + min);
+}
+
+export function mix(a: string, b: string, amount: number): string {
+  if (!isHexColour(a)) return b;
+  if (!isHexColour(b)) return a;
+  const t = Math.max(0, Math.min(1, amount));
+  const first = channels(a);
+  const second = channels(b);
+  return `#${first
+    .map((channel, index) => toHex(channel + (second[index] - channel) * t))
+    .join("")}`;
+}
+
+/** Best readable ink for a surface, before palette preferences. */
+export function bestInk(background: string): string {
+  return contrastRatio("#0B0D1A", background) >= contrastRatio("#F3E6D3", background)
+    ? "#0B0D1A"
+    : "#F3E6D3";
+}
+
+/** Prefer the most readable palette colour that passes AA, else the best ink. */
+export function bestAccessibleInk(background: string, palette: string[]): string {
+  const candidates = uniqueColours(palette).filter(
+    (colour) => contrastRatio(colour, background) >= 4.5,
+  );
+  if (!candidates.length) return bestInk(background);
+  return candidates.sort(
+    (a, b) => contrastRatio(b, background) - contrastRatio(a, background),
+  )[0];
+}
+
+export interface ColourRoles {
+  background: string;
+  ink: string;
+  accent: string;
+  surface: string;
+}
+
+export function colourRoles(
+  palette: string[],
+  background: string,
+): ColourRoles {
+  const bg = (isHexColour(background) ? background : "#0B0D1A").toLowerCase();
+  const colours = uniqueColours(palette).filter((colour) => colour !== bg);
+
+  const accentPool = colours.filter(
+    (colour) => contrastRatio(colour, bg) >= 2.5,
+  );
+  const accent =
+    (accentPool.length ? accentPool : colours).sort(
+      (a, b) => saturation(b) - saturation(a),
+    )[0] ?? "#E07A1F";
+
+  const surfacePool = colours.filter(
+    (colour) => contrastRatio(colour, bg) < 2.6,
+  );
+  const surface =
+    surfacePool.sort(
+      (a, b) =>
+        Math.abs(luminance(a) - luminance(bg)) -
+        Math.abs(luminance(b) - luminance(bg)),
+    )[0] ?? mix(bg, bestInk(bg), 0.12);
+
+  return {
+    background: bg,
+    ink: bestAccessibleInk(bg, colours),
+    accent,
+    surface,
+  };
+}
+
+/** Every colour currently painted by the document, background first. */
+export function documentColours(doc: EngineRenderRequest): string[] {
+  const colours = [doc.background];
+  for (const layer of doc.layers) {
+    if (layer.type === "text" || layer.type === "shape") {
+      colours.push(layer.color);
+    }
+  }
+  return uniqueColours(colours);
+}
+
+export interface ContrastReport {
+  ratio: number;
+  required: number;
+  pass: boolean;
+  grade: "AAA" | "AA" | "AA Large" | "Fail";
+  tone: "accent" | "neutral" | "mock";
+}
+
+export function contrastReport(
+  foreground: string,
+  background: string,
+  size = 16,
+): ContrastReport {
+  const ratio = contrastRatio(foreground, background);
+  const required = size >= 24 ? 3 : 4.5;
+  const pass = ratio >= required;
+  const grade = !pass
+    ? "Fail"
+    : ratio >= 7
+      ? "AAA"
+      : ratio >= 4.5
+        ? "AA"
+        : "AA Large";
+  return {
+    ratio,
+    required,
+    pass,
+    grade,
+    tone: !pass ? "mock" : grade === "AAA" ? "accent" : "neutral",
+  };
+}
+
+export interface PosterStyle {
+  id: string;
+  name: string;
+  note: string;
+  background: string;
+  panel: string;
+  ink: string;
+  accent: string;
+  filter?: string;
+}
+
+/** Five looks that only recolour layers, so the artist's layout survives. */
+export const POSTER_STYLES: readonly PosterStyle[] = [
+  {
+    id: "editorial",
+    name: "Editorial",
+    note: "Warm paper, oxblood rules",
+    background: "#F3E6D3",
+    panel: "#E2CFB5",
+    ink: "#17110C",
+    accent: "#7A1F2B",
+    filter: "warm",
+  },
+  {
+    id: "neon",
+    name: "Neon night",
+    note: "Near-black, tangerine signal",
+    background: "#0B0D1A",
+    panel: "#1B1430",
+    ink: "#F3E6D3",
+    accent: "#E07A1F",
+    filter: "neon",
+  },
+  {
+    id: "velvet",
+    name: "Velvet",
+    note: "Plum room, rose light",
+    background: "#24101E",
+    panel: "#3A1A2E",
+    ink: "#F6E8D8",
+    accent: "#D88C9A",
+    filter: "noir",
+  },
+  {
+    id: "minimal",
+    name: "Minimal",
+    note: "Bone, charcoal, one cobalt",
+    background: "#F7F2EA",
+    panel: "#E7DFD2",
+    ink: "#141414",
+    accent: "#2357D9",
+    filter: undefined,
+  },
+  {
+    id: "riso",
+    name: "Riso",
+    note: "Mustard stock, red overprint",
+    background: "#E3B23C",
+    panel: "#F0C96A",
+    ink: "#12100C",
+    accent: "#B21E35",
+    filter: "posterize",
+  },
+];
+
+/** Recolour text and shapes, and retune photos, without moving any layer. */
+export function applyPosterStyle(
+  doc: EngineRenderRequest,
+  style: PosterStyle,
+): EngineRenderRequest {
+  return {
+    ...doc,
+    background: style.background,
+    layers: doc.layers.map((layer) => {
+      if (layer.type === "text") {
+        return { ...layer, color: style.ink };
+      }
+      if (layer.type === "image") {
+        return { ...layer, filter: style.filter };
+      }
+      const isRule = layer.h <= 60 || layer.w <= 60;
+      return { ...layer, color: isRule ? style.accent : style.panel };
+    }),
+  };
+}

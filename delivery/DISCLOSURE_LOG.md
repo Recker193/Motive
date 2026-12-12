@@ -72,6 +72,7 @@ Use "AI-generated" when the output was used mostly as produced; "AI-assisted" wh
 | Studio-to-lineage bridge: version poster assets, parented uploads (`parent_asset_id`), SVG-as-text assets, per-studio Save to project, lineage children in the panel and `motive-lineage.json` | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | N/A (code) | feat/engine-bridge | 2026-12-12 |
 | Video app: timeline and titles track, canvas preview and playback, per-clip colour grade with copy-to-all, WebM export via `canvas.captureStream` + `MediaRecorder` with shelf publish/download, and the AI collaborator with schema, collaboration log and undo in `web/src/studios/video/` | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | N/A (code) | feat/engine-bridge | 2026-12-12 |
 | 3D app: Blender session binding over a local WebSocket bridge (session token, bind/ready/render protocol, render publish to the shared shelf) in `web/src/studios/scene/SceneStudio.tsx` | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | N/A (code) | feat/engine-bridge | 2026-12-12 |
+| 2D colour system and styles: palette extraction, background/ink/accent/surface roles, WCAG text-contrast checks with one-click fix, and five poster style presets with undo in `web/src/lib/colour.ts` and `web/src/studios/Studios.tsx` | AI-assisted | Codebuff (DeepSeek V4.1 Flash) | Pending human review | N/A (code) | feat/engine-bridge | 2026-12-12 |
 
 ## F. Pre-event material (ideas, sketches, research, process documents)
 
