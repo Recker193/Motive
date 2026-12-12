@@ -1,3 +1,4 @@
+import { AiKeyStatus } from "./suite/AiKeyStatus";
 import { useEffect, useState } from "react";
 import {
   ApiError,
@@ -900,6 +901,7 @@ export default function SuiteApp({
               </button>
             );
           })}
+          <AiKeyStatus onOpenSettings={() => go("settings")} />
         </nav>
 
         <div className="mt-6">

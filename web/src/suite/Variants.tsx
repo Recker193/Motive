@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import {
+  aiAssist,
   enginePalette,
   engineVariants,
   type EngineRenderRequest,
@@ -88,6 +89,36 @@ export function Variants({
   const [error, setError] = useState<string | null>(null);
   const [published, setPublished] = useState<Record<number, SuiteAsset>>({});
   const edited = useRef({ title: false, subtitle: false });
+  // The caption that goes to Publish: a suggestion from the brief until the artist edits it or asks the AI.
+  const [caption, setCaption] = useState<string | null>(null);
+  const [captionBusy, setCaptionBusy] = useState(false);
+  const [captionNote, setCaptionNote] = useState<string | null>(null);
+  const suggested = suggestCaption(title, subtitle, details);
+  const shownCaption = caption ?? suggested;
+
+  async function writeCaption() {
+    setCaptionBusy(true);
+    setCaptionNote(null);
+    try {
+      const res = await aiAssist<{ posts?: { caption?: unknown }[] }>(
+        "promo",
+        "Write one punchy caption for this poster. Keep the brief's facts (date, place, link). Return exactly one post.",
+        { brief: [title, subtitle, details].filter(Boolean).join(" · "), posts: [{ title: title.trim().slice(0, 24), caption: shownCaption, accent: palette[1] ?? "#E07A1F" }] },
+      );
+      const next = res.document.posts?.[0]?.caption;
+      if (typeof next !== "string" || !next.trim()) {
+        setCaptionNote("The AI did not return a caption, so nothing changed.");
+        return;
+      }
+      setCaption(next.trim().slice(0, 600));
+      setCaptionNote(`AI wrote this caption (${res.model}). Edit it freely; Publish labels AI-made work.`);
+    } catch (cause) {
+      const message = describeError(cause);
+      setCaptionNote(message.includes("No AI key") ? "Add an Anthropic API key in Settings to let the AI write captions." : message);
+    } finally {
+      setCaptionBusy(false);
+    }
+  }
 
   // Follow the concept until the user types their own text.
   useEffect(() => {
@@ -203,6 +234,28 @@ export function Variants({
           maxLength={120}
           onChange={(e) => setDetails(e.target.value)}
         />
+      </div>
+
+      <div className="mt-4">
+        <label htmlFor="var-caption" className="block text-sm font-semibold text-motive-tangerine">
+          Caption for the post
+        </label>
+        <textarea
+          id="var-caption"
+          rows={3}
+          maxLength={600}
+          value={shownCaption}
+          onChange={(e) => {
+            setCaption(e.target.value);
+          }}
+          className={`mt-1 w-full rounded-lg border border-motive-wood bg-motive-bg px-3 py-2 text-sm text-motive-cream ${CHROME.focus}`}
+        />
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button variant="secondary" onClick={() => void writeCaption()} busy={captionBusy} busyLabel="Writing">
+            Write caption with AI
+          </Button>
+          {captionNote ? <span role="status" className="text-xs">{captionNote}</span> : null}
+        </div>
       </div>
 
       <div className="mt-4 grid gap-4 sm:grid-cols-4">
@@ -345,7 +398,7 @@ export function Variants({
                 <Button
                   aria-label={`Post variant ${v.index + 1}`}
                   onClick={() =>
-                    onPost(publishVariant(v), suggestCaption(title, subtitle, details))
+                    onPost(publishVariant(v), shownCaption)
                   }
                 >
                   Post…
