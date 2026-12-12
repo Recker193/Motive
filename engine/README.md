@@ -1,7 +1,7 @@
 # Motive Engine (Rust local service)
 
 Local, stateless HTTP service used by Motive for image-processing work.  
-**Status:** `POST /v1/render` is a **STUB** (solid-colour PNG only). Real layer compositing/filter/palette come next.
+**Status:** `POST /v1/render` is a **STUB** (solid-colour PNG only); `POST /v1/palette` and `POST /v1/filter` are implemented.
 
 ## Run
 
@@ -65,6 +65,58 @@ curl -s -X POST http://127.0.0.1:8787/v1/render \
     ]
   }'
 ```
+
+## Palette & filter
+
+Both routes take a base64 image. The format is detected from the bytes; only **PNG, JPEG or WebP** are
+accepted (anything else: `415 UNSUPPORTED_MEDIA_TYPE`), and dimensions are checked from the header
+(**max 4096x4096**, `422 INVALID_INPUT`) before the full decode.
+
+### `POST /v1/filter`
+
+Applies one deterministic pixel filter and returns the result as a base64 PNG.
+
+| Filter | Effect |
+|---|---|
+| `neon` | Boost saturation and contrast, push toward magenta/cyan |
+| `noir` | Grayscale with high contrast |
+| `warm` | Shift toward orange |
+| `posterize` | 4 levels per channel (0, 85, 170, 255) |
+
+```bash
+curl -s -X POST http://127.0.0.1:8787/v1/filter \
+  -H 'Content-Type: application/json' \
+  -d '{"image":"<base64-image>","filter":"neon"}'
+```
+
+Response:
+
+```json
+{"image":"<base64-png>"}
+```
+
+An unknown filter name returns `422 INVALID_INPUT` and lists the valid names in `message`/`details`.
+
+### `POST /v1/palette`
+
+```bash
+curl -s -X POST http://127.0.0.1:8787/v1/palette \
+  -H 'Content-Type: application/json' \
+  -d '{"image":"<base64-image>","count":5}'
+```
+
+- `count` is optional (`1..=8`, default `5`).
+- Downscales to at most 128 px before k-means, ignores fully transparent pixels.
+- Fixed initialisation (centroids picked by sorted luminance, no RNG): same input always gives the
+  same palette. Colours are ordered by cluster size, largest first.
+
+Response:
+
+```json
+{"colors":["#1b1f3a","#ff3366","#f2e9dc"]}
+```
+
+Bad base64 on either route returns `400 INVALID_INPUT`.
 
 ## Validation / limits (enforced now)
 

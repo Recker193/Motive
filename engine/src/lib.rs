@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::Cursor;
 
+mod filter;
+mod palette;
+
 const MAX_DIMENSION: u32 = 4096;
 const MAX_BODY_BYTES: usize = 20 * 1024 * 1024;
 
@@ -18,6 +21,8 @@ pub fn app() -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/v1/render", post(render))
+        .route("/v1/filter", post(filter::handle))
+        .route("/v1/palette", post(palette::handle))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
