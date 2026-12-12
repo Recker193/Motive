@@ -128,3 +128,86 @@ $ cargo run --release --example bench   # run 2
 $ cargo run --release --example bench   # run 3
 (paste here)
 ```
+
+---
+
+## After text layers
+
+Same machine, same shell session and the same `powersave` governor as the
+baseline, three more back-to-back runs of the rebuilt binary. The baseline
+block above is untouched; compare only within this machine and power state.
+
+### Environment
+
+| Field | Value |
+|---|---|
+| Date / time | 2026-12-12 12:28 EET (10:28 UTC) |
+| Commit | `3d0aaf3` — `feat(engine): add the demo render fixture and use it in smoke and bench` |
+| CPU | 13th Gen Intel(R) Core(TM) i7-13620H, 10 cores / 16 threads, max 4900 MHz |
+| RAM | 15 GiB total, 4.0 GiB swap |
+| OS | Arch Linux (rolling), kernel `7.3.8-zen1-1-zen` |
+| Toolchain | `rustc 1.100.1`, `cargo 1.100.1` |
+| Build profile | `--release`, cargo defaults (`opt-level=3`, `lto=false`, `codegen-units=16`) |
+| Cache state | Warm: rebuilt, then three back-to-back runs |
+| Power mode | `scaling_governor = powersave`, unchanged since the baseline (deliberate, so the blocks stay comparable) |
+
+### Results
+
+| Case | Run 1 | Run 2 | Run 3 | Median of 3 runs |
+|---|---:|---:|---:|---:|
+| palette, 1080x1350, count=5 | 5.9326 | 5.8126 | 5.9728 | **5.9326** |
+| filter `neon`, 1080x1350 | 14.7097 | 14.5779 | 14.6759 | **14.6759** |
+| filter `noir`, 1080x1350 | 7.3777 | 7.3996 | 7.3748 | **7.3777** |
+| filter `warm`, 1080x1350 | 12.0909 | 12.2147 | 12.1484 | **12.1484** |
+| filter `posterize`, 1080x1350 | 4.8094 | 4.8930 | 4.8061 | **4.8094** |
+| render demo (image layer + rect), 1080x1350 | 16.2604 | 16.4156 | 16.4743 | **16.4156** |
+| render demo fixture (neon image + rect + title), 1080x1350 | 12.0346 | 12.0080 | 12.1341 | **12.0346** |
+
+Reading this block:
+
+- The palette and filter rows do not touch the text code, so they should match
+  the baseline within noise; they land within ~4 % of it on every row, which is
+  the run-to-run spread seen here.
+- The fixture row is *faster* than the synthetic render row and that is expected:
+  its image layer decodes from a 16x16 source and is resized up to 540x675, while
+  the synthetic row decodes a full 1080x1350 PNG. The figure is a whole-request
+  time (decode of the layer, neon filter, rect, 13 glyphs of title at size 120,
+  PNG encode of 1080x1350), so it is the number the demo path actually costs, not
+  the cost of text on its own.
+- Text adds antialiased glyph blending over 90x120 px boxes; no separate
+  text-only row exists, so no text-only cost is claimed here.
+
+### Raw output
+
+```text
+$ cargo run --release --example bench   # run 1
+palette (1080x1350): median 5.932647ms
+neon (1080x1350): median 14.709663ms
+noir (1080x1350): median 7.377736ms
+warm (1080x1350): median 12.090898ms
+posterize (1080x1350): median 4.809439ms
+render demo (1080x1350): median 16.26038ms
+render demo fixture (1080x1350): median 12.034613ms
+```
+
+```text
+$ cargo run --release --example bench   # run 2
+palette (1080x1350): median 5.812607ms
+neon (1080x1350): median 14.577936ms
+noir (1080x1350): median 7.39958ms
+warm (1080x1350): median 12.214675ms
+posterize (1080x1350): median 4.893004ms
+render demo (1080x1350): median 16.415629ms
+render demo fixture (1080x1350): median 12.007955ms
+```
+
+```text
+$ cargo run --release --example bench   # run 3
+palette (1080x1350): median 5.972751ms
+neon (1080x1350): median 14.675883ms
+noir (1080x1350): median 7.374758ms
+warm (1080x1350): median 12.148397ms
+posterize (1080x1350): median 4.806095ms
+render demo (1080x1350): median 16.4743ms
+render demo fixture (1080x1350): median 12.13411ms
+```
