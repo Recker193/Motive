@@ -255,7 +255,7 @@ export async function uploadAsset(projectId: number, file: File): Promise<Asset>
  * Authorization header, so the file is fetched with the token and handed to the
  * <img> as an object URL. Callers own the URL and should revoke it.
  */
-export async function fetchAssetObjectUrl(assetId: number): Promise<string> {
+export async function fetchAssetBlob(assetId: number): Promise<Blob> {
   let response: Response;
   const url = `${API_BASE}/assets/${assetId}/file`;
   try {
@@ -266,7 +266,11 @@ export async function fetchAssetObjectUrl(assetId: number): Promise<string> {
   if (!response.ok) {
     throw await toApiError(response);
   }
-  return URL.createObjectURL(await response.blob());
+  return response.blob();
+}
+
+export async function fetchAssetObjectUrl(assetId: number): Promise<string> {
+  return URL.createObjectURL(await fetchAssetBlob(assetId));
 }
 
 /* --------------------------------------------------------------- engine */
