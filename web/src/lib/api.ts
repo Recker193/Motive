@@ -453,3 +453,174 @@ export async function aiAssist<T>(
     headers: key ? { "X-Motive-AI-Key": key } : {},
   });
 }
+
+/* -------------------------------------------------------------- blender */
+
+const BLENDER_BASE = (import.meta.env.VITE_BLENDER_BASE_URL as string | undefined) ?? "/blender";
+const BRIDGE_TOKEN_STORAGE = "motive.blenderToken";
+
+export function getBridgeToken(): string {
+  return localStorage.getItem(BRIDGE_TOKEN_STORAGE) ?? "";
+}
+
+export function setBridgeToken(token: string): void {
+  if (token.trim()) localStorage.setItem(BRIDGE_TOKEN_STORAGE, token.trim());
+  else localStorage.removeItem(BRIDGE_TOKEN_STORAGE);
+}
+
+export interface BlenderStatus {
+  blender: string;
+  file: string;
+  scene: string;
+  auth_required: boolean;
+}
+
+export interface BlenderSceneObject {
+  name: string;
+  type: string;
+  motive: boolean;
+  location: [number, number, number];
+  rotation_deg: [number, number, number];
+  scale: [number, number, number];
+  color: string | null;
+  selected: boolean;
+  kind?: string;
+  energy?: number;
+}
+
+export interface BlenderScene {
+  objects: BlenderSceneObject[];
+  world_color: string;
+  camera?: {
+    name: string;
+    location: [number, number, number];
+    rotation_deg: [number, number, number];
+  };
+}
+
+export type BlenderPrimitiveKind = "cube" | "sphere" | "plane" | "cylinder" | "cone";
+export type BlenderLightKind = "point" | "sun" | "area";
+
+export type BlenderOp =
+  | {
+      op: "add_primitive";
+      kind: BlenderPrimitiveKind;
+      name?: string;
+      location?: [number, number, number];
+      rotation_deg?: [number, number, number];
+      scale?: [number, number, number];
+      color?: string;
+    }
+  | {
+      op: "set_transform";
+      name: string;
+      location?: [number, number, number];
+      rotation_deg?: [number, number, number];
+      scale?: [number, number, number];
+    }
+  | { op: "set_color"; name: string; color: string }
+  | {
+      op: "add_light";
+      kind: BlenderLightKind;
+      name?: string;
+      location: [number, number, number];
+      rotation_deg?: [number, number, number];
+      energy: number;
+      color?: string;
+    }
+  | { op: "delete"; name: string }
+  | { op: "select"; names: string[] }
+  | { op: "set_world_color"; color: string }
+  | { op: "set_camera"; location: [number, number, number]; rotation_deg: [number, number, number] };
+
+export interface BlenderOpsResult {
+  ok: boolean;
+  applied: unknown[];
+  errors: { index: number; op: string | null; status: number; error: string }[];
+}
+
+export interface BlenderRenderRequest {
+  width?: number;
+  height?: number;
+  samples?: number;
+  engine?: "EEVEE" | "WORKBENCH";
+}
+
+export interface BlenderRenderResponse {
+  png_base64: string;
+  width: number;
+  height: number;
+}
+
+async function blenderRequest<T>(
+  path: string,
+  init: RequestInit & { json?: unknown; withAuth?: boolean } = {},
+): Promise<T> {
+  const { json, headers, withAuth = true, ...rest } = init;
+  const token = withAuth ? getBridgeToken() : "";
+  let response: Response;
+  try {
+    response = await fetch(`${BLENDER_BASE}${path}`, {
+      ...rest,
+      headers: {
+        ...(json === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(token ? { "X-Motive-Token": token } : {}),
+        ...(headers as Record<string, string> | undefined),
+      },
+      body: json === undefined ? rest.body : JSON.stringify(json),
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      "blender_unreachable",
+      "Blender bridge is not reachable on port 8788. Enable Motive Bridge in Blender and click Start.",
+    );
+  }
+  if (!response.ok) {
+    let msg = response.statusText || "Blender request failed";
+    try {
+      const errBody = (await response.json()) as { error?: unknown };
+      if (typeof errBody.error === "string") msg = errBody.error;
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new ApiError(response.status, `blender_${response.status}`, msg);
+  }
+  return (await response.json()) as T;
+}
+
+export async function blenderStatus(): Promise<BlenderStatus> {
+  return blenderRequest<BlenderStatus>("/v1/status", { method: "GET", withAuth: false });
+}
+
+export async function blenderScene(): Promise<BlenderScene> {
+  return blenderRequest<BlenderScene>("/v1/scene", { method: "GET" });
+}
+
+export async function blenderOps(ops: BlenderOp[]): Promise<BlenderOpsResult> {
+  return blenderRequest<BlenderOpsResult>("/v1/ops", {
+    method: "POST",
+    json: { ops },
+  });
+}
+
+export async function blenderRender(
+  payload: BlenderRenderRequest = {},
+): Promise<BlenderRenderResponse> {
+  return blenderRequest<BlenderRenderResponse>("/v1/render", {
+    method: "POST",
+    json: payload,
+  });
+}
+
+export async function blenderViewport(): Promise<BlenderRenderResponse> {
+  return blenderRequest<BlenderRenderResponse>("/v1/viewport", { method: "GET" });
+}
+
+export async function blenderSnapshot(): Promise<{ ok: boolean; count: number }> {
+  return blenderRequest<{ ok: boolean; count: number }>("/v1/snapshot", { method: "POST" });
+}
+
+export async function blenderRestore(): Promise<{ ok: boolean; restored: number }> {
+  return blenderRequest<{ ok: boolean; restored: number }>("/v1/restore", { method: "POST" });
+}

@@ -29,6 +29,12 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/engine/, ""),
       },
+      // Local Blender bridge on 127.0.0.1:8788; the /blender prefix is stripped.
+      "/blender": {
+        target: "http://127.0.0.1:8788",
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/blender/, ""),
+      },
     },
   },
   preview: {
