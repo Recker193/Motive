@@ -10,7 +10,7 @@ cd engine
 cargo run --release
 ```
 
-- Binds to `127.0.0.1:${MOTIVE_PORT:-8787}` (localhost only, never `0.0.0.0`).
+- Binds to `${MOTIVE_BIND:-127.0.0.1}:${MOTIVE_PORT:-8787}`. Loopback (the default) serves every route. A non-loopback `MOTIVE_BIND` (a hosted container) serves only the stateless routes: no kit writes, live previews or plugin webhooks, because the engine has no login. See `deploy/README.md`.
 - Health check: `curl -s http://127.0.0.1:8787/health`
 
 ## Environment variables

@@ -157,6 +157,21 @@ To use a real AI service later, add a class that implements
 `GenerationProvider.generate()` in `app/services/generation.py`, then add it to
 the provider map. The routers do not change.
 
+## Organiser, chat, subscription and archive routes
+
+All under `/api/v1`. Sign-in is required except where noted.
+
+| Area | Routes |
+|---|---|
+| Folders, tags, search | `/projects/{id}/folders`, `/folders/{id}`, `/projects/{id}/files?q=&kind=&tag=&folder=`, `/assets/{id}/organise`, `/assets/{id}/classify`, `/projects/{id}/organise` |
+| Tasks | `/projects/{id}/tasks`, `/tasks/{id}`, `/tasks/reminders`, `/tasks/{id}/dismiss`, `/projects/{id}/assignments` |
+| Quick chat | `POST /chat` (Claude tool loop; `ANTHROPIC_API_KEY` in `.env`, otherwise 503 `chat_not_configured`; model from `CHAT_MODEL`) |
+| Subscription | `GET /plans` (public), `/subscription`, `POST /subscription/checkout` (demo, no payment), `POST /subscription/cancel` |
+| Tools archive | `GET /archive` (public; Pro entries are returned without their notes unless the caller has an active Pro plan) |
+
+The organiser and subscription data live in their own tables (`Base.metadata.create_all` creates them; there are no migrations).
+Chat tests use a fake Claude client, so `pytest` needs no key and makes no network calls.
+
 ## Run the tests
 
 From `backend`:

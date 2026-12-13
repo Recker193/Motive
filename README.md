@@ -106,6 +106,16 @@ By the end of HACKSTAGE 2026, the project will deliver:
 - **MCP server for agents:** `motive-mcp` exposes render, SVG export, animate, batch and palette tools.
 - **Health and status visibility:** health checks for the backend and engine.
 
+### Added on day two (see `docs/FEATURES.md` for routes and tools)
+
+- **Poster check and size pack:** find unreadable or cut-off text, and re-fit one design to square, story, landscape and A4 (2D > Check & Ship).
+- **Brand kits:** 3-6 colours with roles (1-2 main, 2-4 secondary, 0-2 tertiary), accent, sub-accent, page and text colours, mood and style; seven templates, a live-preview editor, recolour-a-poster, and kit-aware variants.
+- **Integrations:** plugin registry with outbound webhooks, live previews pushed from Krita, Inkscape, DaVinci Resolve or any app (`bridges/`), and an optional third-party Blender MCP server.
+- **3D spatial understanding for the AI:** sizes, contacts, placement and camera framing computed from the live Blender scene.
+- **Files and tasks:** tags, folders, search, auto-organise, tasks with reminders, quick drop, and a quick chat that works in every window (needs an Anthropic key).
+- **Tools archive and subscription:** a catalogue of open-source and paid creative tools with Pro entries locked behind a demo subscription.
+- **Deployment files:** Fly.io (backend, engine) and Vercel (web), see `deploy/README.md`.
+
 ### Supporting (should ship if time allows)
 
 - Shelf persisted to the backend project (today it lives in the browser session).
@@ -116,8 +126,8 @@ By the end of HACKSTAGE 2026, the project will deliver:
 ### Explicitly out of scope (hackathon)
 
 - Real-time multi-user collaboration, teams and permissions.
-- Payments, subscriptions and marketplace.
-- Plugin/extension system.
+- Real payments (the subscription is a demo checkout) and a marketplace.
+- A third-party plugin marketplace (the plugin registry is operator-configured webhooks).
 - Multiple AI providers live at once (one provider, Claude, is wired; the route is provider-agnostic).
 - PostgreSQL, Redis and S3 (SQLite and local files for the slice).
 - Unvetted dependencies, datasets, models or assets.
@@ -196,7 +206,13 @@ The UI and engine contracts stay the same across the switch: the UI talks to `/a
 .
 ├── README.md                          # This file
 ├── docs/
-│   └── CONTRACT.md                    # UI ↔ backend ↔ engine contract
+│   ├── CONTRACT.md                    # UI ↔ backend ↔ engine contract
+│   ├── FEATURES.md  MCP.md  RUNBOOK.md  # feature map, agent tools, run/test/demo
+│   └── TERMS.md  PRIVACY.md  COOKIES.md
+├── bridges/                           # Preview scripts for Krita, Inkscape, Resolve (push to the suite)
+├── blender/                           # Motive Bridge add-on for live Blender control
+├── deploy/  fly.*.toml                # Dockerfiles and Fly.io configs (web/vercel.json for Vercel)
+├── mcp/  .mcp.json                    # Font and music MCP servers; MCP registry for agents
 ├── web/                               # Frontend lane (React/TS, Vite, Tailwind)
 │   └── src/
 │       ├── suite/                     # App contract (types.ts), shelf, AI collaborator
@@ -300,7 +316,9 @@ The Vite dev server proxies `/api` → `127.0.0.1:8000` and `/engine` → `127.0
 
 | Variable | Default | Component | Purpose |
 |---|---|---|---|
-| `MOTIVE_PORT` | `8787` | Rust engine | Engine listen port (always bound to `127.0.0.1`) |
+| `MOTIVE_PORT` | `8787` | Rust engine | Engine listen port |
+| `MOTIVE_BIND` | `127.0.0.1` | Rust engine | Listen address; a non-loopback address (hosting) serves only the stateless routes |
+| `ANTHROPIC_API_KEY` | unset | Python backend | Enables quick chat and the assignment maker (503 without it); never commit it |
 | `ENGINE_URL` | `http://127.0.0.1:8787` | Python backend | Render engine base URL used by `/projects/{id}/render` and `/palette` |
 | `JWT_SECRET_KEY` | random per start | Python backend | Signs login tokens; set it in `.env`, never commit it |
 | `DATABASE_URL` | `sqlite:///backend/hackstage.db` | Python backend | Switch to PostgreSQL at scale |
@@ -317,7 +335,7 @@ The Rust engine is Motive's local image-processing core. It is **stateless**: it
 
 ### Behavior
 
-- Binds to `127.0.0.1` only (never `0.0.0.0`); port `8787` (`MOTIVE_PORT`).
+- Binds to `127.0.0.1` by default; port `8787` (`MOTIVE_PORT`). `MOTIVE_BIND` can change the address for hosting, and then only the stateless routes are served.
 - Request body limit: 20 MB. Image dimensions are capped at 4096×4096 and checked from the header before decoding.
 - Decodes only PNG/JPEG/WebP, detected from the bytes; anything else returns `415`.
 - No panics on bad input; JSON errors with proper HTTP status codes.
@@ -336,8 +354,15 @@ The Rust engine is Motive's local image-processing core. It is **stateless**: it
 | `POST` | `/v1/batch` | `{template, rows}`: `{{key}}` placeholders filled per row → one PNG per row (max 24) | `{"images":[…]}` |
 | `POST` | `/v1/palette` | Dominant colour palette (`count` 1–8, default 5) | `{"colors":["#1b1f3a", ...]}` |
 | `POST` | `/v1/filter` | Style filter: `neon`, `noir`, `warm`, `posterize` | `{"image":"<base64 png>"}` |
+| `POST` | `/v1/variants` | Seeded poster variants, optionally in a brand kit's colours and style | `{"variants":[…]}` |
+| `POST` | `/v1/check` | Poster QA: off-canvas, contrast, size, margin, overlap | `{"ok":…,"issues":[…]}` |
+| `POST` | `/v1/resize` | One design to several formats | `{"sizes":[…]}` |
+| `GET/POST/DELETE` | `/v1/kits`, `/v1/kits/{id}` | Brand kits (7 read-only templates plus your own) | `{"kits":[…]}` |
+| `POST` | `/v1/kits/combine`, `/preview`, `/apply` | Palette from one colour, brand-board PNG, recolour a document | see `engine/README.md` |
+| `POST` | `/v1/spatial`, `/v1/spatial/place`, `/v1/spatial/frame` | 3D scene understanding, placement and camera framing | see `engine/README.md` |
+| `GET/POST/DELETE` | `/v1/previews`, `/v1/plugins`, `/v1/plugins/{id}/send` | Live previews and webhooks (local engine only) | see `engine/README.md` |
 
-**MCP:** `cargo build --release` also builds `engine/target/release/motive-mcp`, an MCP stdio server with `render_poster`, `export_svg`, `animate_poster`, `batch_render` and `extract_palette`. The repo's `.mcp.json` registers it for Claude Code, or: `claude mcp add motive -- "$PWD/engine/target/release/motive-mcp"`.
+**MCP:** `cargo build --release` also builds `engine/target/release/motive-mcp`, an MCP stdio server with 25 tools (poster, kit, check, resize, plugin and Blender tools; full list in `docs/MCP.md`). The repo's `.mcp.json` registers it for Claude Code, or: `claude mcp add motive -- "$PWD/engine/target/release/motive-mcp"`.
 
 Text uses the embedded Bebas Neue font (SIL OFL 1.1). `y` is the top of the text box and `size` is the line height in px.
 
@@ -483,6 +508,11 @@ This project follows HACKSTAGE 2026 compliance expectations (per team kit / even
 
 ## Documentation index
 
+- `docs/FEATURES.md`: where each feature lives (page, route, agent tool)
+- `docs/MCP.md`: agent servers, the 25 engine tools, setup and safety
+- `docs/RUNBOOK.md`: run, test, demo checklist and troubleshooting
+- `deploy/README.md`: Fly.io and Vercel deployment
+- `bridges/README.md`: sending previews from Krita, Inkscape and Resolve
 - `docs/CONTRACT.md`: engine contract
 - `engine/README.md`, `engine/BENCHMARKS.md`: engine usage and measured performance
 - `Hackstage backend Freebuff/backend/README.md`: backend setup, demo data, PostgreSQL/S3 switch
