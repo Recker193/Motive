@@ -1,6 +1,6 @@
 {
  "checked_on": "2026-12-13",
- "note": "Licences and plans change; 'verified' means checked against a search result on that date, not read from the licence file. Confirm before relying on one.",
+ "note": "Licences and plans change; 'verified' means checked against the project's GitHub licence field or a search result on that date, not read from the licence file. Everything here is installed and run by you locally; Motive does not bundle or host these tools. Confirm before relying on a licence.",
  "tools": [
   {
    "id": "blender",
@@ -12,7 +12,8 @@
    "url": "https://www.blender.org",
    "summary": "3D modelling, animation, compositing and video editing in one app.",
    "use": "3D motion for ads and titles",
-   "verified": true
+   "verified": true,
+   "setup": "Download the installer from blender.org (or use your OS package manager)."
   },
   {
    "id": "rust-blender-mcp",
@@ -24,7 +25,8 @@
    "url": "https://github.com/EL4CTEO/rust-blender-mcp",
    "summary": "MCP server in Rust that lets an AI agent drive Blender through 21 typed tools. Not affiliated with the Blender Foundation.",
    "use": "AI-driven Blender scenes and renders",
-   "verified": true
+   "verified": true,
+   "setup": "`npm install -g @el4cteo/rust-blender-mcp` (or `cargo install rust-blender-mcp`), then `rust-blender-mcp install` and `rust-blender-mcp doctor`."
   },
   {
    "id": "kdenlive",
@@ -32,11 +34,12 @@
    "category": "Video editing",
    "pricing": "open-source",
    "tier": "free",
-   "licence": "GPL",
+   "licence": "GPL-3.0",
    "url": "https://kdenlive.org",
    "summary": "Multi-track non-linear video editor.",
    "use": "Cutting reels and promos",
-   "verified": true
+   "verified": true,
+   "setup": "Download the installer from kdenlive.org (or use your OS package manager)."
   },
   {
    "id": "natron",
@@ -44,11 +47,12 @@
    "category": "Compositing",
    "pricing": "open-source",
    "tier": "free",
-   "licence": "GPL",
+   "licence": "GPL-2.0",
    "url": "https://natrongithub.github.io",
    "summary": "Node-based compositing for VFX and motion graphics.",
    "use": "Compositing and VFX",
-   "verified": true
+   "verified": true,
+   "setup": "Download the installer from natrongithub.github.io (or use your OS package manager)."
   },
   {
    "id": "krita",
@@ -56,11 +60,12 @@
    "category": "Painting & illustration",
    "pricing": "open-source",
    "tier": "free",
-   "licence": "GPL",
+   "licence": "GPL-3.0",
    "url": "https://krita.org",
    "summary": "Digital painting and frame-by-frame animation.",
    "use": "Illustration, storyboards",
-   "verified": false
+   "verified": true,
+   "setup": "Download the installer from krita.org (or use your OS package manager)."
   },
   {
    "id": "inkscape",
@@ -72,7 +77,8 @@
    "url": "https://inkscape.org",
    "summary": "Vector editor, native SVG.",
    "use": "Logos and vector art",
-   "verified": false
+   "verified": false,
+   "setup": "Download the installer from inkscape.org (or use your OS package manager)."
   },
   {
    "id": "obs-studio",
@@ -80,11 +86,12 @@
    "category": "Capture & streaming",
    "pricing": "open-source",
    "tier": "free",
-   "licence": "GPL",
+   "licence": "GPL-2.0",
    "url": "https://obsproject.com",
    "summary": "Screen capture, recording and live streaming.",
    "use": "Screen recordings, tutorials",
-   "verified": false
+   "verified": true,
+   "setup": "Download the installer from obsproject.com (or use your OS package manager)."
   },
   {
    "id": "audacity",
@@ -96,7 +103,8 @@
    "url": "https://www.audacityteam.org",
    "summary": "Audio recorder and editor.",
    "use": "Voice-over clean-up",
-   "verified": false
+   "verified": false,
+   "setup": "Download the installer from audacityteam.org (or use your OS package manager)."
   },
   {
    "id": "shotcut",
@@ -104,11 +112,12 @@
    "category": "Video editing",
    "pricing": "open-source",
    "tier": "free",
-   "licence": "GPL",
+   "licence": "GPL-3.0",
    "url": "https://shotcut.org",
    "summary": "Cross-platform video editor.",
    "use": "Quick edits",
-   "verified": false
+   "verified": true,
+   "setup": "Download the installer from shotcut.org (or use your OS package manager)."
   },
   {
    "id": "comfyui",
@@ -120,7 +129,8 @@
    "url": "https://github.com/comfyanonymous/ComfyUI",
    "summary": "Node-graph runner for local generative image and video models.",
    "use": "Controlled AI generation pipelines",
-   "verified": false
+   "verified": true,
+   "setup": "Clone the repo, `pip install -r requirements.txt`, then `python main.py`; follow the README for your GPU's PyTorch build."
   },
   {
    "id": "artcraft",
@@ -132,7 +142,8 @@
    "url": "https://github.com/storytold/artcraft",
    "summary": "Open-source desktop studio for controlled AI image and video. The client is open; generation can run through paid third-party credits and its backend is a separate repo, so check each licence.",
    "use": "Storyboarding and AI shots with scene control",
-   "verified": true
+   "verified": true,
+   "setup": "Download a release or build from source, as the project's README describes. Generation may use paid third-party credits."
   },
   {
    "id": "davinci-resolve",
@@ -241,6 +252,201 @@
    "summary": "Procedural 3D and VFX.",
    "use": "Simulations, effects",
    "verified": false
+  },
+  {
+   "id": "godot",
+   "name": "Godot Engine",
+   "category": "Game & interactive",
+   "pricing": "open-source",
+   "tier": "free",
+   "licence": "MIT",
+   "url": "https://godotengine.org",
+   "summary": "Game engine, also used for interactive visuals and 2D/3D apps.",
+   "use": "Interactive pieces",
+   "verified": true,
+   "setup": "Download the single editor program from godotengine.org; there is no installer."
+  },
+  {
+   "id": "penpot",
+   "name": "Penpot",
+   "category": "UI & design",
+   "pricing": "open-source",
+   "tier": "free",
+   "licence": "MPL-2.0",
+   "url": "https://penpot.app",
+   "summary": "Open-source design and prototyping tool you can self-host.",
+   "use": "Layouts and brand systems",
+   "verified": true,
+   "setup": "Use penpot.app, or self-host with Docker following the repo's self-hosting guide."
+  },
+  {
+   "id": "invokeai",
+   "name": "InvokeAI",
+   "category": "AI image & video",
+   "pricing": "open-source",
+   "tier": "free",
+   "licence": "Apache-2.0",
+   "url": "https://github.com/invoke-ai/InvokeAI",
+   "summary": "Local web UI for generative image models.",
+   "use": "Local AI images",
+   "verified": true,
+   "setup": "Use the installer or launcher from the project's install docs; a recent GPU is strongly recommended."
+  },
+  {
+   "id": "ollama",
+   "name": "Ollama",
+   "category": "Local AI",
+   "pricing": "open-source",
+   "tier": "free",
+   "licence": "MIT",
+   "url": "https://ollama.com",
+   "summary": "Runs open language models on your own machine.",
+   "use": "Private scripting and copy help",
+   "verified": true,
+   "setup": "Install from ollama.com, then run `ollama run <model>`."
+  },
+  {
+   "id": "whisper",
+   "name": "Whisper",
+   "category": "Audio & captions",
+   "pricing": "open-source",
+   "tier": "free",
+   "licence": "MIT",
+   "url": "https://github.com/openai/whisper",
+   "summary": "Speech recognition for captions and subtitles.",
+   "use": "Subtitles for reels",
+   "verified": true,
+   "setup": "`pip install -U openai-whisper`; ffmpeg must be on your PATH."
+  },
+  {
+   "id": "rembg",
+   "name": "rembg",
+   "category": "Image tools",
+   "pricing": "open-source",
+   "tier": "free",
+   "licence": "MIT",
+   "url": "https://github.com/danielgatis/rembg",
+   "summary": "Removes image backgrounds.",
+   "use": "Cut-outs for posters",
+   "verified": true,
+   "setup": "`pip install \"rembg[cli]\"`, then `rembg i in.png out.png`."
+  },
+  {
+   "id": "upscayl",
+   "name": "Upscayl",
+   "category": "Image tools",
+   "pricing": "open-source",
+   "tier": "free",
+   "licence": "AGPL-3.0",
+   "url": "https://github.com/upscayl/upscayl",
+   "summary": "Desktop AI image upscaler.",
+   "use": "Sharpening low-res assets",
+   "verified": true,
+   "setup": "Download the desktop app from the project's releases page."
+  },
+  {
+   "id": "manim",
+   "name": "Manim",
+   "category": "Motion graphics",
+   "pricing": "open-source",
+   "tier": "free",
+   "licence": "MIT",
+   "url": "https://github.com/ManimCommunity/manim",
+   "summary": "Programmatic animation, popular for maths explainers.",
+   "use": "Animated diagrams",
+   "verified": true,
+   "setup": "`pip install manim`; needs ffmpeg and Cairo/Pango (see the install guide)."
+  },
+  {
+   "id": "synfig",
+   "name": "Synfig Studio",
+   "category": "2D animation",
+   "pricing": "open-source",
+   "tier": "free",
+   "licence": "GPL-3.0",
+   "url": "https://www.synfig.org",
+   "summary": "2D vector animation with tweening and bones.",
+   "use": "Cartoon and explainer animation",
+   "verified": true,
+   "setup": "Download the installer from synfig.org (or use your OS package manager)."
+  },
+  {
+   "id": "pencil2d",
+   "name": "Pencil2D",
+   "category": "2D animation",
+   "pricing": "open-source",
+   "tier": "free",
+   "licence": "GPL-2.0",
+   "url": "https://www.pencil2d.org",
+   "summary": "Simple hand-drawn 2D animation.",
+   "use": "Frame-by-frame sketches",
+   "verified": true,
+   "setup": "Download the installer from pencil2d.org (or use your OS package manager)."
+  },
+  {
+   "id": "lmms",
+   "name": "LMMS",
+   "category": "Music",
+   "pricing": "open-source",
+   "tier": "free",
+   "licence": "GPL-2.0",
+   "url": "https://lmms.io",
+   "summary": "Music production (DAW) with synths and samplers.",
+   "use": "Soundtracks and jingles",
+   "verified": true,
+   "setup": "Download the installer from lmms.io (or use your OS package manager)."
+  },
+  {
+   "id": "openshot",
+   "name": "OpenShot",
+   "category": "Video editing",
+   "pricing": "open-source",
+   "tier": "free",
+   "licence": "GPL-3.0",
+   "url": "https://www.openshot.org",
+   "summary": "Easy cross-platform video editor.",
+   "use": "Quick cuts",
+   "verified": false,
+   "setup": "Download the installer from openshot.org (or use your OS package manager)."
+  },
+  {
+   "id": "handbrake",
+   "name": "HandBrake",
+   "category": "Video tools",
+   "pricing": "open-source",
+   "tier": "free",
+   "licence": "GPL-2.0",
+   "url": "https://handbrake.fr",
+   "summary": "Video transcoder for exporting to common formats.",
+   "use": "Compressing exports",
+   "verified": false,
+   "setup": "Download the installer from handbrake.fr (or use your OS package manager)."
+  },
+  {
+   "id": "ffmpeg",
+   "name": "FFmpeg",
+   "category": "Video tools",
+   "pricing": "open-source",
+   "tier": "free",
+   "licence": "LGPL-2.1+ / GPL-2.0+ (depends on build)",
+   "url": "https://ffmpeg.org",
+   "summary": "Command-line audio and video converter used under most editors.",
+   "use": "Converting and trimming media",
+   "verified": false,
+   "setup": "Install with your package manager (`apt install ffmpeg`, `brew install ffmpeg`) or download builds from ffmpeg.org."
+  },
+  {
+   "id": "ardour",
+   "name": "Ardour",
+   "category": "Audio",
+   "pricing": "open-source",
+   "tier": "free",
+   "licence": "GPL-2.0+",
+   "url": "https://ardour.org",
+   "summary": "Digital audio workstation for recording and mixing.",
+   "use": "Voice-over and mixing",
+   "verified": false,
+   "setup": "Download the installer from ardour.org (or use your OS package manager)."
   }
  ]
 }

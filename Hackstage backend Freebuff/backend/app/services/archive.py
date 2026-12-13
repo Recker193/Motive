@@ -12,7 +12,7 @@ from pathlib import Path
 from app.models.user import User
 
 _FILE = Path(__file__).resolve().parent.parent / "data" / "archive.json"
-LOCKED_FIELDS = ("url", "summary", "use", "licence")
+LOCKED_FIELDS = ("url", "summary", "use", "licence", "setup")
 
 
 @lru_cache

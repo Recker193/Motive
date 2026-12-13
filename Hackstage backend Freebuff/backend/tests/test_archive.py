@@ -33,3 +33,5 @@ def test_filters_and_data_sanity(client: TestClient) -> None:
     assert len({t["id"] for t in tools}) == len(tools)
     assert all(t["url"].startswith("https://") for t in tools)
     assert all(t["tier"] in ("free", "pro") for t in tools)
+    # open-source tools are set up by the user, so each says how
+    assert all(t.get("setup") for t in tools if t["pricing"] == "open-source")
