@@ -1,67 +1,67 @@
-# Politica de cookie-uri
+# Cookie Policy
 
-**Aplicație:** Motive · **Echipă:** Darpajuice · **Ultima actualizare:** 13 decembrie 2026
+**App:** Motive · **Team:** Darpajuice · **Last updated:** 13 December 2026
 
-## Ce sunt cookie-urile
+## What cookies are
 
-Motive folosește cookie-uri și tehnologii similare (localStorage) ca să te țină conectat, să îți rețină setările și, doar cu acordul tău, să ne ajute să înțelegem cum e folosită aplicația.
+Motive uses cookies and similar technologies (localStorage) to keep you signed in, remember your settings, and — only with your agreement — help us understand how the app is used.
 
-Un cookie este un fișier mic de text pe care un site îl salvează în browserul tău. La următoarea vizită, site-ul îl poate citi ca să te recunoască. Cookie-urile nu pot rula programe și nu pot pune viruși pe dispozitiv.
+A cookie is a small text file that a site stores in your browser. On the next visit the site can read it to recognise you. Cookies cannot run programs and cannot put viruses on your device.
 
-Operator: echipa **Darpajuice**, **prsro@outlook.com**. Pentru detalii despre restul datelor personale, vezi [Politica de confidențialitate](PRIVACY.md). Pentru regulile de folosire a aplicației, vezi [Termeni și condiții](TERMS.md).
+Controller: team **Darpajuice**, **prsro@outlook.com**. For details about the rest of your personal data, see the [Privacy Policy](PRIVACY.md). For the rules of using the app, see the [Terms and Conditions](TERMS.md).
 
-## Tipuri de cookie-uri folosite
+## Types of cookies we use
 
-Folosim trei categorii. Doar cele strict necesare sunt active fără acordul tău.
+We use three categories. Only strictly necessary ones are active without your agreement.
 
-- **Strict necesare:** fără ele aplicația nu funcționează. Te țin conectat, păstrează proiectul deschis și protejează formularele împotriva atacurilor. Nu pot fi dezactivate.
-- **De preferință:** rețin setări precum tema (luminoasă sau întunecată), limba și alegerea ta privind cookie-urile.
-- **De analiză:** ne arată ce funcții sunt folosite și unde apar erori, ca să îmbunătățim aplicația. Sunt active doar dacă accepți.
+- **Strictly necessary:** without them the app does not work. They keep you signed in, keep the project open and protect forms against attacks. They cannot be switched off.
+- **Preference:** they remember settings such as the theme (light or dark), the language and your cookie choice.
+- **Analytics:** they show us which features are used and where errors occur, so we can improve the app. They are active only if you accept.
 
-Nu folosim cookie-uri de publicitate și nu urmărim ce faci pe alte site-uri.
+We do not use advertising cookies and we do not track what you do on other sites.
 
-Aplicația nu setează cookie-uri de sesiune pe server: starea interfeței se păstrează în browser, iar cheile pe care le dai pentru furnizori (AI, modele locale, publicare) rămân pe dispozitivul tău.
+The app does not set session cookies on the server: interface state is kept in your browser, and the keys you provide for providers (AI, local models, publishing) stay on your device.
 
-## Lista cookie-urilor
+## Cookie list
 
-Tabelul de mai jos arată ce se salvează acum în browser. Toate intrările sunt păstrate de Motive în localStorage, pe dispozitivul tău.
+The table below shows what is stored in your browser today. All entries are kept by Motive in localStorage, on your device.
 
-| Nume | Categorie | Furnizor | Scop | Durată |
+| Name | Category | Provider | Purpose | Duration |
 |---|---|---|---|---|
-| `motive:lang:v1` | De preferință | Motive | reține limba aleasă | până ștergi datele site-ului |
-| `motive:preferences:v1` | De preferință | Motive | reține tema și preferințele din editoare | până ștergi datele site-ului |
-| `motive:projects:v1` | Strict necesar | Motive | păstrează proiectele deschise în suite | până ștergi datele site-ului |
-| `motive:workspace:v1` | Strict necesar | Motive | păstrează starea spațiului de lucru | până ștergi datele site-ului |
-| `motive.collab.*` | Strict necesar | Motive | ține minte proiectul partajat deschis | până ștergi datele site-ului |
-| `motive.providers` | Strict necesar | Motive | păstrează adresele și cheile furnizorilor pe care le-ai dat | până ștergi datele site-ului |
-| `motive.aiKey` | Strict necesar | Motive | cheia ta pentru modelul AI, folosită doar din browser | până ștergi datele site-ului |
-| `motive.blenderToken` | Strict necesar | Motive | tokenul local pentru puntea cu Blender | până ștergi datele site-ului |
-| `motive.repoPath` | De preferință | Motive | reține calea locală a proiectului | până ștergi datele site-ului |
+| `motive:lang:v1` | Preference | Motive | remembers the chosen language | until you clear site data |
+| `motive:preferences:v1` | Preference | Motive | remembers the theme and editor preferences | until you clear site data |
+| `motive:projects:v1` | Strictly necessary | Motive | keeps the projects open in the suite | until you clear site data |
+| `motive:workspace:v1` | Strictly necessary | Motive | keeps the workspace state | until you clear site data |
+| `motive.collab.*` | Strictly necessary | Motive | remembers the shared project you have open | until you clear site data |
+| `motive.providers` | Strictly necessary | Motive | keeps the provider addresses and keys you entered | until you clear site data |
+| `motive.aiKey` | Strictly necessary | Motive | your AI model key, used only from the browser | until you clear site data |
+| `motive.blenderToken` | Strictly necessary | Motive | the local token for the Blender bridge | until you clear site data |
+| `motive.repoPath` | Preference | Motive | remembers the local project path | until you clear site data |
 
-Nu există acum cookie-uri de analiză sau de publicitate. Dacă adăugăm vreunul, îl cerem întâi prin bannerul de consimțământ și îl trecem în acest tabel.
+There are no analytics or advertising cookies at the moment. If we add any, we ask for them first through the consent banner and list them in this table.
 
-## Consimțământ și cum gestionezi cookie-urile
+## Consent and how to manage cookies
 
-La prima vizită vezi un banner cu trei opțiuni: **Accept toate**, **Refuz toate** și **Personalizez**. Refuzul e la fel de ușor ca acceptarea. Până alegi, sunt active doar cookie-urile strict necesare.
+On your first visit you see a banner with three options: **Accept all**, **Reject all** and **Customise**. Rejecting is as easy as accepting. Until you choose, only strictly necessary cookies are active.
 
-Poți schimba alegerea oricând din Setări → Cookie-uri sau din linkul „Setări cookie-uri” din subsolul paginii. Temeiul legal pentru cookie-urile de preferință și de analiză este consimțământul tău (art. 6(1)(a) GDPR și Legea nr. 506/2004).
+You can change your choice at any time from Settings → Cookies or from the "Cookie settings" link in the page footer. The legal basis for preference and analytics cookies is your consent (Art. 6(1)(a) GDPR and Romanian Law no. 506/2004).
 
-Poți șterge sau bloca cookie-urile și direct din browser:
+You can also delete or block cookies directly in your browser:
 
-- **Chrome:** Setări → Confidențialitate și securitate → Cookie-uri și alte date ale site-urilor
-- **Firefox:** Setări → Confidențialitate și securitate → Cookie-uri și date ale site-urilor
-- **Edge:** Setări → Cookie-uri și permisiuni site
-- **Safari:** Preferințe → Confidențialitate → Gestionare date site-uri
+- **Chrome:** Settings → Privacy and security → Cookies and other site data
+- **Firefox:** Settings → Privacy & Security → Cookies and Site Data
+- **Edge:** Settings → Cookies and site permissions
+- **Safari:** Preferences → Privacy → Manage Website Data
 
-Dacă blochezi cookie-urile strict necesare, nu te vei putea conecta și unele funcții nu vor merge. Ștergerea datelor site-ului șterge și proiectele păstrate doar în browser, așa că exportă ce vrei să păstrezi.
+If you block strictly necessary cookies you will not be able to sign in and some features will not work. Clearing site data also deletes projects kept only in the browser, so export anything you want to keep.
 
-## Modificări și contact
+## Changes and contact
 
-Când adăugăm sau scoatem cookie-uri, actualizăm lista și data din partea de sus. Dacă apare o categorie nouă care cere acord, îți cerem din nou consimțământul.
+When we add or remove cookies, we update the list and the date at the top. If a new category requires consent, we ask for your consent again.
 
-Pentru întrebări despre cookie-uri:
+For questions about cookies:
 
-- **Echipa:** Darpajuice
+- **Team:** Darpajuice
 - **Email:** prsro@outlook.com
 
-Poți depune o plângere la ANSPDCP, www.dataprotection.ro.
+You can lodge a complaint with the ANSPDCP, www.dataprotection.ro.

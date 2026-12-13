@@ -760,3 +760,49 @@ export async function blenderSnapshot(): Promise<{ ok: boolean; count: number }>
 export async function blenderRestore(): Promise<{ ok: boolean; restored: number }> {
   return blenderRequest<{ ok: boolean; restored: number }>("/v1/restore", { method: "POST" });
 }
+
+/* ------------------------------------- poster check, size pack, kits, plugins */
+
+export interface PosterIssue {
+  layer: number | null;
+  kind: string;
+  severity: "error" | "warning";
+  message: string;
+  fix: string;
+}
+export interface BrandKit {
+  id: string;
+  name: string;
+  palette: string[];
+  roles?: string[];
+  builtin?: boolean;
+  accent?: string | null;
+  subaccent?: string | null;
+  background?: string | null;
+  ink?: string | null;
+}
+export interface SizedPoster {
+  name: string;
+  width: number;
+  height: number;
+  document: EngineRenderRequest;
+  image?: string;
+}
+
+async function engineGet<T>(path: string): Promise<T> {
+  return request<T>(`${ENGINE_BASE}${path}`, { method: "GET" });
+}
+
+export const engineCheck = (render: EngineRenderRequest) =>
+  engineJson<{ ok: boolean; issues: PosterIssue[] }>("/v1/check", render);
+
+export const engineResize = (render: EngineRenderRequest, targets?: { name: string; width: number; height: number }[]) =>
+  engineJson<{ sizes: SizedPoster[] }>("/v1/resize", { render, targets, png: true });
+
+export const engineKits = () => engineGet<{ kits: BrandKit[] }>("/v1/kits").then((r) => r.kits);
+
+export const enginePlugins = () =>
+  engineGet<{ plugins: { id: string; name: string; description?: string }[] }>("/v1/plugins").then((r) => r.plugins);
+
+export const enginePluginSend = (id: string, render: EngineRenderRequest) =>
+  engineJson<{ delivered: boolean; status: number }>(`/v1/plugins/${encodeURIComponent(id)}/send`, { render });

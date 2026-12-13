@@ -940,7 +940,7 @@ export default function SuiteApp({
               <Studios
                 key={`${openedKey}:${posterKey}`}
                 seed={openedDoc ?? studioSeed}
-                only={["design"]}
+                only={["design", "color", "ship"]}
                 publish={publish}
               />
             </div>

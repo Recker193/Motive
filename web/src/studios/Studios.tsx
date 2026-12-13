@@ -23,6 +23,7 @@ import {
   type EngineRenderRequest,
 } from "../lib/api";
 import FillControls from "./FillControls";
+import ShipTab from "./ShipTab";
 import { RELATIVE_LABELS, alignTarget, snapBounds, type AlignRelative } from "./arrange";
 import {
   contoursToFields,
@@ -65,12 +66,13 @@ import { Copilot } from "../suite/Copilot";
 import { FONT_FAMILY, emSize, fontReady, textWidth } from "./textMetrics";
 import type { AppProps } from "../suite/types";
 
-export type Tab = "design" | "color" | "automate" | "agents";
+export type Tab = "design" | "color" | "automate" | "ship" | "agents";
 
 const TABS: { id: Tab; label: string; hint: string }[] = [
   { id: "design", label: "Design", hint: "Layers, vector export" },
   { id: "color", label: "Colour & Motion", hint: "Grade and timeline" },
   { id: "automate", label: "Automation", hint: "One template, many posts" },
+  { id: "ship", label: "Check & Ship", hint: "Check, sizes, kits, send" },
   { id: "agents", label: "AI & Agents", hint: "API key, MCP" },
 ];
 
@@ -1436,6 +1438,11 @@ export default function Studios({
 
       {tab === "agents" ? (
         <AgentsTab />
+      ) : tab === "ship" ? (
+        <div className="grid gap-6 lg:grid-cols-[1fr_1.1fr]">
+          <div className="lg:sticky lg:top-4 lg:self-start">{canvas}</div>
+          <ShipTab doc={doc} setDoc={setDoc} />
+        </div>
       ) : tab === "automate" ? (
         <AutomateTab doc={doc} setDoc={setDoc} canvas={canvas} />
       ) : (

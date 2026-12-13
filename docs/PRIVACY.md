@@ -1,112 +1,112 @@
-# Politica de confidențialitate
+# Privacy Policy
 
-**Aplicație:** Motive · **Echipă:** Darpajuice · **Ultima actualizare:** 13 decembrie 2026
+**App:** Motive · **Team:** Darpajuice · **Last updated:** 13 December 2026
 
-## Cine suntem
+## Who we are
 
-Motive este o platformă pentru artiști care adună într-un singur loc instrumente de creat imagini, muzică și video, plus unelte care te ajută să ajungi la publicul tău. Această politică explică ce date personale colectăm, de ce le folosim și ce drepturi ai.
+Motive is a platform for artists that brings together tools to create images, music and video, plus utilities that help you reach your audience. This policy explains what personal data we collect, why we use it, and what rights you have.
 
-Operatorul datelor este echipa **Darpajuice**, contact: **prsro@outlook.com**. Prelucrăm datele conform Regulamentului (UE) 2016/679 (GDPR) și legislației din România.
+The data controller is team **Darpajuice**, contact: **prsro@outlook.com**. We process data under Regulation (EU) 2016/679 (GDPR) and Romanian legislation.
 
-Prin folosirea aplicației confirmi că ai citit această politică. Pentru cookie-uri, vezi documentul separat [Politica de cookie-uri](COOKIES.md). Pentru regulile de folosire a aplicației, vezi [Termeni și condiții](TERMS.md).
+By using the app you confirm that you have read this policy. For cookies, see the separate [Cookie Policy](COOKIES.md). For the rules of using the app, see the [Terms and Conditions](TERMS.md).
 
-## Ce date colectăm
+## What data we collect
 
-Colectăm doar datele de care avem nevoie ca aplicația să funcționeze.
+We collect only the data we need for the app to work.
 
-- **Date de cont:** nume sau pseudonim artistic, adresă de email, parolă (stocată doar criptat, ca hash), poză de profil opțională.
-- **Conținutul tău:** imaginile, piesele muzicale, clipurile video și proiectele pe care le încarci sau le creezi în aplicație.
-- **Mesaje către agenții AI:** textul pe care îl scrii în chat și instrucțiunile date uneltelor de editare.
-- **Date de profil public:** descriere, linkuri către rețele sociale, lucrările pe care alegi să le publici.
-- **Date tehnice:** adresă IP, tip de browser și dispozitiv, sistem de operare, data și ora accesării, erori apărute.
-- **Date de utilizare:** ce funcții folosești și cât timp, pentru a îmbunătăți aplicația.
+- **Account data:** name or artist handle, email address, password (stored only encrypted, as a hash), optional profile picture.
+- **Your content:** the images, music tracks, video clips and projects you upload or create in the app.
+- **Messages to AI agents:** the text you type in chat and the instructions you give to the editing tools.
+- **Public profile data:** description, links to social networks, the work you choose to publish.
+- **Technical data:** IP address, browser and device type, operating system, date and time of access, errors that occur.
+- **Usage data:** which features you use and for how long, so we can improve the app.
 
-Nu colectăm intenționat date sensibile (de exemplu despre sănătate sau religie). Te rugăm să nu introduci astfel de date în conținutul tău sau în chat.
+We do not intentionally collect sensitive data (for example about health or religion). Please do not put such data in your content or in chat.
 
-Cheile pe care le dai pentru furnizori (modele AI, publicare) se păstrează local, în browserul tău, și se folosesc doar pentru cererile pe care le faci.
+Keys you provide for providers (AI models, publishing) are kept locally in your browser and are used only for the requests you make.
 
-## De ce folosim datele și pe ce temei legal
+## Why we use data and on what legal basis
 
-Fiecare prelucrare are un scop clar și un temei din articolul 6 GDPR.
+Each processing activity has a clear purpose and a basis under Article 6 GDPR.
 
-| Scop | Date folosite | Temei legal |
+| Purpose | Data used | Legal basis |
 |---|---|---|
-| Crearea și administrarea contului | date de cont | executarea contractului (art. 6(1)(b)) |
-| Funcționarea uneltelor de imagine, muzică și video | conținutul tău, mesaje către AI | executarea contractului (art. 6(1)(b)) |
-| Afișarea profilului și a lucrărilor publice | date de profil public | executarea contractului, la alegerea ta |
-| Securitate, prevenirea fraudei și a abuzurilor | date tehnice | interes legitim (art. 6(1)(f)) |
-| Îmbunătățirea aplicației și statistici | date de utilizare | interes legitim sau consimțământ (pentru cookie-urile de analiză) |
-| Emailuri despre noutăți și promoții | email | consimțământ (art. 6(1)(a)), îl poți retrage oricând |
-| Respectarea obligațiilor legale | datele cerute de lege | obligație legală (art. 6(1)(c)) |
+| Creating and managing the account | account data | performance of a contract (Art. 6(1)(b)) |
+| Running the image, music and video tools | your content, AI messages | performance of a contract (Art. 6(1)(b)) |
+| Showing your profile and public work | public profile data | performance of a contract, at your choice |
+| Security, fraud and abuse prevention | technical data | legitimate interest (Art. 6(1)(f)) |
+| Improving the app and statistics | usage data | legitimate interest or consent (for analytics cookies) |
+| Emails about news and offers | email | consent (Art. 6(1)(a)), which you can withdraw at any time |
+| Meeting legal obligations | data required by law | legal obligation (Art. 6(1)(c)) |
 
-Nu vindem datele tale și nu le folosim pentru reclame personalizate.
+We do not sell your data and we do not use it for personalised advertising.
 
-## Conținutul tău și agenții AI
+## Your content and AI agents
 
-Tot ce creezi sau încarci rămâne al tău. Ne dai doar dreptul limitat de a stoca, procesa și afișa conținutul, atât cât e nevoie ca aplicația să funcționeze.
+Everything you create or upload remains yours. You give us only the limited right to store, process and display your content, as far as needed for the app to work.
 
-- **Procesare AI:** agenții din aplicație (editarea în 2D, construirea scenelor 3D, montajul video, asistentul de chat) primesc conținutul și mesajele tale doar ca să îți răspundă sau să execute comanda cerută.
-- **Modele locale:** când un model rulează pe serverele noastre sau pe dispozitivul tău, datele nu pleacă la terți. Unele unelte, precum serviciul de citire și corectare a desenelor din `image-ml/`, rulează pe aceeași mașină și ascultă doar pe adresa locală.
-- **Fără antrenare fără acord:** nu folosim lucrările tale ca să antrenăm modele AI fără consimțământul tău explicit.
-- **Conținut privat vs. public:** proiectele sunt private implicit. Devin publice doar când alegi tu să le publici.
+- **AI processing:** the agents in the app (2D editing, building 3D scenes, video editing, the chat assistant) receive your content and messages only to answer you or carry out the requested command.
+- **Local models:** when a model runs on our servers or on your device, data does not go to third parties. Some tools, such as the drawing reader and corrector in `image-ml/`, run on the same machine and listen only on the local address.
+- **No training without consent:** we do not use your work to train AI models without your explicit consent.
+- **Private vs. public content:** projects are private by default. They become public only when you choose to publish them.
 
-Rezultatele generate de AI pot conține greșeli. Verifică-le înainte să le publici.
+AI-generated results can contain mistakes. Check them before you publish them.
 
-## Cui transmitem datele
+## Who we share data with
 
-Datele ajung la alte firme doar când e necesar pentru funcționarea aplicației, și doar pe bază de contract care le obligă să le protejeze.
+Data reaches other companies only when it is needed for the app to work, and only under a contract that requires them to protect it.
 
-- **Furnizori de găzduire și stocare** (servere, baze de date, stocare de fișiere).
-- **Furnizori de servicii AI**, dacă un agent folosește un model extern. Primesc doar ce e necesar pentru cererea ta.
-- **Platforme de publicare** pe care alegi tu să postezi (de exemplu Mastodon sau Bluesky). Primesc lucrarea și mesajul pe care decizi să le trimiți.
-- **Servicii de email** pentru confirmarea contului și resetarea parolei.
-- **Autorități publice**, doar când legea ne obligă.
+- **Hosting and storage providers** (servers, databases, file storage).
+- **AI service providers**, if an agent uses an external model. They receive only what is needed for your request.
+- **Publishing platforms** you choose to post to (for example Mastodon or Bluesky). They receive the work and the message you decide to send.
+- **Email services** for account confirmation and password reset.
+- **Public authorities**, only when the law requires it.
 
-Dacă un furnizor procesează date în afara Spațiului Economic European, folosim garanții prevăzute de GDPR, cum ar fi clauzele contractuale standard aprobate de Comisia Europeană.
+If a provider processes data outside the European Economic Area, we use safeguards set out in the GDPR, such as the standard contractual clauses approved by the European Commission.
 
-## Cât timp păstrăm datele
+## How long we keep data
 
-Păstrăm datele doar cât avem nevoie de ele, apoi le ștergem sau le anonimizăm.
+We keep data only as long as we need it, then delete or anonymise it.
 
-| Tip de date | Perioadă de păstrare |
+| Type of data | Retention period |
 |---|---|
-| Date de cont și conținut | cât timp contul este activ; șterse în maximum 30 de zile după închiderea contului |
-| Mesaje către agenții AI | maximum 30 de zile, apoi șterse automat |
-| Date tehnice și jurnale de securitate | maximum 6 luni |
-| Date de utilizare (statistici) | maximum 12 luni, apoi doar în formă anonimă |
-| Consimțământ pentru emailuri | până îl retragi |
+| Account data and content | while the account is active; deleted within 30 days of closing the account |
+| Messages to AI agents | up to 30 days, then deleted automatically |
+| Technical data and security logs | up to 6 months |
+| Usage data (statistics) | up to 12 months, then only in anonymous form |
+| Consent for emails | until you withdraw it |
 
-Când legea cere o perioadă mai lungă, respectăm perioada legală.
+Where the law requires a longer period, we follow the legal period.
 
-## Drepturile tale
+## Your rights
 
-Ai controlul asupra datelor tale. Conform GDPR, ai următoarele drepturi:
+You are in control of your data. Under the GDPR you have the following rights:
 
-- **Dreptul de acces:** să afli ce date avem despre tine și să primești o copie.
-- **Dreptul la rectificare:** să corectezi datele greșite sau incomplete.
-- **Dreptul la ștergere:** să ne ceri să ștergem datele tale (inclusiv prin ștergerea contului din setări).
-- **Dreptul la restricționare:** să ne ceri să limităm folosirea datelor.
-- **Dreptul la portabilitate:** să primești datele și lucrările într-un format ușor de mutat în altă aplicație.
-- **Dreptul la opoziție:** să te opui prelucrărilor bazate pe interes legitim.
-- **Dreptul de a retrage consimțământul:** oricând, fără să afecteze ce s-a făcut înainte.
+- **Right of access:** to find out what data we hold about you and to receive a copy.
+- **Right to rectification:** to correct inaccurate or incomplete data.
+- **Right to erasure:** to ask us to delete your data (including by deleting your account in settings).
+- **Right to restriction:** to ask us to limit how we use your data.
+- **Right to portability:** to receive your data and work in a format that is easy to move to another app.
+- **Right to object:** to object to processing based on legitimate interest.
+- **Right to withdraw consent:** at any time, without affecting what was done before.
 
-Pentru oricare dintre aceste drepturi, scrie-ne la **prsro@outlook.com**. Răspundem în maximum 30 de zile.
+For any of these rights, write to us at **prsro@outlook.com**. We reply within 30 days.
 
-Dacă crezi că datele tale nu sunt prelucrate corect, poți depune o plângere la Autoritatea Națională de Supraveghere a Prelucrării Datelor cu Caracter Personal (ANSPDCP), www.dataprotection.ro.
+If you believe your data is not processed lawfully, you can lodge a complaint with the Romanian National Supervisory Authority for Personal Data Processing (ANSPDCP), www.dataprotection.ro.
 
-## Securitate
+## Security
 
-Protejăm datele cu măsuri tehnice și organizatorice: conexiuni criptate (HTTPS), parole stocate ca hash, acces la date doar pentru membrii echipei care au nevoie și copii de siguranță regulate. Niciun sistem nu e 100% sigur. Dacă are loc o încălcare a securității care te afectează, te anunțăm și anunțăm ANSPDCP în termenele cerute de lege.
+We protect data with technical and organisational measures: encrypted connections (HTTPS), passwords stored as hashes, access to data only for team members who need it, and regular backups. No system is 100% secure. If a security breach affects you, we notify you and the ANSPDCP within the periods required by law.
 
-## Minori
+## Minors
 
-Aplicația poate fi folosită de persoane de cel puțin 16 ani. Sub această vârstă e nevoie de acordul unui părinte sau tutore. Dacă aflăm că am colectat date de la un copil fără acest acord, le ștergem.
+The app may be used by people aged 16 or over. Below that age the consent of a parent or guardian is needed. If we learn that we collected data from a child without that consent, we delete it.
 
-## Modificări ale politicii
+## Changes to this policy
 
-Putem actualiza această politică când aplicația se schimbă. Data din partea de sus arată ultima versiune. La schimbări importante te anunțăm prin email sau printr-un mesaj în aplicație.
+We may update this policy as the app changes. The date at the top shows the latest version. For important changes we tell you by email or with a message in the app.
 
 ## Contact
 
-- **Echipa:** Darpajuice
+- **Team:** Darpajuice
 - **Email:** prsro@outlook.com

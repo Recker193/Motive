@@ -1,96 +1,96 @@
-# Termeni și condiții
+# Terms and Conditions
 
-**Aplicație:** Motive · **Echipă:** Darpajuice · **Ultima actualizare:** 13 decembrie 2026
+**App:** Motive · **Team:** Darpajuice · **Last updated:** 13 December 2026
 
-## Cine suntem
+## Who we are
 
-Motive este o suită creativă construită de echipa **Darpajuice** în cadrul HACKSTAGE 2026 (12–13 decembrie 2026, București). Aplicația adună într-o singură fereastră un editor 2D, unul 3D și unul video, plus un colaborator AI în fiecare dintre ele și un raft comun prin care lucrările trec dintr-o aplicație în alta.
+Motive is a creative suite built by team **Darpajuice** during HACKSTAGE 2026 (12–13 December 2026, Bucharest). It brings a 2D editor, a 3D editor and a video editor into one window, with an AI collaborator in each of them and a shared shelf that carries work from one app to another.
 
-Acești termeni explică ce poți face în aplicație, ce rămâne al tău și ce așteptăm de la tine. Prin folosirea aplicației confirmi că i-ai citit și că ești de acord cu ei. Pentru datele personale vezi [Politica de confidențialitate](PRIVACY.md), iar pentru cookie-uri vezi [Politica de cookie-uri](COOKIES.md).
+These terms explain what you can do in the app, what stays yours, and what we expect from you. By using the app you confirm that you have read them and agree to them. For personal data see the [Privacy Policy](PRIVACY.md), and for cookies see the [Cookie Policy](COOKIES.md).
 
-Motive este un prototip, nu un produs finalizat. Funcțiile se pot schimba, pot lipsi temporar sau pot fi scoase fără preaviz.
+Motive is a prototype, not a finished product. Features may change, be unavailable for a while, or be removed without notice.
 
-## Contul tău
+## Your account
 
-- Ai nevoie de un cont pentru a salva proiecte și a publica lucrări. La înregistrare dai un nume sau pseudonim, o adresă de email și o parolă.
-- Aplicația poate fi folosită de persoane de cel puțin 16 ani. Sub această vârstă e nevoie de acordul unui părinte sau tutore.
-- Datele din cont trebuie să fie corecte, iar parola rămâne a ta: nu o împărtăși și nu folosi contul altcuiva fără acordul lui.
-- Ne poți cere oricând închiderea contului. După închidere ștergem datele în termenele din politica de confidențialitate.
+- You need an account to save projects and publish work. When you sign up you give a name or artist handle, an email address and a password.
+- The app may be used by people aged 16 or over. Below that age you need the consent of a parent or guardian.
+- The details in your account must be accurate, and your password stays yours: do not share it, and do not use someone else's account without their permission.
+- You can ask us to close your account at any time. After closure we delete your data within the periods set out in the Privacy Policy.
 
-## Conținutul tău
+## Your content
 
-Tot ce creezi sau încarci în Motive rămâne al tău: imaginile, modelele 3D, scenele, clipurile, proiectele și textele. Nu îți cerem drepturi de proprietate asupra lor.
+Everything you create or upload in Motive stays yours: images, 3D models, scenes, clips, projects and text. We do not claim ownership of it.
 
-Ne dai doar dreptul limitat de a stoca, procesa, afișa și — atunci când alegi tu — publica conținutul, atât cât e nevoie ca aplicația să funcționeze. Acest drept se oprește când ștergi conținutul sau contul, mai puțin pentru copiile de siguranță care dispar în termenele obișnuite.
+You give us only the limited right to store, process, display and — when you choose to — publish your content, as far as needed for the app to work. That right ends when you delete the content or the account, except for backups that expire within the usual periods.
 
-Proiectele sunt private implicit. Devin publice doar când alegi tu să le publici.
+Projects are private by default. They become public only when you choose to publish them.
 
-## Funcțiile AI
+## AI features
 
-- Agenții din aplicație (editarea în 2D, construirea scenelor 3D, montajul video, asistentul de chat) primesc conținutul și instrucțiunile tale doar ca să răspundă la cererea ta.
-- Rezultatele generate de AI pot conține greșeli: forme neașteptate, text ilizibil, tăieturi care nu respectă intenția ta. Verifică-le înainte să le publici sau să le folosești comercial.
-- Nu folosim lucrările tale ca să antrenăm modele AI fără consimțământul tău explicit.
-- Când un model rulează local, pe serverele noastre sau pe dispozitivul tău, datele nu pleacă la terți.
+- The agents in the app (2D editing, building 3D scenes, video editing, the chat assistant) receive your content and instructions only to answer your request or carry out the command you gave.
+- AI output can be wrong: unexpected shapes, unreadable text, cuts that do not match your intent. Check it before you publish it or use it commercially.
+- We do not use your work to train AI models without your explicit consent.
+- When a model runs locally, on our servers or on your device, the data does not go to third parties.
 
-## Publicarea pe platforme terțe
+## Publishing to third-party platforms
 
-Motive te poate ajuta să publici pe alte platforme, de exemplu Mastodon sau Bluesky, folosind contul tău de acolo.
+Motive can help you publish on other platforms, for example Mastodon or Bluesky, using your own account there.
 
-- Publicarea se face în numele tău, cu credențialele pe care le dai tu. Tokenul sau parola de aplicație se folosesc doar pentru cererea respectivă și nu sunt păstrate pe server.
-- Fiecare platformă are propriii termeni, propria politică de confidențialitate și propriile reguli de conținut. Tu răspundi pentru respectarea lor.
-- Nu garantăm că o publicare reușește: platforma poate refuza cererea, poate limita contul sau își poate schimba API-ul.
+- Publishing happens under your name, with the credentials you provide. The token or app password is used only for that request and is not kept on the server.
+- Each platform has its own terms, privacy policy and content rules. You are responsible for following them.
+- We cannot guarantee that a post succeeds: the platform may refuse the request, limit your account, or change its API.
 
-## Utilizare acceptabilă
+## Acceptable use
 
-Poți folosi Motive pentru proiecte personale, pentru studiu și pentru muncă. Nu poți:
+You may use Motive for personal projects, study and work. You may not:
 
-- încărca sau publica conținut ilegal, care încalcă drepturile altcuiva sau care încurajează violența;
-- folosi aplicația ca să hărțuiești, să înșeli sau să te dai drept altă persoană;
-- încerca să accesezi conturi, date sau sisteme care nu îți aparțin;
-- perturba funcționarea serviciului prin cereri automate abuzive sau prin ocolirea limitelor tehnice;
-- revinde accesul la aplicație ca și cum ar fi serviciul tău.
+- upload or publish content that is illegal, infringes someone else's rights, or encourages violence;
+- use the app to harass, deceive, or impersonate another person;
+- try to access accounts, data or systems that are not yours;
+- disrupt the service with abusive automated requests or by bypassing technical limits;
+- resell access to the app as if it were your own service.
 
-Dacă descoperim o astfel de utilizare, putem suspenda contul și șterge conținutul aferent.
+If we find such use, we may suspend the account and delete the related content.
 
-## Servicii terțe și modele locale
+## Third-party services and local models
 
-Aplicația se sprijină pe componente terțe: biblioteci open-source, modele AI și servicii de găzduire. Lista completă, cu licențe, este în `delivery/DISCLOSURE_LOG.md`.
+The app relies on third-party components: open-source libraries, AI models and hosting services. The full list, with licences, is in `delivery/DISCLOSURE_LOG.md`.
 
-Unele unelte rulează local, pe aceeași mașină cu aplicația (de exemplu serviciul de citire și corectare a desenelor din `image-ml/`). Pentru ele datele nu pleacă în afara dispozitivului.
+Some tools run locally, on the same machine as the app (for example the drawing reader and corrector in `image-ml/`). For those, data does not leave your device.
 
-## Disponibilitate și modificări
+## Availability and changes
 
-Motive este un prototip de hackathon, oferit ca atare. Nu promitem o disponibilitate minimă, nu promitem că datele sunt păstrate la nesfârșit și nu oferim garanții de funcționare pentru un scop anume.
+Motive is a hackathon prototype, provided as is. We do not promise a minimum availability, we do not promise that data is kept forever, and we give no warranty of fitness for a particular purpose.
 
-Putem opri serviciul, putem schimba funcții sau putem modifica limitele fără preaviz. Când o schimbare afectează datele tale, îți spunem în aplicație sau prin email.
+We may stop the service, change features or adjust limits without notice. When a change affects your data, we tell you in the app or by email.
 
-## Limitarea răspunderii
+## Limitation of liability
 
-În limitele permise de lege, echipa Darpajuice nu răspunde pentru pierderi indirecte, pentru pierderea de profit sau de oportunități și pentru daune care decurg din folosirea unui prototip. Răspunderea noastră totală este limitată la sumele pe care le-ai plătit pentru aplicație, iar acum aplicația este gratuită.
+To the extent permitted by law, team Darpajuice is not liable for indirect losses, loss of profit or opportunity, or damage arising from the use of a prototype. Our total liability is limited to the amounts you paid for the app, and the app is currently free.
 
-Această limitare nu se aplică acolo unde legea interzice limitarea răspunderii, de exemplu pentru vătămări corporale cauzate de neglijență.
+This limitation does not apply where the law forbids it, for example for personal injury caused by negligence.
 
-## Încetare
+## Termination
 
-Poți înceta oricând folosirea aplicației, ștergându-ți contul. Noi putem suspenda sau închide un cont care încalcă acești termeni, care este folosit abuziv sau care pune în pericol aplicația ori alți utilizatori. Îți spunem motivul, cu excepția cazurilor în care legea ne cere să nu o facem.
+You may stop using the app at any time by deleting your account. We may suspend or close an account that breaks these terms, is used abusively, or puts the app or other users at risk. We tell you why, except where the law requires us not to.
 
-## Proprietate intelectuală
+## Intellectual property
 
-Numele Motive, interfața, textele și codul aplicației aparțin echipei Darpajuice, cu excepția componentelor open-source folosite sub licențele lor. Poți studia codul publicat în repository, dar nu poți prezenta aplicația ca fiind a ta.
+The Motive name, the interface, the text and the code of the app belong to team Darpajuice, except for open-source components used under their own licences. You may study the code published in the repository, but you may not present the app as your own.
 
-Lucrările tale rămân ale tale, așa cum am spus mai sus.
+Your work remains yours, as stated above.
 
-## Legea aplicabilă
+## Governing law
 
-Acești termeni sunt guvernați de legea română, împreună cu legislația Uniunii Europene aplicabilă. Eventualele neînțelegeri se soluționează pe cale amiabilă, iar dacă nu este posibil, de instanțele competente din România.
+These terms are governed by Romanian law, together with applicable European Union law. Disputes are settled amicably first and, if that is not possible, by the competent courts in Romania.
 
-## Modificări ale termenilor
+## Changes to these terms
 
-Putem actualiza acești termeni când aplicația se schimbă. Data din partea de sus arată ultima versiune. La schimbări importante te anunțăm prin email sau printr-un mesaj în aplicație. Dacă nu ești de acord cu noii termeni, poți înceta folosirea aplicației.
+We may update these terms when the app changes. The date at the top shows the latest version. For important changes we tell you by email or with a message in the app. If you do not agree with the new terms, you may stop using the app.
 
 ## Contact
 
-Pentru întrebări despre acești termeni:
+For questions about these terms:
 
-- **Echipa:** Darpajuice
+- **Team:** Darpajuice
 - **Email:** prsro@outlook.com
