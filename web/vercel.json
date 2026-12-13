@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm install --legacy-peer-deps --no-package-lock && npm run build",
+  "installCommand": "echo skip",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://hackstage-api.fly.dev/api/:path*" },
+    { "source": "/engine/:path*", "destination": "https://motive-engine.fly.dev/:path*" },
+    { "source": "/((?!api/|engine/|assets/).*)", "destination": "/index.html" }
+  ]
+}

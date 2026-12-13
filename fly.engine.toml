@@ -1,0 +1,30 @@
+# fly launch --no-deploy --copy-config --config fly.engine.toml --name <your-engine-app>
+# fly deploy --config fly.engine.toml
+app = "motive-engine"
+primary_region = "ams"
+
+[build]
+  dockerfile = "deploy/engine.Dockerfile"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 20
+    hard_limit = 40
+
+[[http_service.checks]]
+  method = "GET"
+  path = "/health"
+  interval = "30s"
+  timeout = "5s"
+  grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

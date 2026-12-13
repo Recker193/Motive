@@ -42,7 +42,8 @@ const MAX_BODY_BYTES: usize = 20 * 1024 * 1024;
 // 4096*4096*4 bytes (RGBA8) max allocation guard for decode-bomb safety.
 const MAX_ALLOC_BYTES: u64 = 64 * 1024 * 1024;
 
-pub fn app() -> Router {
+/// Stateless routes: safe to expose to the internet (renders, checks, previews of kits).
+fn public_routes() -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/v1/render", post(render))
@@ -55,14 +56,20 @@ pub fn app() -> Router {
         .route("/v1/variants", post(variants::handle))
         .route("/v1/check", post(check::handle))
         .route("/v1/resize", post(resize::handle))
-        .route("/v1/kits", get(kits::list).post(kits::create))
+        .route("/v1/kits", get(kits::list))
         .route("/v1/kits/combine", post(kits::combine))
         .route("/v1/kits/preview", post(kitpreview::handle))
         .route("/v1/kits/apply", post(kitpreview::handle_apply))
-        .route("/v1/kits/{id}", delete(kits::remove))
         .route("/v1/spatial", post(spatial::handle))
         .route("/v1/spatial/place", post(spatial::handle_place))
         .route("/v1/spatial/frame", post(spatial::handle_frame))
+}
+
+/// Routes that write to disk, hold state or call out: only for a local, single-user engine.
+fn local_routes() -> Router {
+    Router::new()
+        .route("/v1/kits", post(kits::create))
+        .route("/v1/kits/{id}", delete(kits::remove))
         .route(
             "/v1/previews",
             get(previews::list)
@@ -72,7 +79,20 @@ pub fn app() -> Router {
         .route("/v1/previews/{id}/image", get(previews::image))
         .route("/v1/plugins", get(plugins::list))
         .route("/v1/plugins/{id}/send", post(plugins::send))
+}
+
+/// The full engine, for loopback use.
+pub fn app() -> Router {
+    public_routes()
+        .merge(local_routes())
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+}
+
+/// For a hosted engine (`MOTIVE_BIND` not loopback): no kit writes, previews or plugin webhooks,
+/// because the engine has no login. shortcut: still unauthenticated and unthrottled, so put it
+/// behind a rate limit or the backend before real traffic.
+pub fn public_app() -> Router {
+    public_routes().layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
 async fn health() -> Json<Value> {
@@ -1075,5 +1095,45 @@ mod unit_tests {
         assert_eq!(parse_hex_color("#fff"), None);
         assert_eq!(parse_hex_color("#zzzzzz"), None);
         assert_eq!(parse_hex_color("#12345g"), None);
+    }
+}
+
+#[cfg(test)]
+mod public_tests {
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+
+    async fn status(router: axum::Router, method: &str, uri: &str) -> u16 {
+        let req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .body(Body::empty())
+            .unwrap();
+        router.oneshot(req).await.unwrap().status().as_u16()
+    }
+
+    #[tokio::test]
+    async fn hosted_engine_has_no_stateful_or_outbound_routes() {
+        for (m, u) in [
+            ("GET", "/v1/previews"),
+            ("GET", "/v1/plugins"),
+            ("POST", "/v1/plugins/x/send"),
+            ("DELETE", "/v1/kits/x"),
+            ("POST", "/v1/kits"),
+        ] {
+            assert_ne!(status(super::public_app(), m, u).await, 200, "{m} {u}");
+            assert!(
+                matches!(status(super::public_app(), m, u).await, 404 | 405),
+                "{m} {u}"
+            );
+        }
+        assert_eq!(status(super::public_app(), "GET", "/v1/kits").await, 200);
+        assert_eq!(status(super::public_app(), "GET", "/health").await, 200);
+        assert_eq!(
+            status(super::app(), "GET", "/v1/previews").await,
+            200,
+            "local engine keeps them"
+        );
+        assert_eq!(status(super::app(), "GET", "/v1/plugins").await, 200);
     }
 }

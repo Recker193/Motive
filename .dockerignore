@@ -1,0 +1,15 @@
+.git
+.worktrees
+.claude
+**/node_modules
+**/target
+**/__pycache__
+**/.venv
+web/dist
+motive-out
+*.db
+.env
+**/.env
+**/storage
+image-ml
+hackstage
