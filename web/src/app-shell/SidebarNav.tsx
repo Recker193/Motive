@@ -6,7 +6,7 @@ import {
   FileText,
   Sparkles,
   SlidersHorizontal,
-  Settings, Wrench } from 'lucide-react'
+  Settings, Wrench, Library } from 'lucide-react'
 import { NavItem } from '@/components/ui'
 import { useI18n } from '@/lib/i18n'
 
@@ -57,6 +57,13 @@ export function SidebarNav({
           to="/app/tools"
           label={t('navTools')}
           icon={<Wrench className="w-4 h-4" />}
+          layoutId={layoutId}
+          onNavigate={onNavigate}
+        />
+        <NavItem
+          to="/app/archive"
+          label={t('navArchive')}
+          icon={<Library className="w-4 h-4" />}
           layoutId={layoutId}
           onNavigate={onNavigate}
         />

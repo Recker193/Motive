@@ -136,6 +136,7 @@ Use "AI-generated" when the output was used mostly as produced; "AI-assisted" wh
 Allowed as ideas, sketches and research (Fact, Art. 5.2). List what was used; do not include excluded paths.
 
 | Item | Type | Created before event? | In delivery repository? (yes/no) | Notes |
+| Tools archive (`app/data/archive.json`, `/archive` route, web page): tool names, licences and links compiled with AI-assisted web search on 2026-12-13; only Blender, Kdenlive, Natron and ArtCraft licences were matched against a search result, the rest are marked unverified. No tool code is copied or bundled. | AI-assisted (Claude) | Claude Code | Licences and plans change; confirm on each project's own page before relying on them. |
 |---|---|---|---|---|
 
 ## G. Disclosure text (draft for submission)
