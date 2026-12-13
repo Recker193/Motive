@@ -334,5 +334,5 @@ if __name__ == "__main__":
     if sketch_fix:  # prepare the good hands now, so the first correction is not slow
         threading.Thread(target=sketch_fix._good_hands, daemon=True).start()
     if sketch_hq and sketch_hq.available():  # loading takes minutes; do it before the first repair
-        threading.Thread(target=sketch_hq._pipe, daemon=True).start()
+        threading.Thread(target=sketch_hq.warm_up, daemon=True).start()
     uvicorn.run(app, host="127.0.0.1", port=8790)

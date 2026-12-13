@@ -77,6 +77,12 @@ def _pipe():
     return pipe.to("cuda"), reader
 
 
+def warm_up() -> None:
+    """Load the model before the first repair. The lock keeps a request from loading it twice."""
+    with _lock:
+        _pipe()
+
+
 @lru_cache(maxsize=16)
 def _words(prompt: str):
     """The prompt as numbers, worked out on the processor."""
@@ -209,11 +215,11 @@ def fix(rgba: np.ndarray, box: tuple[int, int, int, int], part: str = "auto", wh
         result = _paste(rgba, crop, out, mask, left, top, side, box)
         return result | {"engine": "geometry", "reason": "A well-proportioned hand was drawn in the same place. Check it, then Accept or Reject."}
 
-    pipe = _pipe()[0]
     import torch
     from PIL import Image
 
     with _lock:
+        pipe = _pipe()[0]
         out = pipe(
             prompt_embeds=_words(prompt), image=Image.fromarray(start), mask_image=Image.fromarray(mask),
             control_image=Image.fromarray(np.dstack([control] * 3)), height=SIZE, width=SIZE, num_inference_steps=steps,
