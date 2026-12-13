@@ -22,6 +22,9 @@ const CreateProjectPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 )
+const PricingPage = lazy(() =>
+  import('@/features/subscription/PricingPage').then((m) => ({ default: m.PricingPage })),
+)
 const GlobalProductionPage = lazy(() =>
   import('@/features/production/GlobalProductionPage').then((m) => ({
     default: m.GlobalProductionPage,
@@ -119,6 +122,7 @@ function AppRoutes() {
         <Route path="scripts" element={<GlobalScriptsPage />} />
         <Route path="timeline" element={<GlobalTimelinePage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="pricing" element={<PricingPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
 

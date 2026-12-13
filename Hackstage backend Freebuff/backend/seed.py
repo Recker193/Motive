@@ -8,11 +8,13 @@ Run from the backend folder after installing dependencies:
 from sqlalchemy import select
 
 import app.models  # noqa: F401  Register all tables before create_all.
+import json
 from app.core.security import hash_password
 from app.database import Base, SessionLocal, engine
 from app.models.like import Like
 from app.models.post import Post
 from app.models.project import Project
+from app.models.subscription import Plan
 from app.models.user import User
 from app.services.generation import get_generation_service
 from app.services.storage import get_storage_service
@@ -27,6 +29,35 @@ def main() -> None:
     get_storage_service().ensure_root()
 
     with SessionLocal() as db:
+        # Seed subscription plans
+        if db.scalar(select(Plan).limit(1)) is None:
+            free_plan = Plan(
+                name="free",
+                display_name="Free",
+                price_monthly=0,
+                features=json.dumps([
+                    "5 projects",
+                    "Basic asset tools",
+                    "Standard export quality",
+                ]),
+            )
+            pro_plan = Plan(
+                name="pro",
+                display_name="Pro",
+                price_monthly=999,  # $9.99
+                features=json.dumps([
+                    "Unlimited projects",
+                    "HD export quality",
+                    "Advanced asset tools",
+                    "Priority support",
+                ]),
+            )
+            db.add_all([free_plan, pro_plan])
+            db.commit()
+            print("Created subscription plans (free, pro).")
+        else:
+            print("Subscription plans already exist.")
+
         user = db.scalar(select(User).where(User.username == DEMO_USERNAME))
         if user is None:
             user = User(

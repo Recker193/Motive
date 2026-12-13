@@ -4,6 +4,7 @@ Environment variables are set before the app is imported, because the settings
 and database engine are created at import time.
 """
 
+import json
 import os
 import secrets
 import shutil
@@ -26,8 +27,9 @@ os.environ["MAX_UPLOAD_SIZE_MB"] = "1"
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app.database import Base, engine  # noqa: E402
+from app.database import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
+from app.models.subscription import Plan  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -46,6 +48,33 @@ def reset_state() -> Generator[None, None, None]:
     storage = TEST_ROOT / "storage"
     shutil.rmtree(storage, ignore_errors=True)
     storage.mkdir(parents=True, exist_ok=True)
+
+    # Seed subscription plans
+    with SessionLocal() as db:
+        free_plan = Plan(
+            name="free",
+            display_name="Free",
+            price_monthly=0,
+            features=json.dumps([
+                "5 projects",
+                "Basic asset tools",
+                "Standard export quality",
+            ]),
+        )
+        pro_plan = Plan(
+            name="pro",
+            display_name="Pro",
+            price_monthly=999,
+            features=json.dumps([
+                "Unlimited projects",
+                "HD export quality",
+                "Advanced asset tools",
+                "Priority support",
+            ]),
+        )
+        db.add_all([free_plan, pro_plan])
+        db.commit()
+
     yield
 
 

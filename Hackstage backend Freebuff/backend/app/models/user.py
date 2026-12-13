@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from app.models.like import Like
     from app.models.post import Post
     from app.models.project import Project
+    from app.models.subscription import Subscription
 
 
 class User(Base):
@@ -45,4 +46,9 @@ class User(Base):
     likes: Mapped[list["Like"]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
+    )
+    subscription: Mapped["Subscription"] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        uselist=False,
     )
