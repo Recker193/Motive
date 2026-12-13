@@ -1,0 +1,31 @@
+# Manual deploy of the Fly.io apps: Actions > "Deploy to Fly.io" > Run workflow.
+# Needs the repository secret FLY_API_TOKEN (fly tokens create deploy). The apps and the backend
+# volume must already exist (see deploy/README.md). Vercel deploys itself from the Git integration.
+name: Deploy to Fly.io
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Which app to deploy
+        type: choice
+        options: [engine, backend, both]
+        default: both
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Engine
+        if: inputs.app != 'backend'
+        run: flyctl deploy --remote-only --config fly.engine.toml
+      - name: Backend
+        if: inputs.app != 'engine'
+        run: flyctl deploy --remote-only --config fly.backend.toml

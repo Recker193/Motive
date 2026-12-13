@@ -35,6 +35,16 @@ Import the repo in Vercel with **Root Directory** `web`. Edit the two hostnames 
 (`<api-app>.fly.dev`, `<engine-app>.fly.dev`). The web app calls `/api` and `/engine` on its own origin and Vercel rewrites them,
 so no browser CORS setup is needed.
 
+## Deploying from GitHub (optional)
+Actions > **Deploy to Fly.io** > Run workflow (manual only, never on push). Add the repository secret `FLY_API_TOKEN`
+(`fly tokens create deploy`) first. Vercel deploys on every push to `main` once the repo is imported there.
+
+## Checked here
+The two services were started with the container's settings (engine on `0.0.0.0:8080`, backend from a clean install of
+`requirements.txt` with the Dockerfile's environment): both answer `/health`, the hosted engine returns 404 for
+`/v1/previews` and 200 for `/v1/kits`, the backend allows the configured CORS origin, and `fly.*.toml` and `web/vercel.json` parse.
+The Docker images themselves were not built (no Docker daemon on that machine).
+
 ## What does not run hosted
 Local-only features need the engine on your own machine (`cargo run --release`): live previews from other apps, plugin
 webhooks, saving kits, and the MCP server. Quick chat needs the backend's `ANTHROPIC_API_KEY`.
