@@ -15,7 +15,7 @@ import { useMotionEnabled } from '@/lib/motion'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
 import { Check, RotateCcw, Trash, RefreshCw, User, Crown } from 'lucide-react'
-import { getSubscription, type Subscription } from '@/lib/api'
+import { deleteAccount, getAuthToken, getSubscription, type Subscription } from '@/lib/api'
 import { useNavigate } from 'react-router-dom'
 
 const THEME_OPTIONS = [
@@ -49,6 +49,8 @@ export function SettingsPage() {
   const [displayNameInput, setDisplayNameInput] = useState(preferences.displayName)
   const [resetDialogOpen, setResetDialogOpen] = useState(false)
   const [subscription, setSubscription] = useState<Subscription | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deletePassword, setDeletePassword] = useState('')
 
   useEffect(() => {
     async function loadSubscription() {
@@ -74,6 +76,16 @@ export function SettingsPage() {
     [...projects].forEach((p) => deleteProject(p.id))
     localStorage.removeItem('motive:projects:v1')
     window.location.reload()
+  }
+
+  const handleDeleteAccount = async () => {
+    try {
+      await deleteAccount(deletePassword)
+      localStorage.clear() // projects, keys and tokens kept in this browser go too
+      window.location.assign('/')
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not delete the account', { tone: 'danger' })
+    }
   }
 
   return (
@@ -300,6 +312,43 @@ export function SettingsPage() {
           </div>
         </Card>
       </ScrollReveal>
+
+      {getAuthToken() && (
+        <ScrollReveal delay={0.15}>
+          <SectionHeading label="Account" title="Delete account" />
+          <Card tone="panel" className="p-6 mb-8">
+            <p className="text-ink-muted text-sm mb-4">
+              Permanently deletes your account, projects, files, tasks and subscription from our server, and clears what
+              this browser stores for Motive. This cannot be undone.
+            </p>
+            {deleting ? (
+              <div className="flex gap-3">
+                <Input
+                  type="password"
+                  autoComplete="current-password"
+                  value={deletePassword}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                  placeholder="Confirm with your password"
+                  aria-label="Password"
+                  className="flex-1"
+                />
+                <Button variant="secondary" onClick={() => setDeleting(false)}>
+                  Cancel
+                </Button>
+                <Button variant="danger" onClick={handleDeleteAccount} disabled={!deletePassword}>
+                  <Trash className="w-4 h-4" aria-hidden="true" />
+                  Delete forever
+                </Button>
+              </div>
+            ) : (
+              <Button variant="danger" size="sm" onClick={() => setDeleting(true)}>
+                <Trash className="w-4 h-4" aria-hidden="true" />
+                Delete my account
+              </Button>
+            )}
+          </Card>
+        </ScrollReveal>
+      )}
 
       <Dialog
         open={resetDialogOpen}

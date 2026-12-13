@@ -167,6 +167,7 @@ All under `/api/v1`. Sign-in is required except where noted.
 | Tasks | `/projects/{id}/tasks`, `/tasks/{id}`, `/tasks/reminders`, `/tasks/{id}/dismiss`, `/projects/{id}/assignments` |
 | Quick chat | `POST /chat` (Claude tool loop; `ANTHROPIC_API_KEY` in `.env`, otherwise 503 `chat_not_configured`; model from `CHAT_MODEL`) |
 | Subscription | `GET /plans` (public), `/subscription`, `POST /subscription/checkout` (demo, no payment), `POST /subscription/cancel` |
+| Account | `DELETE /users/me` with `{"password"}`: deletes the user, projects, files on disk, tasks, folders and subscription (204; 403 on a wrong password) |
 | Tools archive | `GET /archive` (public; Pro entries are returned without their notes unless the caller has an active Pro plan) |
 
 The organiser and subscription data live in their own tables (`Base.metadata.create_all` creates them; there are no migrations).

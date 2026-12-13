@@ -55,8 +55,8 @@ AI-generated results can contain mistakes. Check them before you publish them.
 
 Data reaches other companies only when it is needed for the app to work, and only under a contract that requires them to protect it.
 
-- **Hosting and storage providers** (servers, databases, file storage).
-- **AI service providers**, if an agent uses an external model. They receive only what is needed for your request.
+- **Hosting and storage providers** (servers, databases, file storage). If you use a hosted copy of Motive, this is the operator's cloud host; if you run it yourself, nobody.
+- **AI service providers.** The chat assistant and the AI collaborator use Claude, a model from Anthropic, either with the key you entered or with a key held by the operator of the server. They receive the text of your request and the content needed to answer it. Anthropic is outside the EEA, so the safeguards below apply. Without a key these features are off and nothing is sent.
 - **Publishing platforms** you choose to post to (for example Mastodon or Bluesky). They receive the work and the message you decide to send.
 - **Public authorities**, only when the law requires it.
 
@@ -68,11 +68,15 @@ We keep data only as long as we need it, then delete or anonymise it.
 
 | Type of data | Retention period |
 |---|---|
-| Account data and content | while the account exists; to close it, write to us and we delete it within 30 days (there is no self-service delete button yet) |
+| Account data and content | while the account exists; **Settings → Delete account** removes the account, projects, files, tasks and subscription from our server immediately (you confirm with your password). Backups, if the host keeps any, expire with their normal cycle |
 | Messages to AI agents | processed to answer you; when the chat creates a task or saves a file, that result is kept with your project until you delete it |
 | Server logs | as kept by the host, normally a few weeks; not used for profiling |
 
 Where the law requires a longer period, we follow the legal period.
+
+## Obligation to provide data and automated decisions
+
+An email address, username and password are needed to create an account; without them you can still use the editors that run in your browser but cannot save projects on the server. We make no decisions about you by automated means that have legal or similarly significant effects. AI features produce suggestions for your content only.
 
 ## Your rights
 
@@ -80,9 +84,9 @@ You are in control of your data. Under the GDPR you have the following rights:
 
 - **Right of access:** to find out what data we hold about you and to receive a copy.
 - **Right to rectification:** to correct inaccurate or incomplete data.
-- **Right to erasure:** to ask us to delete your data and account (write to us; Settings only clears the projects kept in your browser).
+- **Right to erasure:** delete your account yourself in **Settings → Delete account**, or write to us. Deleting also clears what the app stores in your browser.
 - **Right to restriction:** to ask us to limit how we use your data.
-- **Right to portability:** to receive your data and work in a format that is easy to move to another app.
+- **Right to portability:** to receive your data and work in a format that is easy to move to another app. You can download your files and export your posters as PNG or SVG at any time; for anything else, write to us.
 - **Right to object:** to object to processing based on legitimate interest.
 - **Right to withdraw consent:** at any time, without affecting what was done before.
 
