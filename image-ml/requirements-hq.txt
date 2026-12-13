@@ -1,0 +1,6 @@
+# Only for the high-quality repair. Install PyTorch first, see README.md.
+-r requirements.txt
+diffusers==0.35.2
+transformers==4.57.1
+accelerate==1.11.0
+peft==0.17.1

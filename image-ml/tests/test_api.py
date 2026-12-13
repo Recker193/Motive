@@ -23,7 +23,7 @@ def test_health_reports_models(client, fake_sketch):
     payload = client.get("/health").json()
     assert payload["status"] == "ok"
     assert payload["service"] == "sketch-ocr"
-    assert set(payload["models"]) == {"upscale", "sketch_fix"}
+    assert set(payload["models"]) == {"upscale", "sketch_fix", "high_quality"}
     assert payload["models"]["sketch_fix"] is True
 
 
@@ -232,3 +232,20 @@ def test_png_jpeg_webp_accepted(client, fake_sketch):
     Image.new("RGB", (32, 32), (255, 255, 255)).save(buffer, format="WEBP")
     webp = client.post("/analyze", files=upload(buffer.getvalue(), name="photo.webp"))
     assert jpeg.status_code == 200 and webp.status_code == 200
+
+
+def test_high_quality_falls_back_to_the_normal_correction(client, fake_sketch, monkeypatch):
+    class Broken:
+        error = RuntimeError("out of memory")
+
+        @classmethod
+        def fix(cls, *_args, **_kwargs):
+            raise cls.error
+
+    monkeypatch.setattr(app_module, "sketch_hq", Broken)
+    form = {"box": "8,8,40,40", "part": "hand", "high_quality": "true"}
+    payload = client.post("/sketch-fix", files=upload(), data=form).json()
+    assert payload["engine"] == "geometry" and payload["kept"]
+    assert payload["reason"].startswith("High quality is not available")
+    Broken.error = ValueError("Only hands")
+    assert client.post("/sketch-fix", files=upload(), data=form).status_code == 422

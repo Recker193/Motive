@@ -79,7 +79,7 @@ py -3.12 -m venv .venv-train
 |---|---|---|
 | `GET /health` | — | `{"status": "ok", "models": {"upscale": ..., "sketch_fix": ...}}` |
 | `POST /analyze` | `image` file | `{"parts": [{"part", "box", "confidence"}]}` |
-| `POST /sketch-fix` | `image`, `box`, optional `part`, `strength` (0..1) | `{"image": "<base64 PNG>", "part", "confidence_before", "confidence_after", "max_shift_px", "changed_percent", "kept", "reason", "moved_mask"}` |
+| `POST /sketch-fix` | `image`, `box`, optional `part`, `strength` (0..1), `high_quality`, `what` | `{"image": "<base64 PNG>", "part", "confidence_before", "confidence_after", "max_shift_px", "changed_percent", "kept", "reason", "moved_mask", "engine"}` |
 | `POST /edit` | `image`, `mode` (`auto`/`manual`), optional `operation` | auto: the parts to pick from; manual: HD export (`upscale`) |
 
 `sketch_fix` interface used here (implemented in `sketch_fix.py`):
@@ -103,6 +103,35 @@ fix(rgba, box, part="auto", strength=0.7) -> {"image": RGBA array, ...}
 - HD export limits the longest side to 1536 px first and says so in `limit`.
   Inference runs in overlapping, blended 256 px tiles.
 
+## High-quality repair (optional)
+
+Draws one chosen area again, with the pretrained Stable Diffusion 1.5 or, for hands
+in lines, by shape. Only the area changes; the rest is copied back as it was. Painting needs an
+NVIDIA card and the models below; without them the normal correction is used.
+
+- **A painting, or any part:** draw a box and write what it shows in English, for
+  example "human skeleton hand". Stable Diffusion paints it again.
+- **A hand drawn in lines:** select it and leave the text empty. A correct hand is
+  drawn in the same place, in your line colour. This does not use the
+  model, takes about a second and also works without an NVIDIA card.
+
+```bash
+py -3.12 -m venv .venv-hq
+.venv-hq/Scripts/python.exe -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cu118
+.venv-hq/Scripts/python.exe -m pip install -r requirements-hq.txt
+.venv-hq/Scripts/python.exe download_hq.py
+.venv-hq/Scripts/python.exe app.py
+```
+
+This downloads about 6 GB. The CUDA 11.8 build is used because it works with older
+NVIDIA drivers. The result is AI-generated and can be wrong: check it before Accept.
+
+Measured on 13 December on a GTX 1650 with 4 GB: loading takes about 100 seconds
+once, at start, then one repair takes about 13 seconds. On a blurry painted skeleton
+the hands came out clearly better; the neck and foot got clearer but with wrong
+details. With 8 GB of memory, close other programs first: loading failed several
+times while memory was nearly full.
+
 ## Tests
 
 ```bash
@@ -123,6 +152,8 @@ Swin2SR: Apache-2.0 (original `caidas` model). Rows are in
 | File | Purpose |
 |---|---|
 | `app.py` | FastAPI service on 127.0.0.1:8790, upload checks, sketch routes |
+| `sketch_hq.py` | High-quality repair with Stable Diffusion (optional) |
+| `download_hq.py` | Downloads its models, with checksums |
 | `editors.py` | Swin2SR loader and per-tile pre/post-processing (HD export) |
 | `pipeline.py` | 1536 px limit, overlapping tiles, HD export edit |
 | `download_models.py` | Resumable HTTPS download into `models/` |
