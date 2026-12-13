@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ENGINE_BASE_URL } from './lib/api'
-import { LANGS, setLang, type Lang } from './lib/i18n'
 import { useI18n } from './lib/toolsI18n'
 import { ChatDock } from './suite/ChatDock'
 import { Files } from './suite/Files'
@@ -243,20 +242,11 @@ const TABS = [
 ] as const
 
 function Shell() {
-  const { lang, t } = useI18n()
+  const { t } = useI18n()
   const { projectId, view, setView } = useSession()
+  // Lives inside the app shell (which has the language switch), so it is just a panel.
   return (
-    <main className="min-h-screen bg-[#8B5A2B] p-8">
-      <h1 className="text-[#FFAD00]">Motive</h1>
-      <p className="text-white">{t('tagline')}</p>
-      <label className="mt-4 block text-white">
-        {t('language')}{' '}
-        <select value={lang} onChange={(e) => setLang(e.target.value as Lang)} className="text-black">
-          {Object.entries(LANGS).map(([k, name]) => (
-            <option key={k} value={k}>{name}</option>
-          ))}
-        </select>
-      </label>
+    <div className="rounded-2xl bg-[#8B5A2B] p-6 [&_input:not([type=color])]:rounded [&_input:not([type=color])]:bg-white/90 [&_input]:placeholder:text-black/50 [&_select]:rounded">
       {projectId === null && <LoginBar />}
       <nav className="mt-4 flex gap-3 text-white" aria-label="windows">
         {TABS.map(([id, key]) => (
@@ -270,7 +260,7 @@ function Shell() {
       <QuickDrop />
       <Reminders />
       <ChatDock />
-    </main>
+    </div>
   )
 }
 

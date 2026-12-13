@@ -14,7 +14,7 @@ const Ctx = createContext<Session | null>(null)
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [projectId, setProjectId] = useState<number | null>(null)
-  const [view, setView] = useState('files')
+  const [view, setView] = useState('kits')
   const [version, setVersion] = useState(0)
   const refresh = useCallback(() => setVersion((v) => v + 1), [])
   const signIn = useCallback(async (user: string, pass: string) => {
