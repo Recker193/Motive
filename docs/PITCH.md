@@ -1,13 +1,13 @@
 # Motive: pitch, scoring and Q&A prep
 
-Judging is on 12 Dec, 22:00 at the latest. Weights: **Impact 30 · Functionality 25 · Originality 20 · Applicability 15 · Presentation 10**.
+Judging weights: **Impact 30 · Functionality 25 · Originality 20 · Applicability 15 · Presentation 10**.
 Everything here is what the build does today. Where something is a stub or untested it says so, because a jury that catches an overclaim marks the whole pitch down.
 
 ## 1. The pitch
 
 **One sentence.** Motive is a creative suite (2D, 3D, video) where an artist and an AI edit the *same document*, and every hand-off between apps remembers who made what.
 
-**Thirty seconds.** Most AI creative tools take a prompt and hand back a finished picture you can't edit. Motive does the opposite. The artist works in real editors that behave like Inkscape and DaVinci Resolve (layers, snapping, align, a timeline). The AI works in those same editors on the same layers, one undoable step at a time, labelled "AI" in a log. A shared shelf carries work from 2D to video to publishing, and each item records who made it and what it came from. A local Rust engine does the rendering, so it is fast and private.
+**Thirty seconds.** Most AI creative tools take a prompt and hand back a finished picture you can't edit. Motive does the opposite. The artist works in real editors that behave like Inkscape and DaVinci Resolve (layers, snapping, align, a timeline). The AI works in those same editors on the same layers, one undoable step at a time, labelled "AI" in a log. A shared shelf carries work from 2D to video to publishing, and each item records who made it and what it came from. A local Rust engine does the rendering, so it is fast and private. On top of that: brand kits that recolour a poster in one click, a poster checker, one-click size packs, live previews from other apps, and a catalogue of the open-source and paid tools creatives use.
 
 **Why it matters (Impact).** Artists don't want to lose authorship to a generator, and clients increasingly need to know what is AI-made. Motive makes the AI visible, reversible and traceable by design, and the lineage record doubles as the AI-labelling most platforms are starting to require.
 
@@ -17,23 +17,25 @@ Everything here is what the build does today. Where something is a stub or untes
 |---|---|---|
 | 0:00 | Landing page, then "Open the suite" | "One window, three editors, one shelf." |
 | 0:20 | 2D: drag a layer so it snaps to the page edge (pink guide appears), select three layers, Align and Distribute | "Inkscape-style snapping and alignment, not a canvas toy." |
+| 0:40 | 2D > Check & Ship: Check poster, click a brand kit (page, text and shapes recolour), Make sizes | "A poster check, one-click brand colours and every format, all from the engine, no AI needed." |
 | 0:50 | Ask the AI: "make it feel like a velvet jazz-club poster", then Undo one change | "The AI edits my layers. I keep what I like and undo the rest." |
 | 1:30 | Publish to shelf, open Video, add the poster, trim by dragging an edge, drag to reorder, add a title, press S to split, Ctrl+Z | "Resolve-style timeline, every edit undoable." |
 | 2:30 | Export WebM, publish to shelf | "Exported locally in the browser, parented to the poster." |
 | 3:00 | Shelf: show origin (artist / ai / engine) and parent | "This is the lineage. Every piece can be traced." |
+| 3:10 | Tools archive: open the page signed out (Pro cards locked), sign up, demo checkout to Pro, cards unlock | "A map of the tools creatives use, with a demo subscription. No real payment." |
 | 3:20 | Promo: one brief becomes N poster variants in one batch | "One idea, many formats, in a single engine call." |
 | 3:45 | Publish tab: show the confirm step (do **not** post live) | "Nothing posts without the artist's confirmation." |
 
-**Never do live:** post to a real account, paste an API key on screen, rely on real Blender. Keep the fallback video one click away.
+**Never do live:** post to a real account, paste an API key on screen, rely on real Blender, Krita/Inkscape/Resolve bridges (never run against the real apps), or the image-ml high-quality repair (not merged). Keep the fallback video one click away.
 
 ## 3. Scoring against the criteria (honest self-assessment)
 
 | Criterion (weight) | Where we are strong | Where we are exposed | What to say |
 |---|---|---|---|
 | **Impact (30)** | Clear problem (authorship and AI transparency), working lineage, AI is undoable and labelled | The 3D app depends on a Blender bridge we only tested against a fake | Lead with authorship and traceability, then show it working in 2D and Video |
-| **Functionality (25)** | The 2D to video to shelf path runs end to end with real files; engine, backend and web gates pass | Video export has no sound unless a soundtrack is chosen and the WebM has no duration in its header (MediaRecorder); backend video generation is a stub; image generation is a mock SVG | Demo only the path that works; name the stubs before they are found |
+| **Functionality (25)** | The 2D to video to shelf path runs end to end with real files; engine (136 tests), backend (52 tests) and web gates pass; kits, poster check, size pack and the tools archive work in the browser | Video export has no sound unless a soundtrack is chosen and the WebM has no duration in its header (MediaRecorder); backend video generation is a stub; image generation is a mock SVG; quick chat needs an Anthropic key; the Krita, Inkscape and Resolve bridges were never run against the real apps; about half the archive's licences are marked unverified | Demo only the path that works; name the stubs before they are found |
 | **Originality (20)** | The AI works inside the artist's document and every step is labelled and undoable; the shelf has lineage; the engine is also an MCP server | "AI assistant in an editor" is a crowded idea | Stress lineage and the shared-document model, not "we have AI" |
-| **Applicability (15)** | Runs locally, bring-your-own key, MIT/Apache/OFL dependencies only, disclosure log | One user, no teams, no payments, SQLite | "A solo artist or small studio can use this today" |
+| **Applicability (15)** | Runs locally, bring-your-own key, MIT/Apache/OFL dependencies only, disclosure log; accounts with self-service deletion; Fly.io + Vercel deployment files; terms, privacy and cookie documents that match what the code stores | No teams, demo checkout only (no real payments), SQLite on one machine, hosted engine has no login | "A solo artist or small studio can use this today" |
 | **Presentation (10)** | Polished landing page, consistent look, dark/light/accent themes | Easy to run long; live demos fail | Rehearse to 4:00, use the fallback video |
 
 ## 4. Are the tools efficient?
@@ -56,7 +58,7 @@ Each person owns their lane's questions. If a question belongs to another lane, 
 ### Captain / frontend (Recker193): product, scope, UI
 - *What is it and who is it for?* Artists and small studios who want AI help without losing authorship.
 - *Why a suite, not one app?* Real work crosses tools; the shelf and lineage only matter when work moves between them.
-- *What did you cut?* Teams, payments, plugins, multi-provider AI. Said on purpose.
+- *What did you cut?* Teams, real payments (the subscription is a demo checkout), a plugin marketplace, multi-provider AI. Said on purpose.
 - *How did you divide the work?* Three lanes (frontend, backend, engine and integration) with reviewed PRs to a protected main.
 - *Is the UI really like Inkscape and Resolve?* Same layout ideas and shortcuts (snapping, align panel, media pool, program monitor, tabbed inspector, timeline). It is inspired by them, not a clone.
 
@@ -67,7 +69,11 @@ Each person owns their lane's questions. If a question belongs to another lane, 
 - *Auth and data?* JWT login, SQLite for the slice; Go modular monolith is the scale path, not built.
 - *What is stubbed?* Backend video generation (text file), image generation (mock SVG). Say so.
 
-### Engine and integration (PRSro): Rust engine, MCP, merging
+### Engine and integration (PRSro): Rust engine, MCP, kits, deployment
+- *What are brand kits?* 3 to 6 colours with roles (1-2 main, 2-4 secondary, 0-2 tertiary) plus accent, sub-accent, page and text colours and a mood. A kit recolours a poster, drives the seeded variants, and draws a brand board.
+- *What is the tools archive?* A catalogue of 47 open-source and paid creative tools with links and setup notes. Free entries are open; Pro entries need the demo subscription. Licences marked unverified are exactly that.
+- *Can another app show its work in Motive?* Yes: any app can push a picture to the Live previews tab (`bridges/motive_push.py`, tested). The Krita, Inkscape and Resolve scripts exist but were not run against the real apps.
+- *How is it deployed?* Web on Vercel, backend and engine on Fly.io (Frankfurt). The hosted engine serves only the stateless routes, because it has no login.
 - *Why Rust?* Local, fast (2 ms renders), deterministic, no upload of the artist's files.
 - *What does it do?* Compositing, text, gradients and textures, filters, colour grade, SVG export, GIF motion, batch templating, palette, variants, and an MCP server so coding agents can drive the same tools.
 - *Does PNG match SVG?* Yes, tested for parity; noise textures are approximate.
@@ -98,6 +104,7 @@ Each person owns their lane's questions. If a question belongs to another lane, 
 | "Show me the 3D." | "The scenes and the Blender bridge exist, but I won't run real Blender live; here is the recorded path." (Only say this if true at that moment.) |
 | "The export has no sound / length." | "Sound mixes in when a soundtrack is attached. The WebM header has no duration because browsers' MediaRecorder omits it; a remux step would fix it and is on the list." |
 | "What would you do next?" | "Real clip ingestion, audio ducking, resize-handle snapping, multi-track video, then the backend scale path." |
+| "Can a user delete their data?" | "Yes: Settings > Delete account removes the account, projects, files, tasks and subscription from the server after a password check. Browser storage is cleared too. There are no cookies and no analytics." |
 | "What failed?" | Pick one true thing: the first video layout was a form, we rebuilt it as a Resolve-style workspace; or a merge between lanes forced a branch reconciliation. Honest and short. |
 
 ## 7. Rules for everyone in the room
@@ -110,7 +117,8 @@ Each person owns their lane's questions. If a question belongs to another lane, 
 
 ## 8. Before 22:00 checklist
 
-- [ ] Run the full demo path once on the demo machine, including the Publish confirm step.
+- [ ] Run the full demo path once on the demo machine, including Check & Ship, the archive unlock and the Publish confirm step (`docs/RUNBOOK.md`).
+- [ ] Hosted site: run `seed_plans.py` on the live backend (plans are empty until then, so the Pro checkout fails); never run `seed.py` there.
 - [ ] Fallback video recorded and on two devices.
 - [ ] Disclosure log has rows for the hero 3D files, the prism and sequencer scenes, TiltGlare and the snapping and video-editing changes.
 - [ ] Secret scan and IP report clean.
