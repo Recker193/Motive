@@ -22,9 +22,9 @@ export function Tasks() {
   if (projectId === null) return null
   const act = (p: Promise<unknown>) => p.then(refresh).catch(fail)
   return (
-    <section className="mt-4 text-white">
+    <section className="mt-4 text-ink">
       {error && <p role="alert">{error}</p>}
-      <h2 className="text-[#FFAD00]">{t('tabTasks')}</h2>
+      <h2 className="font-display text-lg font-semibold text-ink-strong">{t('tabTasks')}</h2>
       <form
         className="flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
@@ -39,16 +39,16 @@ export function Tasks() {
           })).then(() => form.reset())
         }}
       >
-        <input name="title" placeholder={t('taskTitle')} maxLength={120} className="px-1 text-black" />
-        <input name="assignee" placeholder={t('assignee')} maxLength={80} className="px-1 text-black" />
-        <label>{t('due')} <input name="due" type="datetime-local" className="text-black" /></label>
-        <label>{t('remindAt')} <input name="remind" type="datetime-local" className="text-black" /></label>
+        <input name="title" placeholder={t('taskTitle')} maxLength={120} className="px-1 text-ink" />
+        <input name="assignee" placeholder={t('assignee')} maxLength={80} className="px-1 text-ink" />
+        <label>{t('due')} <input name="due" type="datetime-local" className="text-ink" /></label>
+        <label>{t('remindAt')} <input name="remind" type="datetime-local" className="text-ink" /></label>
         <button className="underline">{t('addTask')}</button>
       </form>
       <ul className="mt-3">
         {tasks.map((k) => (
           <li key={k.id} className="flex flex-wrap items-center gap-2">
-            <select value={k.status} aria-label="status" className="text-black" onChange={(e) => act(updateTask(k.id, { status: e.target.value as TaskStatus }))}>
+            <select value={k.status} aria-label="status" className="text-ink" onChange={(e) => act(updateTask(k.id, { status: e.target.value as TaskStatus }))}>
               <option value="todo">{t('todo')}</option><option value="doing">{t('doing')}</option><option value="done">{t('done')}</option>
             </select>
             <strong className={k.status === 'done' ? 'line-through' : ''}>{k.title}</strong>
@@ -68,8 +68,8 @@ export function Tasks() {
           act(makeAssignments(projectId, brief, list(people))).then(() => setBrief('')).finally(() => setBusy(false))
         }}
       >
-        <textarea value={brief} onChange={(e) => setBrief(e.target.value)} placeholder={t('brief')} maxLength={4000} rows={3} className="px-1 text-black" />
-        <input value={people} onChange={(e) => setPeople(e.target.value)} placeholder={t('people')} className="px-1 text-black" />
+        <textarea value={brief} onChange={(e) => setBrief(e.target.value)} placeholder={t('brief')} maxLength={4000} rows={3} className="px-1 text-ink" />
+        <input value={people} onChange={(e) => setPeople(e.target.value)} placeholder={t('people')} className="px-1 text-ink" />
         <button className="self-start underline" disabled={busy || brief.trim().length < 3}>{busy ? t('working') : t('makeAssignments')}</button>
       </form>
     </section>
@@ -99,7 +99,7 @@ export function Reminders() {
   }, [projectId, version])
   if (due.length === 0) return null
   return (
-    <aside className="fixed top-4 right-4 z-30 bg-black/80 p-3 text-white" aria-label={t('reminders')}>
+    <aside className="fixed top-4 right-4 z-30 bg-black/80 p-3 text-ink" aria-label={t('reminders')}>
       <strong>{t('reminders')}</strong>
       <ul>
         {due.map((r) => (

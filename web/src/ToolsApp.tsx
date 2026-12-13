@@ -20,8 +20,8 @@ function Plugins() {
       .catch(() => setPlugins('error'))
   }, [])
   return (
-    <section className="mt-6 text-white">
-      <h2 className="text-[#FFAD00]">{t('plugins')}</h2>
+    <section className="mt-6 text-ink">
+      <h2 className="font-display text-lg font-semibold text-ink-strong">{t('plugins')}</h2>
       {plugins === 'error' && <p>{t('pluginsError')}</p>}
       {Array.isArray(plugins) && plugins.length === 0 && <p>{t('noPlugins')}</p>}
       {Array.isArray(plugins) && (
@@ -71,7 +71,7 @@ async function engine<T>(path: string, init?: RequestInit): Promise<T> {
 const Swatches = ({ colours }: { colours: string[] }) => (
   <span className="inline-flex">
     {colours.map((c, i) => (
-      <span key={i} title={c} style={{ background: c }} className="inline-block size-6 border border-white/60" />
+      <span key={i} title={c} style={{ background: c }} className="inline-block size-6 border border-line-strong" />
     ))}
   </span>
 )
@@ -89,7 +89,7 @@ function ColourChooser({ value, onChange }: { value: string; onChange: (c: strin
           aria-label={c}
           onClick={() => onChange(c)}
           style={{ background: c }}
-          className={`size-6 border ${c === value.toLowerCase() ? 'border-2 border-white' : 'border-white/40'}`}
+          className={`size-6 border ${c === value.toLowerCase() ? 'border-2 border-accent' : 'border-line-strong'}`}
         />
       ))}
       <input type="color" aria-label={t('pickColour')} value={HEX.test(value) ? value : '#000000'} onChange={(e) => onChange(e.target.value)} />
@@ -99,7 +99,7 @@ function ColourChooser({ value, onChange }: { value: string; onChange: (c: strin
         maxLength={7}
         aria-label="hex"
         onChange={(e) => HEX.test(e.target.value) && onChange(e.target.value.toLowerCase())}
-        className="w-24 px-1 text-black"
+        className="w-24 px-1 text-ink"
       />
     </div>
   )
@@ -168,8 +168,8 @@ function Kits() {
       .catch((e: Error) => setProblem(e.message))
   const del = (id: string) => engine(`/v1/kits/${id}`, { method: 'DELETE' }).then(reload).catch(fail)
   return (
-    <section className="mt-6 text-white">
-      <h2 className="text-[#FFAD00]">{t('kits')}</h2>
+    <section className="mt-6 text-ink">
+      <h2 className="font-display text-lg font-semibold text-ink-strong">{t('kits')}</h2>
       {failed && <p>{t('pluginsError')}</p>}
       <ul>
         {kits?.map((k) => (
@@ -189,7 +189,7 @@ function Kits() {
             <span className="inline-flex">
               {d.palette.map((c, i) => (
                 <button key={i} type="button" title={`${c} · ${d.roles[i] ?? ''}`} aria-label={c} onClick={() => setTarget(i)}
-                  style={{ background: c }} className={`size-8 border ${i === target ? 'border-2 border-white' : 'border-white/40'}`} />
+                  style={{ background: c }} className={`size-8 border ${i === target ? 'border-2 border-accent' : 'border-line-strong'}`} />
               ))}
             </span>
             <button disabled={d.palette.length >= 6} className="underline disabled:opacity-50"
@@ -198,7 +198,7 @@ function Kits() {
               onClick={() => { setD({ ...d, palette: d.palette.filter((_, i) => i !== target), roles: d.roles.filter((_, i) => i !== target) }); setTarget(0) }}>{t('removeColour')}</button>
             <label>
               {t('scheme')}{' '}
-              <select value={scheme} onChange={(e) => { setScheme(e.target.value); void generate(colour, e.target.value) }} className="text-black">
+              <select value={scheme} onChange={(e) => { setScheme(e.target.value); void generate(colour, e.target.value) }} className="text-ink">
                 {SCHEMES.map((x) => <option key={x}>{x}</option>)}
               </select>
             </label>
@@ -206,7 +206,7 @@ function Kits() {
           {typeof target === 'number' && d.roles[target] !== undefined && (
             <label>
               {t('role')}{' '}
-              <select value={d.roles[target]} className="text-black" onChange={(e) => setD({ ...d, roles: d.roles.map((r, i) => (i === target ? e.target.value : r)) })}>
+              <select value={d.roles[target]} className="text-ink" onChange={(e) => setD({ ...d, roles: d.roles.map((r, i) => (i === target ? e.target.value : r)) })}>
                 {ROLES.map((r) => <option key={r} value={r}>{t(r)}</option>)}
               </select>{' '}
               <span className="text-sm">{ROLES.map((r, i) => `${t(r)} ${counts[i]}`).join(' · ')}</span>
@@ -215,21 +215,21 @@ function Kits() {
           <div className="flex flex-wrap gap-2">
             {EXTRAS.map((k) => (
               <button key={k} type="button" onClick={() => setTarget(k)}
-                className={`flex items-center gap-1 border px-1 ${target === k ? 'border-2 border-white' : 'border-white/40'}`}>
-                <span style={{ background: d[k] || 'transparent' }} className="inline-block size-4 border border-white/60" />{t(k)}
+                className={`flex items-center gap-1 border px-1 ${target === k ? 'border-2 border-accent' : 'border-line-strong'}`}>
+                <span style={{ background: d[k] || 'transparent' }} className="inline-block size-4 border border-line-strong" />{t(k)}
               </button>
             ))}
           </div>
           <ColourChooser value={colour} onChange={edit} />
-          <input value={d.mood} onChange={(e) => setD({ ...d, mood: e.target.value })} placeholder={t('mood')} className="px-1 text-black" />
+          <input value={d.mood} onChange={(e) => setD({ ...d, mood: e.target.value })} placeholder={t('mood')} className="px-1 text-ink" />
           <div className="flex gap-2">
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('kitName')} maxLength={40} className="px-1 text-black" />
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('kitName')} maxLength={40} className="px-1 text-ink" />
             <button onClick={() => void save()} disabled={!name.trim() || !!problem} className="underline disabled:opacity-50">{t('save')}</button>
           </div>
         </div>
         <figure className="grow basis-96">
           <figcaption>{t('preview')}</figcaption>
-          {problem && <p role="alert" className="text-[#FFAD00]">{problem}</p>}
+          {problem && <p role="alert" className="text-danger">{problem}</p>}
           {image && <img src={image} alt={t('preview')} className={`w-full max-w-3xl ${problem ? 'opacity-40' : ''}`} />}
         </figure>
       </div>
@@ -251,14 +251,14 @@ function Previews() {
   }, [])
   const clear = () => engine('/v1/previews', { method: 'DELETE' }).then(() => setItems([])).catch(() => {})
   return (
-    <section className="mt-6 text-white">
-      <h2 className="text-[#FFAD00]">{t('tabPreviews')}</h2>
+    <section className="mt-6 text-ink">
+      <h2 className="font-display text-lg font-semibold text-ink-strong">{t('tabPreviews')}</h2>
       {items?.length === 0 && <p>{t('previewsEmpty')}</p>}
       {!!items?.length && <button onClick={() => void clear()} className="underline">{t('previewsClear')}</button>}
       <ul className="mt-2 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {items?.map((p) => (
           <li key={p.id}>
-            <img src={`${ENGINE_BASE_URL}/v1/previews/${p.id}/image`} alt={p.name} className="w-full bg-black/20" />
+            <img src={`${ENGINE_BASE_URL}/v1/previews/${p.id}/image`} alt={p.name} className="w-full bg-sunken" />
             <p className="text-sm">{p.name} · {t('previewsFrom')} {p.app} · {p.width}×{p.height}</p>
           </li>
         ))}
@@ -276,9 +276,9 @@ function Shell() {
   const { projectId, view, setView } = useSession()
   // Lives inside the app shell (which has the language switch), so it is just a panel.
   return (
-    <div className="rounded-2xl bg-[#8B5A2B] p-6 [&_input:not([type=color])]:rounded [&_input:not([type=color])]:bg-white/90 [&_input]:placeholder:text-black/50 [&_select]:rounded">
+    <div className="rounded-2xl border border-line bg-card p-6 text-ink shadow-soft [&_input:not([type=color])]:rounded [&_input:not([type=color])]:border [&_input:not([type=color])]:border-line-strong [&_input:not([type=color])]:bg-panel [&_select]:border [&_select]:border-line-strong [&_select]:bg-panel [&_select]:px-2 [&_input]:placeholder:text-ink-muted [&_select]:rounded">
       {projectId === null && <LoginBar />}
-      <nav className="mt-4 flex gap-3 text-white" aria-label="windows">
+      <nav className="mt-4 flex gap-3 text-ink" aria-label="windows">
         {TABS.map(([id, key]) => (
           <button key={id} onClick={() => setView(id)} aria-current={view === id} className={view === id ? 'font-bold underline' : ''}>{t(key)}</button>
         ))}
