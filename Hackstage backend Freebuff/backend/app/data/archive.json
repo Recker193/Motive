@@ -13,7 +13,8 @@
    "summary": "3D modelling, animation, compositing and video editing in one app.",
    "use": "3D motion for ads and titles",
    "verified": true,
-   "setup": "Download the installer from blender.org (or use your OS package manager)."
+   "setup": "Download the installer from blender.org (or use your OS package manager). For live control use the Motive Bridge add-on (blender/) or rust-blender-mcp.",
+   "bridge": true
   },
   {
    "id": "rust-blender-mcp",
@@ -65,7 +66,8 @@
    "summary": "Digital painting and frame-by-frame animation.",
    "use": "Illustration, storyboards",
    "verified": true,
-   "setup": "Download the installer from krita.org (or use your OS package manager)."
+   "setup": "Download the installer from krita.org (or use your OS package manager). Preview bridge: bridges/krita.",
+   "bridge": true
   },
   {
    "id": "inkscape",
@@ -78,7 +80,8 @@
    "summary": "Vector editor, native SVG.",
    "use": "Logos and vector art",
    "verified": false,
-   "setup": "Download the installer from inkscape.org (or use your OS package manager)."
+   "setup": "Download the installer from inkscape.org (or use your OS package manager). Preview bridge: bridges/inkscape.",
+   "bridge": true
   },
   {
    "id": "obs-studio",
@@ -155,7 +158,9 @@
    "url": "https://www.blackmagicdesign.com/products/davinciresolve",
    "summary": "Edit, colour, effects and audio in one application.",
    "use": "Colour grading, finishing",
-   "verified": false
+   "verified": false,
+   "bridge": true,
+   "setup": "Download the free edition from Blackmagic Design's site; the Studio edition adds external scripting. Preview bridge: run bridges/resolve/motive_resolve_push.py from Workspace > Scripts."
   },
   {
    "id": "premiere-pro",
@@ -447,6 +452,152 @@
    "use": "Voice-over and mixing",
    "verified": false,
    "setup": "Download the installer from ardour.org (or use your OS package manager)."
+  },
+  {
+   "id": "darktable",
+   "name": "darktable",
+   "category": "Photo editing",
+   "pricing": "open-source",
+   "tier": "free",
+   "licence": "GPL-3.0",
+   "url": "https://www.darktable.org",
+   "summary": "RAW photo workflow and colour grading for stills.",
+   "use": "Photo grading",
+   "verified": true,
+   "setup": "Download the installer from darktable.org (or use your OS package manager)."
+  },
+  {
+   "id": "gimp",
+   "name": "GIMP",
+   "category": "Image editing",
+   "pricing": "open-source",
+   "tier": "free",
+   "licence": "GPL-3.0+",
+   "url": "https://www.gimp.org",
+   "summary": "Raster image editor, the long-standing free Photoshop alternative.",
+   "use": "Retouching and compositing",
+   "verified": false,
+   "setup": "Download the installer from gimp.org (or use your OS package manager)."
+  },
+  {
+   "id": "photoshop",
+   "name": "Adobe Photoshop",
+   "category": "Image editing",
+   "pricing": "paid",
+   "tier": "pro",
+   "licence": "Proprietary (subscription)",
+   "url": "https://www.adobe.com/products/photoshop.html",
+   "summary": "Industry-standard raster image editor.",
+   "use": "Retouching and key art",
+   "verified": false
+  },
+  {
+   "id": "illustrator",
+   "name": "Adobe Illustrator",
+   "category": "Vector graphics",
+   "pricing": "paid",
+   "tier": "pro",
+   "licence": "Proprietary (subscription)",
+   "url": "https://www.adobe.com/products/illustrator.html",
+   "summary": "Industry-standard vector editor.",
+   "use": "Logos and illustration",
+   "verified": false
+  },
+  {
+   "id": "final-cut-pro",
+   "name": "Final Cut Pro",
+   "category": "Video editing",
+   "pricing": "paid",
+   "tier": "pro",
+   "licence": "Proprietary",
+   "url": "https://www.apple.com/final-cut-pro/",
+   "summary": "Apple's professional video editor for Mac.",
+   "use": "Commercial and social edits",
+   "verified": false
+  },
+  {
+   "id": "procreate",
+   "name": "Procreate",
+   "category": "Painting & illustration",
+   "pricing": "paid",
+   "tier": "pro",
+   "licence": "Proprietary",
+   "url": "https://procreate.com",
+   "summary": "Illustration app for iPad.",
+   "use": "Illustration and animation sketches",
+   "verified": false
+  },
+  {
+   "id": "rive",
+   "name": "Rive",
+   "category": "Interactive animation",
+   "pricing": "freemium",
+   "tier": "pro",
+   "licence": "Proprietary editor, open-source runtimes (MIT)",
+   "url": "https://rive.app",
+   "summary": "Real-time interactive animation editor and runtimes.",
+   "use": "Animated UI and characters",
+   "verified": false
+  },
+  {
+   "id": "spline",
+   "name": "Spline",
+   "category": "3D & interactive",
+   "pricing": "freemium",
+   "tier": "pro",
+   "licence": "Proprietary (free + paid plan)",
+   "url": "https://spline.design",
+   "summary": "Browser 3D design for web experiences.",
+   "use": "Interactive 3D on websites",
+   "verified": false
+  },
+  {
+   "id": "midjourney",
+   "name": "Midjourney",
+   "category": "AI image & video",
+   "pricing": "paid",
+   "tier": "pro",
+   "licence": "Proprietary (paid plans)",
+   "url": "https://www.midjourney.com",
+   "summary": "Hosted generative image service.",
+   "use": "Concept art and moodboards",
+   "verified": false
+  },
+  {
+   "id": "descript",
+   "name": "Descript",
+   "category": "Video & audio editing",
+   "pricing": "freemium",
+   "tier": "pro",
+   "licence": "Proprietary (free + paid plan)",
+   "url": "https://www.descript.com",
+   "summary": "Edits video and audio by editing a transcript.",
+   "use": "Podcasts and talking-head clips",
+   "verified": false
+  },
+  {
+   "id": "elevenlabs",
+   "name": "ElevenLabs",
+   "category": "AI voice",
+   "pricing": "freemium",
+   "tier": "pro",
+   "licence": "Proprietary (free + paid plan)",
+   "url": "https://elevenlabs.io",
+   "summary": "Hosted text-to-speech and voice tools.",
+   "use": "Voice-overs",
+   "verified": false
+  },
+  {
+   "id": "suno",
+   "name": "Suno",
+   "category": "AI music",
+   "pricing": "freemium",
+   "tier": "pro",
+   "licence": "Proprietary (free + paid plan)",
+   "url": "https://suno.com",
+   "summary": "Hosted AI song generation.",
+   "use": "Backing tracks",
+   "verified": false
   }
  ]
 }

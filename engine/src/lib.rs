@@ -27,6 +27,7 @@ mod paint;
 pub mod palette;
 mod plugins;
 mod poly;
+mod previews;
 mod resize;
 mod spatial;
 mod svg;
@@ -61,6 +62,13 @@ pub fn app() -> Router {
         .route("/v1/spatial", post(spatial::handle))
         .route("/v1/spatial/place", post(spatial::handle_place))
         .route("/v1/spatial/frame", post(spatial::handle_frame))
+        .route(
+            "/v1/previews",
+            get(previews::list)
+                .post(previews::push)
+                .delete(previews::clear),
+        )
+        .route("/v1/previews/{id}/image", get(previews::image))
         .route("/v1/plugins", get(plugins::list))
         .route("/v1/plugins/{id}/send", post(plugins::send))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
@@ -287,6 +295,8 @@ pub fn call(endpoint: &str, body: Value) -> Result<Value, (u16, Value)> {
         "spatial" => parse(body).and_then(|r| spatial::analyse(&r)),
         "spatial_place" => parse(body).and_then(|r| spatial::place(&r)),
         "spatial_frame" => parse(body).and_then(|r| spatial::frame(&r)),
+        "preview_push" => parse(body).and_then(|r| previews::push_json(&r)),
+        "previews" => Ok(previews::list_json()),
         "plugins" => plugins::list_json(),
         "plugin_send" => {
             let id = body["plugin"].as_str().unwrap_or_default().to_string();

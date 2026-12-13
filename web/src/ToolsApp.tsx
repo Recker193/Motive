@@ -237,8 +237,38 @@ function Kits() {
   )
 }
 
+type Preview = { id: number; app: string; name: string; width: number; height: number; at: number }
+
+/** Pictures pushed by bridges in other apps (Krita, Inkscape, Resolve, ...); refreshed every 2 s. */
+function Previews() {
+  const { t } = useI18n()
+  const [items, setItems] = useState<Preview[] | null>(null)
+  useEffect(() => {
+    const load = () => engine<{ previews: Preview[] }>('/v1/previews').then((j) => setItems(j.previews)).catch(() => setItems([]))
+    void load()
+    const id = setInterval(load, 2000)
+    return () => clearInterval(id)
+  }, [])
+  const clear = () => engine('/v1/previews', { method: 'DELETE' }).then(() => setItems([])).catch(() => {})
+  return (
+    <section className="mt-6 text-white">
+      <h2 className="text-[#FFAD00]">{t('tabPreviews')}</h2>
+      {items?.length === 0 && <p>{t('previewsEmpty')}</p>}
+      {!!items?.length && <button onClick={() => void clear()} className="underline">{t('previewsClear')}</button>}
+      <ul className="mt-2 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {items?.map((p) => (
+          <li key={p.id}>
+            <img src={`${ENGINE_BASE_URL}/v1/previews/${p.id}/image`} alt={p.name} className="w-full bg-black/20" />
+            <p className="text-sm">{p.name} · {t('previewsFrom')} {p.app} · {p.width}×{p.height}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 const TABS = [
-  ['files', 'tabFiles'], ['tasks', 'tabTasks'], ['kits', 'tabKits'], ['integrations', 'tabIntegrations'],
+  ['files', 'tabFiles'], ['tasks', 'tabTasks'], ['kits', 'tabKits'], ['previews', 'tabPreviews'], ['integrations', 'tabIntegrations'],
 ] as const
 
 function Shell() {
@@ -256,6 +286,7 @@ function Shell() {
       {view === 'files' && <Files />}
       {view === 'tasks' && <Tasks />}
       {view === 'kits' && <Kits />}
+      {view === 'previews' && <Previews />}
       {view === 'integrations' && <Plugins />}
       <QuickDrop />
       <Reminders />

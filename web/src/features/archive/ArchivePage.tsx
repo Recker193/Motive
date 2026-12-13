@@ -9,7 +9,7 @@ import { usePageTitle } from '@/lib/usePageTitle'
 type Tool = {
   id: string; name: string; category: string; pricing: string; tier: 'free' | 'pro'
   locked: boolean; url: string | null; summary: string | null; use: string | null
-  licence: string | null; verified: boolean; setup?: string | null
+  licence: string | null; verified: boolean; setup?: string | null; bridge?: boolean
 }
 type Archive = { plan: string; checked_on: string; note: string; categories: string[]; tools: Tool[] }
 
@@ -63,8 +63,16 @@ export default function ArchivePage() {
                   : <Badge>{tool.pricing}</Badge>}
               </div>
               <p className="text-sm opacity-70">{tool.category}{tool.locked && ` · ${tool.pricing}`}</p>
+              {tool.bridge && <Badge tone="accent">{t('archiveBridge')}</Badge>}
               {tool.locked ? (
-                <p className="text-sm">{t('archiveUnlock')}</p>
+                <>
+                  <p className="text-sm">{t('archiveUnlock')}</p>
+                  {tool.url && (
+                    <a href={tool.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm underline">
+                      {t('archiveVisit')} <ExternalLink className="size-3" />
+                    </a>
+                  )}
+                </>
               ) : (
                 <>
                   <p className="text-sm">{tool.summary}</p>

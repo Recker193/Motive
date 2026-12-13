@@ -12,9 +12,11 @@ def test_free_viewer_sees_pro_entries_locked(client: TestClient) -> None:
     assert body["plan"] == "free"
     by_id = {t["id"]: t for t in body["tools"]}
     assert by_id["blender"]["locked"] is False and by_id["blender"]["url"].startswith("https://")
+    assert by_id["davinci-resolve"]["locked"] and by_id["davinci-resolve"]["url"].startswith("https://")  # link stays public
+    assert by_id["davinci-resolve"]["bridge"] is True
     runway = by_id["runway"]
     assert runway["locked"] is True
-    assert all(runway[f] is None for f in archive.LOCKED_FIELDS)
+    assert all(runway[f] is None for f in archive.LOCKED_FIELDS) and runway["url"]
     assert runway["name"] == "Runway" and runway["pricing"] == "freemium"  # still listed
 
 

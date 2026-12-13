@@ -1,7 +1,7 @@
 """The tools archive: open-source and paid creative tools in one list.
 
 Entries marked tier "pro" are only shown in full to a Pro subscriber; everyone else sees name,
-category and pricing but not the link or notes. The subscription itself is another lane's work:
+category, pricing and the official link, but not the notes. The subscription itself is another lane's work:
 `plan_of` is the single place to connect it.
 """
 
@@ -12,7 +12,7 @@ from pathlib import Path
 from app.models.user import User
 
 _FILE = Path(__file__).resolve().parent.parent / "data" / "archive.json"
-LOCKED_FIELDS = ("url", "summary", "use", "licence", "setup")
+LOCKED_FIELDS = ("summary", "use", "licence", "setup")  # the official link stays public
 
 
 @lru_cache

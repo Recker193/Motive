@@ -229,6 +229,13 @@ mood and a type sample. Returns `{image, width, height, document}` (1200×800; t
 Rule violations come back as a 422 that says which rule. MCP: `kit_preview`. Variants use the colour list only for now;
 accent, subaccent, background and ink drive the preview and are visible to agents through `kit_list`.
 
+### Live previews from other apps
+
+`POST /v1/previews {app, name, image}` (base64 PNG/JPEG/WebP) shows a picture in the suite's **Tools > Live previews** tab;
+`GET /v1/previews`, `GET /v1/previews/{id}/image` and `DELETE /v1/previews` read and clear. Same `app` + `name` replaces the
+earlier picture (a live view); newest first, 12 kept in memory. Bridge scripts for Krita, Inkscape and DaVinci Resolve live in
+`bridges/` (see its README for which are tested).
+
 ## 3D spatial understanding
 
 An agent driving Blender through `blender_scene` only gets names and transforms. `engine/src/spatial.rs` turns that
