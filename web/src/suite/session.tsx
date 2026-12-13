@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
-import { apiJson, createProject, login, type Project } from '../lib/api'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { apiJson, createProject, getAuthToken, login, type Project } from '../lib/api'
 
 type Session = {
   projectId: number | null
@@ -12,6 +12,12 @@ type Session = {
 }
 const Ctx = createContext<Session | null>(null)
 
+/** The user's first project, created when they have none. */
+async function findProject(): Promise<number> {
+  const { items } = await apiJson<{ items: Project[] }>('/projects')
+  return items[0]?.id ?? (await createProject({ title: 'My project', description: '' })).id
+}
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [projectId, setProjectId] = useState<number | null>(null)
   const [view, setView] = useState('kits')
@@ -19,8 +25,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => setVersion((v) => v + 1), [])
   const signIn = useCallback(async (user: string, pass: string) => {
     await login(user, pass)
-    const { items } = await apiJson<{ items: Project[] }>('/projects')
-    setProjectId(items[0]?.id ?? (await createProject({ title: 'My project', description: '' })).id)
+    setProjectId(await findProject())
+  }, [])
+  // Already signed in elsewhere in the app (same token): reuse that session instead of asking again.
+  useEffect(() => {
+    if (getAuthToken()) findProject().then(setProjectId, () => undefined) // expired token: sign-in box stays
   }, [])
   const value = useMemo(() => ({ projectId, view, setView, version, refresh, signIn }), [projectId, view, version, refresh, signIn])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

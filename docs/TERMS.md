@@ -15,7 +15,11 @@ Motive is a prototype, not a finished product. Features may change, be unavailab
 - You need an account to save projects and publish work. When you sign up you give a name or artist handle, an email address and a password.
 - The app may be used by people aged 16 or over. Below that age you need the consent of a parent or guardian.
 - The details in your account must be accurate, and your password stays yours: do not share it, and do not use someone else's account without their permission.
-- You can ask us to close your account at any time. After closure we delete your data within the periods set out in the Privacy Policy.
+- You can ask us to close your account at any time by writing to us (there is no self-service delete button yet). After closure we delete your data within the periods set out in the Privacy Policy.
+
+## Plans and the tools archive
+
+The Pro plan unlocks the notes in the tools archive. In this prototype checkout is a demo: no payment is taken and no card details are asked for. The archive links to third-party tools; they are not ours, are used under their own licences and terms, and you install and run them yourself.
 
 ## Your content
 
@@ -36,7 +40,7 @@ Projects are private by default. They become public only when you choose to publ
 
 Motive can help you publish on other platforms, for example Mastodon or Bluesky, using your own account there.
 
-- Publishing happens under your name, with the credentials you provide. The token or app password is used only for that request and is not kept on the server.
+- Publishing happens under your name, with the credentials you provide. The token or app password stays in your browser and is used only for the posts you confirm; it is not kept on our server. Other platforms (for example X or Instagram) are assisted: Motive copies the text and opens their composer, and you post there yourself.
 - Each platform has its own terms, privacy policy and content rules. You are responsible for following them.
 - We cannot guarantee that a post succeeds: the platform may refuse the request, limit your account, or change its API.
 
@@ -62,11 +66,11 @@ Some tools run locally, on the same machine as the app (for example the drawing 
 
 Motive is a hackathon prototype, provided as is. We do not promise a minimum availability, we do not promise that data is kept forever, and we give no warranty of fitness for a particular purpose.
 
-We may stop the service, change features or adjust limits without notice. When a change affects your data, we tell you in the app or by email.
+We may stop the service, change features or adjust limits without notice. When a change affects your data, we tell you in the app.
 
 ## Limitation of liability
 
-To the extent permitted by law, team Darpajuice is not liable for indirect losses, loss of profit or opportunity, or damage arising from the use of a prototype. Our total liability is limited to the amounts you paid for the app, and the app is currently free.
+To the extent permitted by law, team Darpajuice is not liable for indirect losses, loss of profit or opportunity, or damage arising from the use of a prototype. Our total liability is limited to the amounts you paid for the app. The app is currently free; the Pro plan is a demo and no payment is taken.
 
 This limitation does not apply where the law forbids it, for example for personal injury caused by negligence.
 
@@ -86,7 +90,7 @@ These terms are governed by Romanian law, together with applicable European Unio
 
 ## Changes to these terms
 
-We may update these terms when the app changes. The date at the top shows the latest version. For important changes we tell you by email or with a message in the app. If you do not agree with the new terms, you may stop using the app.
+We may update these terms when the app changes. The date at the top shows the latest version. For important changes we tell you with a message in the app. If you do not agree with the new terms, you may stop using the app.
 
 ## Contact
 
