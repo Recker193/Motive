@@ -46,7 +46,7 @@ fn tools() -> Value {
          "inputSchema": {"type": "object", "required": ["render"], "properties": {
             "render": render, "png": {"type": "boolean"},
             "targets": {"type": "array", "maxItems": 8, "items": {"type": "object", "required": ["name", "width", "height"], "properties": {"name": {"type": "string"}, "width": {"type": "integer"}, "height": {"type": "integer"}}}}}}},
-        {"name": "kit_list", "description": "List saved brand kits (id, name, palette of 2-6 colours). poster_variants accepts kit:<id> instead of a palette.", "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "kit_list", "description": "List brand kits: the 7 built-in templates and saved ones (id, name, 3-6 colours with roles main/secondary/tertiary, accent, subaccent, background, ink, mood, style). poster_variants accepts kit:<id> instead of a palette.", "inputSchema": {"type": "object", "properties": {}}},
         {"name": "kit_save", "description": "Create or update a brand kit: a name and 3-6 #rrggbb colours, each with a role: 1-2 main, 2-4 secondary, 0-2 tertiary (roles are derived when omitted). Optional extras: accent, subaccent, background, ink (#rrggbb) and up to 5 mood words. Colours are stored main first. id is made from the name unless given.",
          "inputSchema": {"type": "object", "required": ["name", "palette"], "properties": {"id": {"type": "string"}, "name": {"type": "string"},
             "palette": {"type": "array", "items": {"type": "string"}, "minItems": 3, "maxItems": 6},

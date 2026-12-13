@@ -227,8 +227,10 @@ All rows are validated before any is rendered; a bad row → 422 with `details.r
 ### MCP server (`motive-mcp`, for agents)
 
 `cargo build --release` also builds `engine/target/release/motive-mcp`, an MCP server over stdio with the
-tools `render_poster`, `export_svg`, `animate_poster`, `batch_render`, `poster_variants` and `extract_palette`.
-They take the same JSON as the endpoints above and run the same code (`engine::call`), with no network. Results are written to
+tools `render_poster`, `export_svg`, `animate_poster`, `batch_render`, `poster_variants` and `extract_palette`, plus
+`check_poster`, `resize_poster`, the brand-kit tools (`kit_list`, `kit_save`, `kit_preview`, `kit_delete`, `palette_combine`)
+and the integration tools (`plugin_list`, `plugin_send`). Routes and rules for these are in `engine/README.md`
+(poster check, size pack, kits and previews, plugins, 3D spatial). They take the same JSON as the endpoints above and run the same code (`engine::call`), with no network. Results are written to
 `$MOTIVE_MCP_OUT` (default `./motive-out`); stills are also returned inline as PNG. An `"image"` value
 `"file:/path/to.png"` is read from disk. The repo's `.mcp.json` registers it for Claude Code (build first).
 
@@ -246,6 +248,8 @@ to `127.0.0.1`.
 - Only the documented fields are forwarded (`ops`, and `width`/`height`/`samples`/`engine` for renders). The bridge refuses to
   change or delete objects Motive did not create (`motive=1`), returning 403, which the tool reports as an error.
 - Renders and viewport captures are saved to `$MOTIVE_MCP_OUT` and returned inline as PNG.
+- `blender_spatial`, `blender_place` and `blender_frame` read the live scene (`/v1/scene`) and compute relations, placements and camera
+  framing in the engine; `blender_place` and `blender_frame` return ops for `blender_ops`, they change nothing themselves.
 - Typical agent loop: `blender_status` -> `blender_snapshot` -> `blender_ops` -> `blender_render` (-> `blender_restore` to undo).
 
 ### Reference fixture
