@@ -41,6 +41,14 @@ export function Wordmark({ compact = false }: { compact?: boolean }) {
   );
 }
 
+/** Where the legal documents live in the repository; they are plain Markdown files. */
+const DOCS_URL = "https://github.com/Recker193/Motive/blob/main/docs";
+const LEGAL = [
+  { label: "Terms", file: "TERMS.md" },
+  { label: "Privacy", file: "PRIVACY.md" },
+  { label: "Cookies", file: "COOKIES.md" },
+];
+
 export function PageFooter() {
   return (
     <footer className="mt-12 border-t border-motive-wood/60 pt-5 text-xs text-motive-cream/60">
@@ -48,6 +56,19 @@ export function PageFooter() {
         Motive · HACKSTAGE 2026 · AI-assisted frontend. Concepts come from Claude when an AI key is set,
         otherwise from a labelled local mock; poster renders come from the Rust engine.
       </p>
+      <nav aria-label="Legal" className="mt-3 flex flex-wrap items-center gap-4 font-mono text-[11px] uppercase tracking-[0.14em]">
+        {LEGAL.map(({ label, file }) => (
+          <a
+            key={file}
+            href={`${DOCS_URL}/${file}`}
+            target="_blank"
+            rel="noreferrer"
+            className="transition-colors hover:text-motive-cream"
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
     </footer>
   );
 }

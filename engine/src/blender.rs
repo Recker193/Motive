@@ -23,6 +23,11 @@ pub struct Bridge {
 }
 
 impl Bridge {
+    /// An unauthenticated loopback client for another local service (the running engine).
+    pub fn local(port: u16) -> Self {
+        Bridge { port, token: None }
+    }
+
     /// `MOTIVE_BLENDER_PORT` (default 8788) and `MOTIVE_BLENDER_TOKEN` (from Blender's
     /// N-panel > Motive).
     pub fn from_env() -> Result<Self, String> {

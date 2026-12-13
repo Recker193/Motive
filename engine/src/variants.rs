@@ -219,6 +219,42 @@ fn pick_roles(rng: &mut Rng, palette: &[Rgb]) -> Roles {
     }
 }
 
+/// A kit that names its own page, text and highlight colours fixes the roles: every variant uses
+/// that background and ink, and varies only between the accent and the sub-accent.
+struct KitColours {
+    bg: Rgb,
+    ink: Rgb,
+    accents: Vec<Rgb>,
+}
+
+fn kit_colours(kit: &crate::kits::Kit) -> Option<KitColours> {
+    let bg = parse_hex_color(kit.background.as_deref()?)?;
+    let ink = parse_hex_color(kit.ink.as_deref()?)?;
+    let accents: Vec<Rgb> = [&kit.accent, &kit.subaccent]
+        .into_iter()
+        .flatten()
+        .filter_map(|c| parse_hex_color(c))
+        .filter(|&c| contrast(c, bg) >= 1.6)
+        .collect();
+    // shortcut: a kit whose ink fails 4.5:1 on its own background falls back to random roles
+    // instead of being repaired; the kit editor's preview shows such a kit as unreadable.
+    (!accents.is_empty() && contrast(ink, bg) >= 4.5).then_some(KitColours { bg, ink, accents })
+}
+
+fn roles_for(rng: &mut Rng, palette: &[Rgb], fixed: Option<&KitColours>) -> Roles {
+    let Some(k) = fixed else {
+        return pick_roles(rng, palette);
+    };
+    let accent = k.accents[rng.below(k.accents.len())];
+    let on_accent = best_ink(accent, &[k.bg, k.ink, [255, 255, 255], [0x11, 0x11, 0x11]]);
+    Roles {
+        bg: k.bg,
+        accent,
+        ink: k.ink,
+        on_accent,
+    }
+}
+
 // ---- text fitting ---------------------------------------------------------------
 
 fn width(t: &str, size: f32) -> Result<f32, ApiError> {
@@ -736,6 +772,10 @@ pub(crate) fn run(req: &VariantsRequest) -> Result<VariantsResponse, ApiError> {
     if !(2..=6).contains(&palette_src.len()) {
         return Err(invalid("palette", "palette needs 2 to 6 colours"));
     }
+    let fixed = match (&req.palette, &kit) {
+        (None, Some(k)) => kit_colours(k),
+        _ => None,
+    };
     let palette = palette_src
         .iter()
         .map(|c| {
@@ -763,7 +803,7 @@ pub(crate) fn run(req: &VariantsRequest) -> Result<VariantsResponse, ApiError> {
         let seed = req.seed ^ (index as u64 + 1).wrapping_mul(0xD1B5_4A32_D192_ED03);
         let mut rng = Rng(seed);
         rng.next();
-        let roles = pick_roles(&mut rng, &palette);
+        let roles = roles_for(&mut rng, &palette, fixed.as_ref());
         let layout = order[index % order.len()];
         let mut ctx = Ctx {
             w,

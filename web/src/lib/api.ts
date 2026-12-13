@@ -799,6 +799,9 @@ export const engineCheck = (render: EngineRenderRequest) =>
 export const engineResize = (render: EngineRenderRequest, targets?: { name: string; width: number; height: number }[]) =>
   engineJson<{ sizes: SizedPoster[] }>("/v1/resize", { render, targets, png: true });
 
+export const engineKitApply = (kit: string, render: EngineRenderRequest) =>
+  engineJson<{ render: EngineRenderRequest }>("/v1/kits/apply", { kit, render }).then((r) => r.render);
+
 export const engineKits = () => engineGet<{ kits: BrandKit[] }>("/v1/kits").then((r) => r.kits);
 
 export const enginePlugins = () =>

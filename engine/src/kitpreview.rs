@@ -254,6 +254,74 @@ pub(crate) async fn handle(
         .map(Json)
 }
 
+#[derive(Debug, Deserialize)]
+pub(crate) struct ApplyRequest {
+    kit: String,
+    /// A render document (`width`, `height`, `background`, `layers`).
+    render: Value,
+}
+
+/// Recolour a document from a kit: page, text and shapes. Images, gradients and every other
+/// property are left alone. Shapes take the main then secondary colours in turn.
+pub(crate) fn apply_json(req: &ApplyRequest) -> Result<Value, ApiError> {
+    let mut kit = kits::get(&req.kit)?;
+    if kits::normalise(&mut kit).is_err() {
+        kit.roles.clear();
+        kits::normalise(&mut kit)?;
+    }
+    let fills: Vec<&String> = kit
+        .palette
+        .iter()
+        .zip(&kit.roles)
+        .filter(|(_, r)| *r != "tertiary")
+        .map(|(c, _)| c)
+        .collect();
+    let ink = kit
+        .ink
+        .clone()
+        .unwrap_or_else(|| kit.palette[kit.palette.len() - 1].clone());
+    let mut doc = req.render.clone();
+    if !doc["layers"].is_array() {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_INPUT",
+            "render needs a layers array",
+        ));
+    }
+    doc["background"] = json!(
+        kit.background
+            .clone()
+            .unwrap_or_else(|| kit.palette[0].clone())
+    );
+    let mut n = 0;
+    for l in doc["layers"].as_array_mut().into_iter().flatten() {
+        match l["type"].as_str() {
+            Some("text") => l["color"] = json!(ink),
+            Some("shape") if l.get("gradient").is_none_or(Value::is_null) => {
+                l["color"] = json!(fills[n % fills.len()]);
+                n += 1;
+            }
+            _ => {}
+        }
+    }
+    let parsed: RenderRequest = serde_json::from_value(doc.clone()).map_err(|e| {
+        ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_INPUT",
+            format!("render is not a valid document: {e}"),
+        )
+    })?;
+    validate_render_request(&parsed)?;
+    Ok(json!({"render": doc, "kit": {"id": kit.id, "name": kit.name}}))
+}
+
+pub(crate) async fn handle_apply(
+    p: Result<Json<ApplyRequest>, JsonRejection>,
+) -> Result<Json<Value>, ApiError> {
+    let Json(req) = p.map_err(map_json_rejection)?;
+    apply_json(&req).map(Json)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -290,6 +358,46 @@ mod tests {
                 "{id}"
             );
         }
+    }
+
+    #[test]
+    fn apply_recolours_page_text_and_plain_shapes_only() {
+        let doc = json!({"width": 200, "height": 100, "background": "#ffffff", "layers": [
+            {"type": "shape", "shape": "rect", "x": 0, "y": 0, "w": 50, "h": 50, "color": "#123456"},
+            {"type": "shape", "shape": "rect", "x": 0, "y": 0, "w": 50, "h": 50, "color": "#123456",
+             "gradient": {"from": "#000000", "to": "#ffffff", "angle": 0}},
+            {"type": "text", "text": "Hi", "x": 5, "y": 5, "size": 20, "color": "#000000"}]});
+        let out = apply_json(&ApplyRequest {
+            kit: "neon-club".into(),
+            render: doc.clone(),
+        })
+        .unwrap();
+        let r = &out["render"];
+        assert_eq!(r["background"], "#0B0D1A");
+        assert_eq!(
+            r["layers"][0]["color"], "#FF3CAC",
+            "first shape takes the first main colour"
+        );
+        assert_eq!(
+            r["layers"][1]["color"], "#123456",
+            "gradient shape untouched"
+        );
+        assert_eq!(r["layers"][2]["color"], "#F5F5F5");
+        assert_eq!(doc["background"], "#ffffff", "input is not modified");
+        assert!(
+            apply_json(&ApplyRequest {
+                kit: "nope".into(),
+                render: doc
+            })
+            .is_err()
+        );
+        assert!(
+            apply_json(&ApplyRequest {
+                kit: "neon-club".into(),
+                render: json!({"width": 1})
+            })
+            .is_err()
+        );
     }
 
     #[test]

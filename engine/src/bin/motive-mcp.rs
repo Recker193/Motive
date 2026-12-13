@@ -53,6 +53,10 @@ fn tools() -> Value {
             "roles": {"type": "array", "items": {"type": "string", "enum": ["main", "secondary", "tertiary"]}, "description": "one per colour"},
             "accent": {"type": "string"}, "subaccent": {"type": "string"}, "background": {"type": "string"}, "ink": {"type": "string"},
             "mood": {"type": "array", "items": {"type": "string"}, "maxItems": 5}}}},
+        {"name": "kit_apply", "description": "Recolour a poster document from a kit: page, text and plain shapes (images and gradients stay). Returns the new document in `render`; pass it to render_poster. Input: kit (id) and render (the document).",
+         "inputSchema": {"type": "object", "required": ["kit", "render"], "properties": {"kit": {"type": "string"}, "render": {"type": "object"}}}},
+        {"name": "preview_push", "description": "Show a picture in the creative suite's Live previews tab (needs the engine server running on 127.0.0.1:$MOTIVE_ENGINE_PORT, default 8787). image: file:/path or base64. The same app+name replaces the earlier preview.",
+         "inputSchema": {"type": "object", "required": ["app", "image"], "properties": {"app": {"type": "string"}, "name": {"type": "string"}, "image": {"type": "string", "description": "file:/path/to.png or base64"}}}},
         {"name": "kit_preview", "description": "Draw a brand board PNG for a kit: colour blocks sized by role with hex labels, a mock poster, accent and sub-accent chips, background, ink, mood and a type sample. Give kit (a saved or template id) or draft (an unsaved kit with name, palette, roles?, accent?, ...).",
          "inputSchema": {"type": "object", "properties": {"kit": {"type": "string"}, "draft": {"type": "object"}}}},
         {"name": "kit_delete", "description": "Delete a brand kit by id.", "inputSchema": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}},
@@ -206,6 +210,20 @@ fn call_tool(name: &str, mut args: Value) -> Result<Vec<Value>, String> {
         return blender_tool(name, &args);
     }
     inline_files(&mut args)?;
+    if name == "preview_push" {
+        // The previews live in the running engine server, not in this process: go over loopback.
+        let port = std::env::var("MOTIVE_ENGINE_PORT")
+            .ok()
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(8787);
+        let (status, body) = engine::blender::Bridge::local(port)
+            .request("POST", "/v1/previews", Some(&args), false)
+            .map_err(|e| format!("engine server not reachable on port {port} (start it with `cargo run --release`): {e}"))?;
+        if status >= 400 {
+            return Err(format!("engine error {status}: {body}"));
+        }
+        return Ok(vec![json!({"type": "text", "text": body.to_string()})]);
+    }
     let endpoint = match name {
         "render_poster" => "render",
         "export_svg" => "svg",
@@ -218,6 +236,7 @@ fn call_tool(name: &str, mut args: Value) -> Result<Vec<Value>, String> {
         "kit_list" => "kits",
         "kit_save" => "kit_save",
         "kit_preview" => "kit_preview",
+        "kit_apply" => "kit_apply",
         "kit_delete" => "kit_delete",
         "palette_combine" => "combine",
         "plugin_list" => "plugins",
@@ -313,7 +332,8 @@ fn call_tool(name: &str, mut args: Value) -> Result<Vec<Value>, String> {
                 png(&out["image"]),
             ]
         }
-        "check" | "kits" | "kit_save" | "kit_delete" | "combine" | "plugins" | "plugin_send" => {
+        "check" | "kits" | "kit_apply" | "kit_save" | "kit_delete" | "combine" | "plugins"
+        | "plugin_send" => {
             vec![text(out.to_string())]
         }
         _ => vec![text(out["colors"].to_string())],

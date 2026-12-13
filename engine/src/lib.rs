@@ -58,6 +58,7 @@ pub fn app() -> Router {
         .route("/v1/kits", get(kits::list).post(kits::create))
         .route("/v1/kits/combine", post(kits::combine))
         .route("/v1/kits/preview", post(kitpreview::handle))
+        .route("/v1/kits/apply", post(kitpreview::handle_apply))
         .route("/v1/kits/{id}", delete(kits::remove))
         .route("/v1/spatial", post(spatial::handle))
         .route("/v1/spatial/place", post(spatial::handle_place))
@@ -288,6 +289,7 @@ pub fn call(endpoint: &str, body: Value) -> Result<Value, (u16, Value)> {
         "check" => parse(body).and_then(|r| check::run(&r)),
         "resize" => parse(body).and_then(|r| resize::run(&r)),
         "kits" => kits::list_json(),
+        "kit_apply" => parse(body).and_then(|r| kitpreview::apply_json(&r)),
         "kit_preview" => parse(body).and_then(|r| kitpreview::run(&r)),
         "kit_save" => parse(body).and_then(kits::save_json),
         "kit_delete" => kits::delete_json(body["id"].as_str().unwrap_or_default()),

@@ -178,6 +178,8 @@ fn mcp_server_lists_tools_and_renders_to_a_file() {
             "resize_poster",
             "kit_list",
             "kit_save",
+            "kit_apply",
+            "preview_push",
             "kit_preview",
             "kit_delete",
             "palette_combine",
@@ -464,6 +466,7 @@ fn fake_bridge(connections: usize) -> (u16, Seen, std::thread::JoinHandle<()>) {
                     json!({"objects": [{"name": "Cube", "type": "MESH", "kind": "cube", "motive": true,
                         "location": [0.0, 0.0, 1.0], "rotation_deg": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0]}]}),
                 ),
+                "/v1/previews" => (200, json!({"id": 1, "app": "krita"})),
                 "/v1/ops" if body.contains("Foreign") => {
                     (403, json!({"error": "not owned by Motive"}))
                 }
@@ -762,6 +765,35 @@ async fn template_kit_limits_variant_layouts_and_lists_first() {
     assert_eq!(kits["kits"][0]["builtin"], true);
 }
 
+#[tokio::test]
+async fn kit_with_page_and_ink_colours_fixes_them_for_every_variant() {
+    let (status, body) = post(
+        "/v1/variants",
+        json!({"title": "Hello", "kit": "neon-club", "count": 6, "render": false}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    for v in body["variants"].as_array().unwrap() {
+        assert_eq!(
+            v["document"]["background"], "#0B0D1A",
+            "page colour is the kit's"
+        );
+    }
+    // an explicit palette still wins over the kit
+    let (_, body) = post(
+        "/v1/variants",
+        json!({"title": "Hello", "kit": "neon-club", "palette": ["#ffffff", "#000000"], "count": 3, "render": false}),
+    )
+    .await;
+    assert!(
+        body["variants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v["document"]["background"] != "#0B0D1A")
+    );
+}
+
 #[test]
 fn spatial_tools_read_the_live_scene_and_return_ready_ops() {
     let (port, _seen, bridge) = fake_bridge(3);
@@ -818,4 +850,40 @@ async fn spatial_route_validates_input() {
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+}
+
+#[test]
+fn mcp_preview_push_goes_to_the_running_engine_and_kit_apply_recolours() {
+    let (port, seen, bridge) = fake_bridge(1);
+    let mut mcp = Mcp::start(&[("MOTIVE_ENGINE_PORT", port.to_string())]);
+    let pushed = mcp.call(
+        "preview_push",
+        json!({"app": "krita", "name": "doc", "image": "aGk="}),
+    );
+    assert_eq!(pushed["result"]["isError"], false, "{pushed}");
+    bridge.join().unwrap();
+    let log = seen.lock().unwrap();
+    assert_eq!(
+        (log[0].0.as_str(), log[0].1.as_str()),
+        ("POST", "/v1/previews")
+    );
+    assert!(log[0].4.contains("\"app\":\"krita\""), "{}", log[0].4);
+    drop(log);
+
+    let doc = json!({"width": 100, "height": 100, "background": "#ffffff",
+        "layers": [{"type": "text", "text": "A", "x": 1, "y": 1, "size": 20, "color": "#000000"}]});
+    let applied = mcp.call("kit_apply", json!({"kit": "neon-club", "render": doc}));
+    let text = applied["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.contains("#0B0D1A") && text.contains("#F5F5F5"),
+        "{text}"
+    );
+    let bad = mcp.call("kit_apply", json!({"kit": "nope", "render": doc}));
+    assert_eq!(bad["result"]["isError"], true);
+
+    // no engine server on that port: a clear error, not a hang
+    let mut off = Mcp::start(&[("MOTIVE_ENGINE_PORT", "9".into())]);
+    let r = off.call("preview_push", json!({"app": "krita", "image": "aGk="}));
+    assert_eq!(r["result"]["isError"], true);
+    assert!(r.to_string().contains("not reachable"), "{r}");
 }

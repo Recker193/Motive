@@ -226,8 +226,9 @@ colour; omitted roles are derived, and colours are stored main first). Beyond th
 above. `POST /v1/kits/preview {kit: "<id>"}` or `{draft: {...}}` (an unsaved kit, for live editing) draws a brand board:
 colour blocks sized by role with hex labels, a mock poster made from the kit, accent/sub-accent chips, background, ink,
 mood and a type sample. Returns `{image, width, height, document}` (1200×800; the document is an ordinary layer stack).
-Rule violations come back as a 422 that says which rule. MCP: `kit_preview`. Variants use the colour list only for now;
-accent, subaccent, background and ink drive the preview and are visible to agents through `kit_list`.
+Rule violations come back as a 422 that says which rule. MCP: `kit_preview`. A kit that names its `background` and `ink` (all templates do) also fixes them for `/v1/variants`: every variant keeps that
+page and text colour and alternates the accent and sub-accent; an explicit `palette` still wins. `POST /v1/kits/apply {kit, render}`
+(MCP `kit_apply`) recolours a document from a kit: page, text and plain shapes, leaving images and gradients.
 
 ### Live previews from other apps
 

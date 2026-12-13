@@ -488,6 +488,7 @@ This project follows HACKSTAGE 2026 compliance expectations (per team kit / even
 - `Hackstage backend Freebuff/backend/README.md`: backend setup, demo data, PostgreSQL/S3 switch
 - `web/README.md`, `web/docs/adr/0001-frontend-stack.md`: frontend stack and decisions
 - `delivery/DISCLOSURE_LOG.md`: disclosure log
+- `docs/TERMS.md`, `docs/PRIVACY.md`, `docs/COOKIES.md`: terms of use, privacy policy and cookie policy, linked from the app footer
 - Starter kit (external): `README_START_HERE.md`, `docs/HACKATHON_MODE.md`, `docs/BRANCH_MODEL.md`, `docs/DEMO_AND_SUBMISSION.md`, `docs/SECURITY_POLICY.md`, `docs/IP_AND_PROJECT_SEPARATION.md`
 
 ## License / third-party notice

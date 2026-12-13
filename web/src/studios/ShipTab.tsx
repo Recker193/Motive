@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  engineCheck, engineKits, enginePluginSend, enginePlugins, engineResize,
+  engineCheck, engineKitApply, engineKits, enginePluginSend, enginePlugins, engineResize,
   type BrandKit, type EngineRenderRequest, type PosterIssue, type SizedPoster,
 } from "../lib/api";
 
@@ -8,24 +8,6 @@ type SetDoc = (fn: (d: EngineRenderRequest) => EngineRenderRequest) => void;
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const btn = "rounded border border-black/20 px-3 py-1 text-sm hover:bg-black/5 disabled:opacity-50";
-
-/** Recolour a document from a kit: page, text and shapes. Images and gradients are left alone. */
-export function applyKit(d: EngineRenderRequest, kit: BrandKit): EngineRenderRequest {
-  const roles = kit.roles ?? [];
-  const pick = (role: string) => kit.palette.filter((_, i) => roles[i] === role);
-  const fills = [...pick("main"), ...pick("secondary")];
-  const ink = kit.ink ?? kit.palette[kit.palette.length - 1];
-  let n = 0;
-  return {
-    ...d,
-    background: kit.background ?? kit.palette[0],
-    layers: d.layers.map((l) => {
-      if (l.type === "text") return { ...l, color: ink };
-      if (l.type === "shape" && !l.gradient) return { ...l, color: fills[n++ % Math.max(fills.length, 1)] ?? l.color };
-      return l;
-    }),
-  };
-}
 
 /** Poster check, size pack, kit colours and send-to-plugin for the current 2D document. */
 export default function ShipTab({ doc, setDoc }: { doc: EngineRenderRequest; setDoc: SetDoc }) {
@@ -69,7 +51,7 @@ export default function ShipTab({ doc, setDoc }: { doc: EngineRenderRequest; set
         <p className="text-sm opacity-70">Recolour this poster from a kit: page, text and shapes.</p>
         <div className="flex flex-wrap gap-2">
           {kits.map((k) => (
-            <button key={k.id} className={btn} title={k.name} onClick={() => { setDoc((d) => applyKit(d, k)); setIssues(null); }}>
+            <button key={k.id} className={btn} title={k.name} onClick={() => run("kit", async () => { const next = await engineKitApply(k.id, doc); setDoc(() => next); setIssues(null); })}>
               <span className="mr-1 inline-flex">{k.palette.map((c, i) => <span key={i} style={{ background: c }} className="inline-block size-3" />)}</span>{k.name}
             </button>
           ))}
