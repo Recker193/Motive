@@ -147,6 +147,7 @@ export function GlobalMediaPage() {
               aria-hidden="true"
             />
             <Input
+              type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search filenames, tags, categories, or projects..."

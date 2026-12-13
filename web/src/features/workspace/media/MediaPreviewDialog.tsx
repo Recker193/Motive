@@ -1,17 +1,20 @@
 import { SlidersHorizontal } from 'lucide-react'
 import { Dialog, Badge, Button } from '@/components/ui'
 import { formatDate } from '@/lib/format'
-import type { MediaAsset } from '../types'
+import type { MediaAsset, TimelineClip } from '../types'
 import { formatBytes, formatDuration, getAssetTypeMeta } from './mediaUtils'
 
 interface MediaPreviewDialogProps {
   asset: MediaAsset | null
+  /** Clips on this project's timeline that reference the asset. */
+  linkedClips?: TimelineClip[]
   onClose: () => void
   onAddToTimeline?: (asset: MediaAsset) => void
 }
 
 export function MediaPreviewDialog({
   asset,
+  linkedClips = [],
   onClose,
   onAddToTimeline,
 }: MediaPreviewDialogProps) {
@@ -94,6 +97,25 @@ export function MediaPreviewDialog({
             <p className="text-ink-muted">{formatDate(new Date(asset.createdAt).toISOString())}</p>
           </div>
         </div>
+
+        {linkedClips.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-line bg-panel/60 p-4">
+            <p className="eyebrow">Used in {linkedClips.length} timeline clip{linkedClips.length === 1 ? '' : 's'}</p>
+            <ul className="space-y-1.5">
+              {linkedClips.map((clip) => (
+                <li
+                  key={clip.id}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-line bg-card px-3 py-2 text-sm"
+                >
+                  <span className="min-w-0 truncate text-ink-strong">{clip.title}</span>
+                  <span className="shrink-0 font-mono text-xs text-ink-muted">
+                    {clip.startSec}s · {clip.durationSec}s
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {asset.tags.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">

@@ -7,6 +7,8 @@ import { formatBytes, formatDuration, getAssetTypeMeta } from './mediaUtils'
 
 interface MediaAssetCardProps {
   asset: MediaAsset
+  /** Number of timeline clips that reference this asset. */
+  usageCount: number
   view: 'grid' | 'list'
   selected: boolean
   onToggleSelect: () => void
@@ -18,6 +20,7 @@ interface MediaAssetCardProps {
 
 export function MediaAssetCard({
   asset,
+  usageCount,
   view,
   selected,
   onToggleSelect,
@@ -98,6 +101,9 @@ export function MediaAssetCard({
             {asset.category} · {formatBytes(asset.sizeBytes)}
             {asset.durationSec ? ` · ${formatDuration(asset.durationSec)}` : ''}
             {asset.dimensions ? ` · ${asset.dimensions}` : ''}
+            {usageCount > 0
+              ? ` · on timeline ×${usageCount}`
+              : ''}
           </p>
         </button>
 
@@ -203,6 +209,11 @@ export function MediaAssetCard({
           {asset.name}
         </h3>
         <p className="truncate text-xs text-ink-muted mt-0.5">{asset.category}</p>
+        {usageCount > 0 && (
+          <p className="mt-1 font-mono text-[0.6875rem] text-accent-ink">
+            Used in {usageCount} timeline clip{usageCount === 1 ? '' : 's'}
+          </p>
+        )}
       </button>
     </SpatialCard>
   )

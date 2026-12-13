@@ -35,6 +35,7 @@ export function ScriptEditorPage() {
   const [history, setHistory] = useState<string[]>([activeDoc?.content ?? ''])
   const [historyIndex, setHistoryIndex] = useState(0)
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null)
+  const [scriptQuery, setScriptQuery] = useState('')
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
@@ -51,6 +52,12 @@ export function ScriptEditorPage() {
     if (!activeDoc) return []
     return data.workflowItems.filter((item) => item.scriptId === activeDoc.id)
   }, [activeDoc, data.workflowItems])
+
+  const visibleScripts = useMemo(() => {
+    const query = scriptQuery.trim().toLowerCase()
+    if (!query) return data.scripts
+    return data.scripts.filter((doc) => doc.title.toLowerCase().includes(query))
+  }, [data.scripts, scriptQuery])
 
   const isDirty = Boolean(
     activeDoc && (draftTitle !== activeDoc.title || draftContent !== activeDoc.content),
@@ -210,8 +217,20 @@ export function ScriptEditorPage() {
               New
             </Button>
           </div>
+          {data.scripts.length > 1 && (
+            <Input
+              value={scriptQuery}
+              onChange={(event) => setScriptQuery(event.target.value)}
+              placeholder="Find a script..."
+              aria-label="Search scripts"
+              className="h-9 text-xs"
+            />
+          )}
+          {visibleScripts.length === 0 && (
+            <p className="text-xs text-ink-muted">No script title matches “{scriptQuery}”.</p>
+          )}
           <ul className="space-y-1">
-            {data.scripts.map((doc) => {
+            {visibleScripts.map((doc) => {
               const isActive = doc.id === activeDoc?.id
               return (
                 <li key={doc.id}>
