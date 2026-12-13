@@ -35,6 +35,15 @@ Import the repo in Vercel with **Root Directory** `web`. Edit the two hostnames 
 (`<api-app>.fly.dev`, `<engine-app>.fly.dev`). The web app calls `/api` and `/engine` on its own origin and Vercel rewrites them,
 so no browser CORS setup is needed.
 
+## First-time data (do once, after the first backend deploy)
+A new hosted database has no subscription plans, so the Pro checkout fails until they exist. Create them (plans only, no demo user):
+
+```sh
+fly ssh console -a <api-app> -C "python seed_plans.py"
+```
+
+Do **not** run `seed.py` on a public deployment: it also creates the `demo` user with a published password. Redeploy the backend first if the app was deployed before `seed_plans.py` existed.
+
 ## Deploying from GitHub (optional)
 Actions > **Deploy to Fly.io** > Run workflow (manual only, never on push). Add the repository secret `FLY_API_TOKEN`
 (`fly tokens create deploy`) first. Vercel deploys on every push to `main` once the repo is imported there.

@@ -7,6 +7,7 @@ Rust engine (`/engine/...` from the web app); *backend* routes are on the FastAP
 
 | Page | Path | What is there |
 |---|---|---|
+| Sign up, log in | `/signup`, `/login` | Create an account or sign in; both land in `/app`. Buttons on the landing page |
 | Creative suite | `/app/suite` | The 2D, 3D, Video, Music, Promo, Publish and Settings apps. 2D has three tabs: **Design**, **Colour & Motion**, **Check & Ship** |
 | Kits, files & chat | `/app/tools` | Brand-kit editor with live preview, file organiser, tasks, live previews, integrations; quick drop, reminders and the chat dock on every tab |
 | Tools archive | `/app/archive` | Searchable list of open-source and paid creative tools; Pro entries unlock with a subscription |

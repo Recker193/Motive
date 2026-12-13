@@ -312,6 +312,15 @@ export async function login(username: string, password: string): Promise<LoginRe
   return response;
 }
 
+export async function register(input: {
+  username: string;
+  email: string;
+  password: string;
+  display_name?: string;
+}): Promise<void> {
+  await apiJson<unknown>("/auth/register", { method: "POST", json: input });
+}
+
 /** Permanently deletes the signed-in account and all its data (password re-checked server-side). */
 export async function deleteAccount(password: string): Promise<void> {
   await apiJson<void>("/users/me", { method: "DELETE", json: { password } });

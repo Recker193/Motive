@@ -116,6 +116,15 @@ export function LandingPage() {
             >
               See how it works
             </a>
+            <Link
+              to="/login"
+              className="hidden sm:inline-flex text-sm font-medium text-ink-muted hover:text-ink-strong transition-colors"
+            >
+              Log in
+            </Link>
+            <Link to="/signup" className={buttonClasses({ variant: 'secondary', size: 'sm' })}>
+              Sign up
+            </Link>
             <Link to="/app" className={buttonClasses({ variant: 'primary', size: 'sm' })}>
               Open Motive
               <ArrowRight className="size-4" aria-hidden="true" />
@@ -146,6 +155,9 @@ export function LandingPage() {
                 <Link to="/app" className={buttonClasses({ variant: 'primary', size: 'lg' })}>
                   Explore Motive
                   <ArrowRight className="size-4" aria-hidden="true" />
+                </Link>
+                <Link to="/signup" className={buttonClasses({ variant: 'secondary', size: 'lg' })}>
+                  Sign up free
                 </Link>
                 <a
                   href="#walkthrough"
