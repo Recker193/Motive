@@ -238,7 +238,7 @@ export function LandingPage() {
                 </div>
 
                 <div className="pt-2 border-t border-line flex items-center justify-between text-xs">
-                  <span className="font-mono text-ink-muted">Local workspace · No sign-in required</span>
+                  <span className="font-mono text-ink-muted">Demo workspace · Free account</span>
                   <Link
                     to="/app"
                     className="inline-flex items-center gap-1 font-semibold text-accent-ink hover:text-ink-strong transition-colors"

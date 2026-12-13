@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { getPlans, getSubscription, checkoutSubscription, cancelSubscription, type Plan, type Subscription } from '@/lib/api'
+import { getPlans, getSubscription, checkoutSubscription, cancelSubscription, getAuthToken, type Plan, type Subscription } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { PageLoading } from '@/components/ui'
 
@@ -13,9 +13,9 @@ export function PricingPage() {
   useEffect(() => {
     async function loadData() {
       try {
-        const [plansData, subData] = await Promise.all([getPlans(), getSubscription()])
-        setPlans(plansData)
-        setSubscription(subData)
+        setPlans(await getPlans())
+        // Plans are public; the current subscription needs a signed-in user.
+        if (getAuthToken()) setSubscription(await getSubscription())
       } catch (error) {
         console.error('Failed to load subscription data:', error)
       } finally {
@@ -64,7 +64,7 @@ export function PricingPage() {
         <h1 className="text-3xl font-bold mb-2">{t('navPricing')}</h1>
         {subscription && subscription.status === 'active' && (
           <div className="flex items-center gap-4 text-sm">
-            <span className="text-gray-600">{t('currentPlan')}: </span>
+            <span className="text-ink-muted">{t('currentPlan')}: </span>
             <span className="font-semibold">
               {subscription.plan.display_name} ({t('subscription')} {t('active').toLowerCase()})
             </span>
@@ -72,7 +72,7 @@ export function PricingPage() {
               <button
                 onClick={handleCancel}
                 disabled={processing}
-                className="text-red-600 hover:text-red-700 disabled:opacity-50"
+                className="text-danger disabled:opacity-50"
               >
                 {t('cancelSubscription')}
               </button>
@@ -80,6 +80,10 @@ export function PricingPage() {
           </div>
         )}
       </div>
+
+      {plans.length === 0 && (
+        <p className="text-ink-muted">Plans are not available right now. You can still use the free apps.</p>
+      )}
 
       <div className="grid md:grid-cols-2 gap-8">
         {plans.map((plan) => {
@@ -90,22 +94,22 @@ export function PricingPage() {
             <div
               key={plan.id}
               className={`border rounded-lg p-6 ${
-                isPro ? 'border-blue-500 shadow-lg' : 'border-gray-200'
+                isPro ? 'border-accent bg-card shadow-lg' : 'border-line bg-card'
               }`}
             >
               <div className="mb-4">
                 <h2 className="text-2xl font-bold mb-2">{plan.display_name}</h2>
                 <div className="text-4xl font-bold mb-1">
                   ${(plan.price_monthly / 100).toFixed(2)}
-                  <span className="text-lg font-normal text-gray-600">{t('perMonth')}</span>
+                  <span className="text-lg font-normal text-ink-muted">{t('perMonth')}</span>
                 </div>
-                <p className="text-gray-600">{t('monthly')}</p>
+                <p className="text-ink-muted">{t('monthly')}</p>
               </div>
 
               <ul className="mb-6 space-y-2">
                 {plan.features.map((feature, index) => (
                   <li key={index} className="flex items-start">
-                    <span className="text-green-500 mr-2">✓</span>
+                    <span className="text-success mr-2">✓</span>
                     <span>{feature}</span>
                   </li>
                 ))}
@@ -116,8 +120,8 @@ export function PricingPage() {
                 disabled={processing || isCurrentPlan}
                 className={`w-full py-3 px-4 rounded-lg font-semibold ${
                   isPro
-                    ? 'bg-blue-600 text-white hover:bg-blue-700 disabled:bg-gray-300'
-                    : 'bg-gray-200 text-gray-800 hover:bg-gray-300 disabled:bg-gray-100'
+                    ? 'bg-accent text-accent-contrast hover:bg-accent-strong'
+                    : 'bg-sunken text-ink-strong'
                 } disabled:opacity-50 disabled:cursor-not-allowed`}
               >
                 {isCurrentPlan
@@ -128,7 +132,7 @@ export function PricingPage() {
               </button>
 
               {isPro && !isCurrentPlan && (
-                <p className="text-xs text-gray-500 mt-2 text-center">
+                <p className="text-xs text-ink-muted mt-2 text-center">
                   Demo checkout: no payment required
                 </p>
               )}

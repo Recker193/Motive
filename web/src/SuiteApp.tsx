@@ -1,5 +1,6 @@
 import { AiKeyStatus } from "./suite/AiKeyStatus";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   ApiError,
   ENGINE_BASE_URL,
@@ -308,8 +309,9 @@ export default function SuiteApp({
       live = false;
     };
   }, []);
-  const [username, setUsername] = useState("demo");
-  const [password, setPassword] = useState("demo1234");
+  // The seeded demo account exists only on a local stack (scripts/dev), never on a public deployment.
+  const [username, setUsername] = useState(import.meta.env.DEV ? "demo" : "");
+  const [password, setPassword] = useState(import.meta.env.DEV ? "demo1234" : "");
   const [signingIn, setSigningIn] = useState(false);
 
   /* ------------------------------------------------------------- flow */
@@ -814,7 +816,12 @@ export default function SuiteApp({
             <section className={CHROME.panel}>
               <h2 className="text-lg font-bold text-motive-tangerine">Welcome back</h2>
               <p className={`mt-1 mb-4 text-sm ${CHROME.muted}`}>
-                Pick up where you left off. The demo studio account is filled in for you, and you only sign in once per tab.
+                {import.meta.env.DEV
+                  ? "Pick up where you left off. The demo studio account is filled in for you, and you only sign in once per tab."
+                  : "Sign in with your Motive account. You only sign in once per tab."}{" "}
+                <Link to="/signup" className="font-semibold text-accent-ink underline">
+                  Create a free account
+                </Link>
               </p>
               <form
                 className="space-y-4"
