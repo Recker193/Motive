@@ -20,11 +20,17 @@ def test_free_viewer_sees_pro_entries_locked(client: TestClient) -> None:
     assert runway["name"] == "Runway" and runway["pricing"] == "freemium"  # still listed
 
 
-def test_pro_viewer_sees_everything(client: TestClient, monkeypatch) -> None:
-    monkeypatch.setattr(archive, "plan_of", lambda user: "pro")
-    body = client.get(API).json()
+def test_pro_subscription_unlocks_and_cancel_locks_again(client: TestClient, make_user) -> None:
+    h = make_user("alice")["headers"]
+    assert client.get(API, headers=h).json()["plan"] == "free"  # signed in but not subscribed
+    pro = next(p for p in client.get("/api/v1/plans").json() if p["name"] == "pro")
+    assert client.post("/api/v1/subscription/checkout", json={"plan_id": pro["id"]}, headers=h).status_code == 201
+    body = client.get(API, headers=h).json()
     assert body["plan"] == "pro" and not any(t["locked"] for t in body["tools"])
-    assert next(t for t in body["tools"] if t["id"] == "runway")["url"]
+    assert next(t for t in body["tools"] if t["id"] == "runway")["summary"]
+    assert client.get(API).json()["plan"] == "free"  # anonymous stays locked
+    assert client.post("/api/v1/subscription/cancel", headers=h).status_code == 200
+    assert client.get(API, headers=h).json()["plan"] == "free"
 
 
 def test_filters_and_data_sanity(client: TestClient) -> None:

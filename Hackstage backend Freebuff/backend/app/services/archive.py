@@ -1,15 +1,18 @@
 """The tools archive: open-source and paid creative tools in one list.
 
 Entries marked tier "pro" are only shown in full to a Pro subscriber; everyone else sees name,
-category, pricing and the official link, but not the notes. The subscription itself is another lane's work:
-`plan_of` is the single place to connect it.
+category, pricing and the official link, but not the notes. The plan comes from the subscription
+service (`is_pro_user`).
 """
 
 import json
 from functools import lru_cache
 from pathlib import Path
 
+from sqlalchemy.orm import Session
+
 from app.models.user import User
+from app.services.subscription import is_pro_user
 
 _FILE = Path(__file__).resolve().parent.parent / "data" / "archive.json"
 LOCKED_FIELDS = ("summary", "use", "licence", "setup")  # the official link stays public
@@ -20,15 +23,15 @@ def _load() -> dict:
     return json.loads(_FILE.read_text(encoding="utf-8"))
 
 
-def plan_of(user: User | None) -> str:
-    # shortcut: no subscription exists yet, so everyone is "free"; return the user's plan here
-    # once the subscription lane lands (and drop the stub test).
-    return "free"
+def plan_of(db: Session, user: User | None) -> str:
+    return "pro" if user is not None and is_pro_user(db, user) else "free"
 
 
-def listing(user: User | None, q: str = "", pricing: str = "", category: str = "") -> dict:
+def listing(
+    db: Session, user: User | None, q: str = "", pricing: str = "", category: str = ""
+) -> dict:
     data = _load()
-    pro = plan_of(user) == "pro"
+    pro = plan_of(db, user) == "pro"
     needle = q.strip().lower()
     out = []
     for tool in data["tools"]:
