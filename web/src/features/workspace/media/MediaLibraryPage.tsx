@@ -5,7 +5,6 @@ import {
   LayoutGrid,
   List,
   Plus,
-  RefreshCw,
   Search,
   Trash2,
   X,
@@ -16,7 +15,6 @@ import {
   Input,
   SegmentedControl,
   Select,
-  Skeleton,
 } from '@/components/ui'
 import { useToast } from '@/providers/ToastProvider'
 import { useWorkspace } from '../WorkspaceProvider'
@@ -56,7 +54,6 @@ export function MediaLibraryPage() {
   const [sortBy, setSortBy] = useState<'newest' | 'name' | 'size' | 'type'>('newest')
   const [view, setView] = useState<'grid' | 'list'>('grid')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [isRefreshing, setIsRefreshing] = useState(false)
 
   const assetParamId = searchParams.get('asset')
   const previewAsset = data.assets.find((a) => a.id === assetParamId) ?? null
@@ -148,11 +145,16 @@ export function MediaLibraryPage() {
     })
   }
 
-  const handleSimulatedRefresh = () => {
-    setIsRefreshing(true)
-    window.setTimeout(() => {
-      setIsRefreshing(false)
-    }, 450)
+  const handleCopyName = async (asset: MediaAsset) => {
+    try {
+      await navigator.clipboard.writeText(asset.name)
+      toast('Filename copied', { description: asset.name })
+    } catch {
+      toast('Could not copy filename', {
+        description: 'This browser blocked clipboard access.',
+        tone: 'warning',
+      })
+    }
   }
 
   return (
@@ -212,15 +214,6 @@ export function MediaLibraryPage() {
             options={VIEW_OPTIONS}
             onChange={(v) => setView(v as 'grid' | 'list')}
           />
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleSimulatedRefresh}
-            aria-label="Simulate media refresh"
-          >
-            <RefreshCw className={`size-4 ${isRefreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
-            Refresh
-          </Button>
           <Button variant="primary" size="sm" onClick={handlePrototypeAdd}>
             <Plus className="size-4" aria-hidden="true" />
             Add mock asset
@@ -248,20 +241,7 @@ export function MediaLibraryPage() {
       )}
 
       {/* Content Area */}
-      {isRefreshing ? (
-        <div
-          aria-label="Loading media assets"
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
-        >
-          {Array.from({ length: 6 }).map((_, idx) => (
-            <div key={idx} className="rounded-card border border-line bg-card p-4 space-y-3">
-              <Skeleton className="h-32 w-full rounded-xl" />
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-4 w-3/4" />
-            </div>
-          ))}
-        </div>
-      ) : filteredAssets.length === 0 ? (
+      {filteredAssets.length === 0 ? (
         <EmptyState
           icon={<FolderOpen className="size-6" />}
           title="No matching media assets"
@@ -300,10 +280,7 @@ export function MediaLibraryPage() {
               onToggleSelect={() => toggleSelect(asset.id)}
               onPreview={() => openPreview(asset)}
               onAddToTimeline={() => handleAddToTimeline(asset)}
-              onCopyName={() => {
-                navigator.clipboard?.writeText(asset.name)
-                toast('Filename copied', { description: asset.name })
-              }}
+              onCopyName={() => handleCopyName(asset)}
               onRemove={() => {
                 removeAsset(asset.id)
                 setSelectedIds((prev) => prev.filter((id) => id !== asset.id))
@@ -323,10 +300,7 @@ export function MediaLibraryPage() {
               onToggleSelect={() => toggleSelect(asset.id)}
               onPreview={() => openPreview(asset)}
               onAddToTimeline={() => handleAddToTimeline(asset)}
-              onCopyName={() => {
-                navigator.clipboard?.writeText(asset.name)
-                toast('Filename copied', { description: asset.name })
-              }}
+              onCopyName={() => handleCopyName(asset)}
               onRemove={() => {
                 removeAsset(asset.id)
                 setSelectedIds((prev) => prev.filter((id) => id !== asset.id))

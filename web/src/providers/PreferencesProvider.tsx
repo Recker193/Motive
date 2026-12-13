@@ -23,8 +23,8 @@ export interface AccentOption {
 }
 
 export const ACCENT_PALETTE: AccentOption[] = [
-  { id: 'tangerine', name: 'Tangerine', description: 'Motive default amber', hex: '#FFAD00' },
-  { id: 'vermilion', name: 'Vermilion', description: 'Warm red-orange', hex: '#D94B35' },
+  { id: 'tangerine', name: 'Tangerine', description: 'Warm amber alternative', hex: '#FFAD00' },
+  { id: 'vermilion', name: 'Vermilion', description: 'Motive default red-orange', hex: '#D94B35' },
   { id: 'copper', name: 'Copper', description: 'Burnt orange', hex: '#B9673C' },
   { id: 'ochre', name: 'Ochre', description: 'Warm golden yellow', hex: '#B58A32' },
   { id: 'forest', name: 'Forest', description: 'Deep green', hex: '#47765A' },
@@ -34,7 +34,7 @@ export const ACCENT_PALETTE: AccentOption[] = [
   { id: 'violet', name: 'Violet', description: 'Restrained purple', hex: '#7962A6' },
 ]
 
-export const DEFAULT_ACCENT: Accent = 'tangerine'
+export const DEFAULT_ACCENT: Accent = 'vermilion'
 
 type ProjectView = 'grid' | 'list'
 

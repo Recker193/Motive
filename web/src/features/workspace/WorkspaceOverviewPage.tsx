@@ -103,20 +103,20 @@ export function WorkspaceOverviewPage() {
     switch (act.entityType) {
       case 'script':
         return act.entityId
-          ? `/projects/${project.id}/scripts?script=${act.entityId}`
-          : `/projects/${project.id}/scripts`
+          ? `/app/projects/${project.id}/scripts?script=${act.entityId}`
+          : `/app/projects/${project.id}/scripts`
       case 'media':
         return act.entityId
-          ? `/projects/${project.id}/media?asset=${act.entityId}`
-          : `/projects/${project.id}/media`
+          ? `/app/projects/${project.id}/media?asset=${act.entityId}`
+          : `/app/projects/${project.id}/media`
       case 'workflow':
         return act.entityId
-          ? `/projects/${project.id}/workflow?item=${act.entityId}`
-          : `/projects/${project.id}/workflow`
+          ? `/app/projects/${project.id}/workflow?item=${act.entityId}`
+          : `/app/projects/${project.id}/workflow`
       case 'timeline':
         return act.entityId
-          ? `/projects/${project.id}/timeline?clip=${act.entityId}`
-          : `/projects/${project.id}/timeline`
+          ? `/app/projects/${project.id}/timeline?clip=${act.entityId}`
+          : `/app/projects/${project.id}/timeline`
     }
   }
 
@@ -130,28 +130,28 @@ export function WorkspaceOverviewPage() {
       title: 'Media Library',
       description: 'Organize keyframes, footage, stems, and production docs.',
       metric: `${data.assets.length} assets`,
-      to: `/projects/${project.id}/media`,
+      to: `/app/projects/${project.id}/media`,
       icon: FolderOpen,
     },
     {
       title: 'Script Editor',
       description: 'Write, structure, and refine scripts with live word counts.',
       metric: `${data.scripts.length} docs · ${totalScriptWords} words`,
-      to: `/projects/${project.id}/scripts`,
+      to: `/app/projects/${project.id}/scripts`,
       icon: FileText,
     },
     {
       title: 'Production Workflow',
       description: 'Manage tasks, priorities, checklists, deadlines, and stage readiness.',
       metric: `${completedWorkflow}/${totalWorkflow} completed`,
-      to: `/projects/${project.id}/workflow`,
+      to: `/app/projects/${project.id}/workflow`,
       icon: Kanban,
     },
     {
       title: 'Timeline Foundation',
       description: 'Arrange video, audio, overlay, and caption clips on tracks.',
       metric: `${data.tracks.length} tracks · ${data.clips.length} clips (${linkedClipsCount} linked)`,
-      to: `/projects/${project.id}/timeline`,
+      to: `/app/projects/${project.id}/timeline`,
       icon: SlidersHorizontal,
     },
   ]

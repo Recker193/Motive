@@ -175,7 +175,17 @@ export function ProjectsPage() {
               : 'Create your first project to get started.'
           }
           action={
-            !(searchQuery || statusFilter !== 'all') && (
+            searchQuery || statusFilter !== 'all' ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSearchQuery('')
+                  setStatusFilter('all')
+                }}
+              >
+                Reset search and filters
+              </Button>
+            ) : (
               <Button onClick={() => setCreateDialogOpen(true)}>
                 <Plus className="w-4 h-4" aria-hidden="true" />
                 Create project

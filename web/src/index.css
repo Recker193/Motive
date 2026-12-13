@@ -123,10 +123,10 @@
   --line: #e5d8c5;
   --line-strong: #d3c0a5;
 
-  --accent: #ffad00;
-  --accent-strong: #f09c00;
-  --accent-contrast: #2b1c05;
-  --accent-ink: #8a5a00;
+  --accent: #d94b35;
+  --accent-strong: #c23d28;
+  --accent-contrast: #ffffff;
+  --accent-ink: #a83422;
   --accent-surface: color-mix(in oklab, var(--accent) 12%, transparent);
   --accent-border: color-mix(in oklab, var(--accent) 36%, transparent);
   --wood: #8b5a2b;
@@ -151,10 +151,10 @@
   --line: #34281c;
   --line-strong: #473625;
 
-  --accent: #ffb61f;
-  --accent-strong: #ffc44d;
-  --accent-contrast: #241503;
-  --accent-ink: #ffc24d;
+  --accent: #e86b56;
+  --accent-strong: #f07e6b;
+  --accent-contrast: #1f0a06;
+  --accent-ink: #f38f7e;
   --wood: #c08a4e;
 
   --success: #97c489;
@@ -162,6 +162,22 @@
   --danger: #e08a7c;
 
   --shadow-tint: 0 0 0;
+}
+
+/* Tangerine was the pre-merge brand accent; keep it selectable now that
+   Vermilion is the default in :root above. */
+[data-accent="tangerine"] {
+  --accent: #ffad00;
+  --accent-strong: #f09c00;
+  --accent-contrast: #2b1c05;
+  --accent-ink: #8a5a00;
+}
+
+[data-theme="dark"][data-accent="tangerine"] {
+  --accent: #ffb61f;
+  --accent-strong: #ffc44d;
+  --accent-contrast: #241503;
+  --accent-ink: #ffc24d;
 }
 
 [data-accent="vermilion"] {
@@ -412,6 +428,15 @@
 
   .balance {
     text-wrap: balance;
+  }
+
+  /* Horizontal tab rails scroll without drawing a scrollbar on top of the tabs. */
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
   }
 
   .studio-grid {

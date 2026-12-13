@@ -231,18 +231,23 @@ export function TimelinePage() {
               return (
                 <div
                   key={track.id}
-                  onClick={() => setSelectedTrackId(track.id)}
                   className={cn(
-                    'h-16 flex items-center justify-between gap-2 px-3 border-b border-line/70 cursor-pointer transition-colors',
+                    'h-16 flex items-center justify-between gap-2 pr-3 border-b border-line/70 transition-colors',
                     isSelected ? 'bg-accent/10' : 'hover:bg-sunken/60',
                   )}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTrackId(track.id)}
+                    aria-pressed={isSelected}
+                    aria-label={`Select ${track.name} track`}
+                    className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-ink/70"
+                  >
                     <Icon className="size-4 shrink-0 text-accent-ink" aria-hidden="true" />
                     <span className="truncate text-xs font-medium text-ink-strong">
                       {track.name}
                     </span>
-                  </div>
+                  </button>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"

@@ -67,6 +67,9 @@ export function SettingsPage() {
     toast('Display name updated', { tone: 'success' })
   }
 
+  const defaultAccentName =
+    ACCENT_PALETTE.find((option) => option.id === DEFAULT_ACCENT)?.name ?? 'default'
+
   const handleResetData = () => {
     [...projects].forEach((p) => deleteProject(p.id))
     localStorage.removeItem('motive:projects:v1')
@@ -174,7 +177,7 @@ export function SettingsPage() {
                   size="sm"
                   onClick={() => {
                     resetAccent()
-                    toast('Accent restored to Tangerine', { tone: 'success' })
+                    toast(`Accent restored to ${defaultAccentName}`, { tone: 'success' })
                   }}
                 >
                   <RotateCcw className="size-3.5" aria-hidden="true" />
