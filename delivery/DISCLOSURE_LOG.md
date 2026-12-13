@@ -136,6 +136,7 @@ Use "AI-generated" when the output was used mostly as produced; "AI-assisted" wh
 Allowed as ideas, sketches and research (Fact, Art. 5.2). List what was used; do not include excluded paths.
 
 | Item | Type | Created before event? | In delivery repository? (yes/no) | Notes |
+| `rust-blender-mcp` v0.5.x by EL4CTEO (Apache-2.0, https://github.com/EL4CTEO/rust-blender-mcp): optional third-party MCP server registered in `.mcp.json` as `blender`; installed by the user, not vendored or bundled; licence read from the GitHub repository on 2026-12-13 | Third-party open source | Used as a tool (not in the delivered code) | Created 2026-12-03, so pre-dates nothing of ours; 21 tools, runs guarded Python by default. Not affiliated with the Blender Foundation. |
 | Tools archive (`app/data/archive.json`, `/archive` route, web page): tool names, licences and links compiled with AI-assisted web search on 2026-12-13; only Blender, Kdenlive, Natron and ArtCraft licences were matched against a search result, the rest are marked unverified. No tool code is copied or bundled. | AI-assisted (Claude) | Claude Code | Licences and plans change; confirm on each project's own page before relying on them. |
 |---|---|---|---|---|
 

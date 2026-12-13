@@ -2,17 +2,30 @@
   "mcpServers": {
     "motive": {
       "command": "engine/target/release/motive-mcp",
-      "env": { "MOTIVE_MCP_OUT": "motive-out" }
+      "env": {
+        "MOTIVE_MCP_OUT": "motive-out"
+      }
     },
     "motive-fonts": {
       "command": "python3",
-      "args": ["mcp/fonts_mcp.py"],
-      "env": { "MOTIVE_FONTS_OUT": "motive-out/fonts" }
+      "args": [
+        "mcp/fonts_mcp.py"
+      ],
+      "env": {
+        "MOTIVE_FONTS_OUT": "motive-out/fonts"
+      }
     },
     "motive-music": {
       "command": "python3",
-      "args": ["mcp/music_mcp.py"],
-      "env": { "MOTIVE_MUSIC_OUT": "motive-out/music" }
+      "args": [
+        "mcp/music_mcp.py"
+      ],
+      "env": {
+        "MOTIVE_MUSIC_OUT": "motive-out/music"
+      }
+    },
+    "blender": {
+      "command": "rust-blender-mcp"
     }
   }
 }

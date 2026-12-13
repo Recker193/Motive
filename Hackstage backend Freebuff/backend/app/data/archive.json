@@ -15,6 +15,18 @@
    "verified": true
   },
   {
+   "id": "rust-blender-mcp",
+   "name": "rust-blender-mcp",
+   "category": "3D & agents",
+   "pricing": "open-source",
+   "tier": "free",
+   "licence": "Apache-2.0",
+   "url": "https://github.com/EL4CTEO/rust-blender-mcp",
+   "summary": "MCP server in Rust that lets an AI agent drive Blender through 21 typed tools. Not affiliated with the Blender Foundation.",
+   "use": "AI-driven Blender scenes and renders",
+   "verified": true
+  },
+  {
    "id": "kdenlive",
    "name": "Kdenlive",
    "category": "Video editing",

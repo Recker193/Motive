@@ -252,6 +252,16 @@ to `127.0.0.1`.
   framing in the engine; `blender_place` and `blender_frame` return ops for `blender_ops`, they change nothing themselves.
 - Typical agent loop: `blender_status` -> `blender_snapshot` -> `blender_ops` -> `blender_render` (-> `blender_restore` to undo).
 
+#### Third-party Blender server (optional)
+
+`.mcp.json` also registers `blender`, the open-source [rust-blender-mcp](https://github.com/EL4CTEO/rust-blender-mcp)
+(Apache-2.0, by EL4CTEO, not affiliated with the Blender Foundation; 21 typed tools: scene, object, material, render, batch...).
+It is **not bundled or installed by this repo**: install it yourself (`npm install -g @el4cteo/rust-blender-mcp` or
+`cargo install rust-blender-mcp`, then `rust-blender-mcp install` and `rust-blender-mcp doctor`) or the entry simply fails to start.
+Its add-on is separate from Motive Bridge, so both can run. Leave its Python `exec` on the default `guarded` policy, or use
+`--read-only` for inspection only. Use the `motive` `blender_*` tools for the Motive-specific spatial helpers and this server
+for general modelling.
+
 ### Reference fixture
 
 `engine/fixtures/demo_render.json` is the poster used by the smoke scripts and the bench: 1080x1350 on
