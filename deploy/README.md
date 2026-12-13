@@ -21,7 +21,7 @@ no login). It is still unauthenticated: it renders anything sent to it. Keep the
 ## 2. Backend
 ```sh
 fly launch --no-deploy --copy-config --config fly.backend.toml --name <api-app>
-fly volumes create hackstage_data --size 1 --region ams --config fly.backend.toml
+fly volumes create hackstage_data --size 1 --region fra --config fly.backend.toml
 fly secrets set --config fly.backend.toml \
   JWT_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" \
   CORS_ORIGINS=https://<your-vercel-domain> ENGINE_URL=https://<engine-app>.fly.dev

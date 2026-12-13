@@ -1,10 +1,10 @@
 # fly launch --no-deploy --copy-config --config fly.backend.toml --name <your-api-app>
-# fly volumes create hackstage_data --size 1 --region ams --config fly.backend.toml
+# fly volumes create hackstage_data --size 1 --region fra --config fly.backend.toml
 # fly secrets set JWT_SECRET_KEY=... CORS_ORIGINS=https://<your-vercel-domain> ENGINE_URL=https://<engine-app>.fly.dev --config fly.backend.toml
 # optional: fly secrets set ANTHROPIC_API_KEY=...   (enables quick chat; never commit it)
 # fly deploy --config fly.backend.toml
 app = "hackstage-api"
-primary_region = "ams"
+primary_region = "fra"
 
 [build]
   dockerfile = "deploy/backend.Dockerfile"

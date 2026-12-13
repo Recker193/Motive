@@ -65,3 +65,5 @@ motive-out/
 # plugin registry may hold secret webhook paths
 plugins.json
 kits.json
+.vercel
+.env*.local

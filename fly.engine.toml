@@ -1,7 +1,7 @@
 # fly launch --no-deploy --copy-config --config fly.engine.toml --name <your-engine-app>
 # fly deploy --config fly.engine.toml
 app = "motive-engine"
-primary_region = "ams"
+primary_region = "fra"
 
 [build]
   dockerfile = "deploy/engine.Dockerfile"
