@@ -7,3 +7,4 @@ models/
 data/
 out/
 *.part
+.venv-hq/

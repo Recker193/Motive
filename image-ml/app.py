@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import io
+import logging
 import threading
 from pathlib import Path
 
@@ -31,6 +32,11 @@ try:  # Claude's module is added in parallel.
     import sketch_fix
 except Exception:  # pragma: no cover - depends on the other lane
     sketch_fix = None
+
+try:  # needs PyTorch; without it the normal correction still works
+    import sketch_hq
+except Exception:
+    sketch_hq = None
 
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SIDE = 4096
@@ -182,6 +188,7 @@ edit_lock = threading.Lock()
 def health():
     models = {name: bool(present) for name, present in editors.available().items()}
     models["sketch_fix"] = sketch_fix is not None and sketch_fix.MODEL_FILE.exists()
+    models["high_quality"] = sketch_hq is not None and sketch_hq.available()
     return {"status": "ok", "service": "sketch-ocr", "models": models}
 
 
@@ -200,8 +207,15 @@ def sketch_fix_endpoint(
     part: str = Form("auto"),
     strength: float = Form(0.7),
     box: str | None = Form(None),
+    high_quality: bool = Form(False),
+    what: str = Form("", max_length=200),
 ):
-    """Apply one subtle correction to the chosen part (or to a manual box)."""
+    """Apply one subtle correction to the chosen part (or to a manual box).
+
+    high_quality: draw the area again; `what` says what it shows, for Stable
+    Diffusion. Empty means a hand drawn in lines, which needs no model. If that cannot run, the subtle
+    correction is made instead and `reason` says so.
+    """
     if not 0.0 <= strength <= 1.0:
         raise ApiError(422, "bad_strength", "strength must be between 0.0 and 1.0.")
     parsed_box = _parse_box(box)
@@ -213,7 +227,18 @@ def sketch_fix_endpoint(
     if not edit_lock.acquire(blocking=False):
         raise ApiError(409, "busy", "Another edit is running. Try again when it finishes.")
     try:
-        result = _run_sketch("fix", rgba, parsed_box, part=part or "auto", strength=strength)
+        result, note = None, ""
+        if high_quality:
+            try:
+                result = sketch_hq.fix(rgba, parsed_box, part=part or "auto", what=what)
+            except ValueError as error:
+                raise ApiError(422, "bad_sketch_input", str(error))
+            except Exception:  # no PyTorch, no model files, or the graphics card is full
+                logging.getLogger("uvicorn.error").exception("High-quality repair failed")
+                note = "High quality is not available now, so the normal correction was used. "
+        engine = result.get("engine", "stable_diffusion") if result else "geometry"
+        if result is None:
+            result = _run_sketch("fix", rgba, parsed_box, part=part or "auto", strength=strength)
     finally:
         edit_lock.release()
 
@@ -236,7 +261,8 @@ def sketch_fix_endpoint(
         "max_shift_px": result.get("max_shift_px"),
         "changed_percent": result.get("changed_percent"),
         "kept": bool(result.get("kept", True)),
-        "reason": result.get("reason", ""),
+        "reason": note + result.get("reason", ""),
+        "engine": engine,
     }
     return payload
 
@@ -307,4 +333,6 @@ if __name__ == "__main__":
 
     if sketch_fix:  # prepare the good hands now, so the first correction is not slow
         threading.Thread(target=sketch_fix._good_hands, daemon=True).start()
+    if sketch_hq and sketch_hq.available():  # loading takes minutes; do it before the first repair
+        threading.Thread(target=sketch_hq._pipe, daemon=True).start()
     uvicorn.run(app, host="127.0.0.1", port=8790)

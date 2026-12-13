@@ -68,6 +68,9 @@
     <h2 style="margin-top:14px">2 · Fix one part</h2>
     <label class="muted" for="strength">Strength <span id="strengthValue">0.70</span></label>
     <input id="strength" type="range" min="0.1" max="1" step="0.05" value="0.7" disabled>
+    <label class="muted"><input id="quality" type="checkbox" disabled> High quality: draw the area again</label>
+    <input id="what" type="text" maxlength="200" disabled aria-label="What the area shows" placeholder="What is it? e.g. skeleton hand, human foot" style="width:100%;margin-top:6px;padding:6px 8px;background:#0c0f13;color:var(--text);border:1px solid var(--line);border-radius:7px;font:inherit">
+    <span class="muted">With words, Stable Diffusion paints it. Leave empty for a hand drawn in lines.</span>
     <div class="row" style="margin-top:8px">
       <button id="fixPart" disabled>Fix selected part</button>
       <button id="fixBox" disabled>Fix manual box</button>
@@ -88,7 +91,7 @@
       <button id="hd" disabled>HD export ×2</button>
     </div>
     <div id="message" role="status"></div>
-    <p class="muted">AI-assisted correction. It redraws the outline of an open hand a little closer to correct proportions, in your own line colour and width. Other parts are only named, and a hand it does not know stays as you drew it.</p>
+    <p class="muted">AI-assisted correction. It redraws the outline of an open hand a little closer to correct proportions, in your own line colour and width. With High quality on, the chosen area is drawn again and may change its look. Without it, other parts are only named, and a hand it does not know stays as you drew it.</p>
   </section>
 
   <section class="panel">
@@ -125,7 +128,7 @@ const canvas = $("draw");
 const ctx = canvas.getContext("2d");
 const overlay = $("overlay");
 const octx = overlay.getContext("2d");
-const W = canvas.width, H = canvas.height;
+let W = canvas.width, H = canvas.height;
 
 const state = {
   mode: "pen", drawing: false, boxMode: false, boxStart: null,
@@ -133,6 +136,16 @@ const state = {
   sourceBlob: null, afterBlob: null,
   busy: false, showMoved: true, undo: [], report: null,
 };
+
+/* A loaded picture keeps its own size, so a repair works on all its detail. */
+function resize(width, height) {
+  if (width === W && height === H) return;
+  W = canvas.width = overlay.width = width;
+  H = canvas.height = overlay.height = height;
+  $("canvasBox").style.aspectRatio = `${W} / ${H}`;
+  $("canvasBox").style.width = `min(100%, 960px, ${Math.round(80 * W / H)}vh)`;
+  ctx.lineCap = ctx.lineJoin = "round";
+}
 
 function initCanvas() {
   // The canvas stays transparent (the white paper is only CSS), so the PNG can be a layer in Motive.
@@ -144,7 +157,7 @@ initCanvas();
 
 function remember() {
   state.undo.push(ctx.getImageData(0, 0, W, H));
-  if (state.undo.length > 15) state.undo.shift();
+  if (state.undo.length > (W * H > 1e6 ? 4 : 15)) state.undo.shift();
 }
 
 /* Forget a pending correction; the drawing itself is untouched. */
@@ -258,7 +271,7 @@ $("clear").addEventListener("click", () => {
 
 $("undo").addEventListener("click", () => {
   const last = state.undo.pop();
-  if (last) ctx.putImageData(last, 0, 0);
+  if (last) { resize(last.width, last.height); ctx.putImageData(last, 0, 0); }
   state.report = null;
   dropResult();
   dropParts();
@@ -273,11 +286,12 @@ $("file").addEventListener("change", (event) => {
   const url = URL.createObjectURL(file);
   const image = new Image();
   image.onload = () => {
-    const scale = Math.min(W / image.width, H / image.height);
-    const dw = image.width * scale, dh = image.height * scale;
+    const longest = Math.max(image.width, image.height);
+    const scale = Math.min(2000 / longest, Math.max(1, 640 / longest));
     remember();
+    resize(Math.round(image.width * scale), Math.round(image.height * scale));
     initCanvas();
-    ctx.drawImage(image, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    ctx.drawImage(image, 0, 0, W, H);
     URL.revokeObjectURL(url);
     state.report = null;
     dropResult();
@@ -295,25 +309,26 @@ const SURE = 0.75; // below this, a name is shown as a question
 const partName = (part) => Number(part.confidence) < SURE ? `${part.part}?` : part.part;
 function renderParts() {
   octx.clearRect(0, 0, W, H);
+  const zoom = Math.max(1, W / overlay.getBoundingClientRect().width);
   state.parts.forEach((part, index) => {
     const [x, y, w, h] = part.box;
     const selected = state.selected && state.selected.part === part.part && state.selected.index === index;
-    octx.lineWidth = selected ? 3 : 2;
+    octx.lineWidth = (selected ? 3 : 2) * zoom;
     octx.strokeStyle = selected ? "#e8b95c" : "#7cc4ff";
     octx.strokeRect(x, y, w, h);
     const label = `${partName(part)} ${Number(part.confidence).toFixed(2)}`;
-    octx.font = "14px system-ui, sans-serif";
-    const tw = octx.measureText(label).width + 10;
+    octx.font = `${14 * zoom}px system-ui, sans-serif`;
+    const tw = octx.measureText(label).width + 10 * zoom;
     octx.fillStyle = selected ? "#e8b95c" : "#7cc4ff";
-    octx.fillRect(x, Math.max(0, y - 20), tw, 20);
+    octx.fillRect(x, Math.max(0, y - 20 * zoom), tw, 20 * zoom);
     octx.fillStyle = "#10141a";
-    octx.fillText(label, x + 5, Math.max(14, y - 6));
+    octx.fillText(label, x + 5 * zoom, Math.max(14 * zoom, y - 6 * zoom));
   });
   if (state.manualBox) {
     const [x, y, w, h] = state.manualBox;
-    octx.setLineDash([7, 5]);
+    octx.setLineDash([7 * zoom, 5 * zoom]);
     octx.strokeStyle = "#57d38c";
-    octx.lineWidth = 2;
+    octx.lineWidth = 2 * zoom;
     octx.strokeRect(x, y, w, h);
     octx.setLineDash([]);
   }
@@ -433,16 +448,20 @@ $("read").addEventListener("click", async () => {
 });
 
 /* ---------- fixing ---------- */
+const label = () => state.report.engine === "stable_diffusion" ? "AI-generated area" : "AI-assisted correction";
+
 async function fix({ part, box }) {
   if (state.busy) return;
   busy(true);
-  message("Fixing " + (part || "the box") + "…");
+  message("Fixing " + (part || "the box") + "…" + ($("quality").checked ? " High quality takes longer." : ""));
   try {
     await setSourceFromCanvas();
     const form = new FormData();
     form.append("image", state.sourceBlob, "drawing.png");
     form.append("part", part || "auto");
     form.append("strength", $("strength").value);
+    form.append("high_quality", $("quality").checked);
+    form.append("what", $("what").value);
     if (box) form.append("box", box.join(","));
     const response = await fetch("/sketch-fix", { method: "POST", body: form });
     const payload = await response.json();
@@ -457,11 +476,12 @@ async function fix({ part, box }) {
       $("movedImg").hidden = !state.showMoved;
       $("afterWrap").style.clipPath = "inset(0 0 0 0)";
       $("compare").value = 100;
-      $("badge").textContent = "AI-assisted correction";
+      $("badge").textContent = label();
     }
     readout(
-      `part <b>${payload.part}</b> · confidence <b>${Number(payload.confidence_before).toFixed(2)} → ${Number(payload.confidence_after).toFixed(2)}</b>` +
-      ` · max shift <b>${payload.max_shift_px} px</b> · AI changed <b>${Number(payload.changed_percent).toFixed(2)}%</b>` +
+      `part <b>${payload.part}</b>` +
+      (payload.confidence_before == null ? "" : ` · confidence <b>${Number(payload.confidence_before).toFixed(2)} → ${Number(payload.confidence_after).toFixed(2)}</b>`) +
+      (payload.max_shift_px == null ? "" : ` · max shift <b>${payload.max_shift_px} px</b>`) + ` · AI changed <b>${Number(payload.changed_percent).toFixed(2)}%</b>` +
       (payload.kept ? "" : " · <span style='color:var(--bad)'>not kept</span>")
     );
     message(payload.reason || "Check the before/after view, then Accept or Reject.", payload.kept ? "good" : "error");
@@ -495,7 +515,7 @@ $("accept").addEventListener("click", async () => {
   state.report.accepted = true;
   dropResult();
   dropParts();
-  $("badge").textContent = "AI-assisted correction accepted";
+  $("badge").textContent = `${label()} accepted`;
   message("Accepted. You can download, or export in HD.", "good");
   busy(false);
 });
@@ -558,6 +578,11 @@ $("compare").addEventListener("input", (event) => {
 
 setSourceFromCanvas();
 busy(false);
+fetch("/health").then((answer) => answer.json()).then(({ models }) => {
+  $("quality").disabled = !models.sketch_fix;
+  $("what").disabled = !models.high_quality; // only painting needs Stable Diffusion
+  $("quality").checked = models.sketch_fix;
+});
 </script>
 </body>
 </html>

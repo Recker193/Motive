@@ -372,13 +372,7 @@ def _redraw(rgba: np.ndarray, ink: np.ndarray, old: np.ndarray, new: np.ndarray)
     return np.round(np.concatenate([colour, alpha], 2) * 255).clip(0, 255).astype(np.uint8)
 
 
-def fix(rgba: np.ndarray, box: tuple[int, int, int, int], part: str = "auto", strength: float = 0.7) -> dict:
-    """Correct the part inside `box` (x, y, width, height). The input is never changed."""
-    _check(rgba)
-    if part != "auto" and part not in PARTS:
-        raise ValueError(f"part must be 'auto' or one of: {', '.join(PARTS)}.")
-    if not 0 <= strength <= 1:  # also refuses NaN
-        raise ValueError("strength must be between 0 and 1.")
+def _checked_box(rgba: np.ndarray, box: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
     if box is None or len(box) != 4:
         raise ValueError("A box x, y, width, height is needed.")
     x, y, width, height = (int(v) for v in box)
@@ -386,6 +380,17 @@ def fix(rgba: np.ndarray, box: tuple[int, int, int, int], part: str = "auto", st
         raise ValueError("The box is outside the drawing.")
     if min(width, height) < MIN_BOX:
         raise ValueError(f"The box must be at least {MIN_BOX} px on each side.")
+    return x, y, width, height
+
+
+def fix(rgba: np.ndarray, box: tuple[int, int, int, int], part: str = "auto", strength: float = 0.7) -> dict:
+    """Correct the part inside `box` (x, y, width, height). The input is never changed."""
+    _check(rgba)
+    if part != "auto" and part not in PARTS:
+        raise ValueError(f"part must be 'auto' or one of: {', '.join(PARTS)}.")
+    if not 0 <= strength <= 1:  # also refuses NaN
+        raise ValueError("strength must be between 0 and 1.")
+    x, y, width, height = _checked_box(rgba, box)
 
     ink = ink_map(rgba)
     chances = _run(_picture(ink, (x, y, width, height))[None])
