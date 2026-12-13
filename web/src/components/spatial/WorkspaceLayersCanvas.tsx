@@ -1,26 +1,44 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { cn } from '@/lib/cn'
+import { readSpatialQuality } from './quality'
 import { disposeThreeScene, readStudioThreePalette } from './spatialThree'
+
+export interface SpatialStageWeight {
+  label: string
+  weight: number
+}
 
 interface WorkspaceLayersCanvasProps {
   motionEnabled: boolean
+  stages: SpatialStageWeight[]
   onUnsupported: () => void
   className?: string
 }
 
 /**
- * 3D exploded stack of a project workspace's 4 core layers
- * (Script, Media, Workflow, Timeline) joined by registration pins.
+ * 3D exploded stack of the project's production stages, joined by registration
+ * pins. Each plate's colour and lift follow how much work currently sits in
+ * that stage, so the scene reports real workspace state instead of a decoration.
  */
 export default function WorkspaceLayersCanvas({
   motionEnabled,
+  stages,
   onUnsupported,
   className,
 }: WorkspaceLayersCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const motionRef = useRef(motionEnabled)
   const syncLoopRef = useRef<(() => void) | null>(null)
+  // The scene rebuild is keyed by content; the ref keeps the effect from
+  // depending on a new array identity on every render.
+  const stagesRef = useRef(stages)
+  const stagesKey = stages.map((stage) => `${stage.label}:${stage.weight}`).join('|')
+
+  // Declared before the scene effect so a rebuild always reads the newest stages.
+  useEffect(() => {
+    stagesRef.current = stages
+  })
 
   useEffect(() => {
     motionRef.current = motionEnabled
@@ -31,10 +49,11 @@ export default function WorkspaceLayersCanvas({
     const container = hostRef.current
     if (!container) return
 
+    const quality = readSpatialQuality()
     let renderer: THREE.WebGLRenderer
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: true,
+        antialias: quality.antialias,
         alpha: true,
         powerPreference: 'high-performance',
       })
@@ -44,7 +63,7 @@ export default function WorkspaceLayersCanvas({
     }
 
     const palette = readStudioThreePalette()
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    renderer.setPixelRatio(quality.pixelRatio)
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.domElement.style.width = '100%'
     renderer.domElement.style.height = '100%'
@@ -66,46 +85,64 @@ export default function WorkspaceLayersCanvas({
     const root = new THREE.Group()
     scene.add(root)
 
-    // 4 stacked studio layer plates
-    const plateDefs = [
-      { baseY: -0.66, accent: false, width: 2.2, depth: 1.5 },
-      { baseY: -0.22, accent: false, width: 2.0, depth: 1.38 },
-      { baseY: 0.22, accent: false, width: 1.82, depth: 1.26 },
-      { baseY: 0.66, accent: true, width: 1.64, depth: 1.14 },
-    ]
+    // One plate per production stage, bottom (Ideation) to top (Completed).
+    const plateDefs = stagesRef.current.map((stage, index) => {
+      const total = stagesRef.current.length
+      const step = total > 1 ? index / (total - 1) : 0.5
+      const baseY = THREE.MathUtils.lerp(-0.78, 0.78, step)
+      return {
+        label: stage.label,
+        weight: THREE.MathUtils.clamp(stage.weight, 0, 1),
+        baseY,
+        width: THREE.MathUtils.lerp(2.2, 1.5, step),
+        depth: THREE.MathUtils.lerp(1.5, 1.02, step),
+      }
+    })
 
     const plates: THREE.Mesh[] = []
     const plateMats: THREE.MeshStandardMaterial[] = []
+    const plateEdges: THREE.LineBasicMaterial[] = []
 
     for (const def of plateDefs) {
       const mat = new THREE.MeshStandardMaterial({
-        color: def.accent ? palette.accent : palette.surface,
+        color: palette.surface.clone().lerp(palette.accent, def.weight * 0.9),
         roughness: 0.35,
         metalness: 0.12,
         transparent: true,
-        opacity: def.accent ? 0.92 : 0.86,
+        opacity: 0.55 + def.weight * 0.4,
+        emissive: palette.accent,
+        emissiveIntensity: def.weight * 0.22,
       })
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(def.width, 0.08, def.depth), mat)
+      const geometry = new THREE.BoxGeometry(def.width, 0.07, def.depth)
+      const plate = new THREE.Mesh(geometry, mat)
       plate.position.y = def.baseY
       root.add(plate)
 
-      const edge = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(def.width, 0.08, def.depth)),
-        new THREE.LineBasicMaterial({ color: def.accent ? palette.accent : palette.wood }),
-      )
+      const edgeMat = new THREE.LineBasicMaterial({
+        color: def.weight > 0.6 ? palette.accent : palette.wood,
+        transparent: true,
+        opacity: 0.4 + def.weight * 0.5,
+      })
+      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), edgeMat)
       plate.add(edge)
       plates.push(plate)
       plateMats.push(mat)
+      plateEdges.push(edgeMat)
     }
 
-    // Two vertical registration pins linking all 4 layers
+    // Two vertical registration pins linking every layer
     const pinMat = new THREE.MeshStandardMaterial({
       color: palette.wood,
       roughness: 0.3,
       metalness: 0.45,
     })
-    for (const [px, pz] of [[-0.68, -0.44], [0.68, 0.44]]) {
-      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1.8, 12), pinMat)
+    const pinHeight = plateDefs.length > 1 ? 1.9 : 0.6
+    const pinGeometry = new THREE.CylinderGeometry(0.022, 0.022, pinHeight, 12)
+    for (const [px, pz] of [
+      [-0.68, -0.44],
+      [0.68, 0.44],
+    ]) {
+      const pin = new THREE.Mesh(pinGeometry, pinMat)
       pin.position.set(px, 0, pz)
       root.add(pin)
     }
@@ -117,7 +154,13 @@ export default function WorkspaceLayersCanvas({
       fill.color.copy(next.wood)
       pinMat.color.copy(next.wood)
       plateDefs.forEach((def, i) => {
-        plateMats[i]?.color.copy(def.accent ? next.accent : next.surface)
+        const mat = plateMats[i]
+        const edgeMat = plateEdges[i]
+        if (mat) {
+          mat.color.copy(next.surface.clone().lerp(next.accent, def.weight * 0.9))
+          mat.emissive.copy(next.accent)
+        }
+        if (edgeMat) edgeMat.color.copy(def.weight > 0.6 ? next.accent : next.wood)
       })
       renderer.render(scene, camera)
     }
@@ -177,7 +220,9 @@ export default function WorkspaceLayersCanvas({
         elapsed += dt
         plates.forEach((plate, i) => {
           const def = plateDefs[i]
-          plate.position.y = def.baseY + Math.sin(elapsed * 1.1 + i * 0.55) * 0.035
+          // Busier stages breathe harder, so activity reads at a glance.
+          const amplitude = 0.02 + def.weight * 0.03
+          plate.position.y = def.baseY + Math.sin(elapsed * 1.1 + i * 0.55) * amplitude
         })
         if (!isDragging) {
           root.rotation.y += (Math.sin(elapsed * 0.45) * 0.22 - root.rotation.y) * 0.06
@@ -229,12 +274,12 @@ export default function WorkspaceLayersCanvas({
       container.removeEventListener('pointercancel', onPointerUp)
       disposeThreeScene(scene, renderer)
     }
-  }, [onUnsupported])
+  }, [onUnsupported, stagesKey]) // stagesKey rebuilds the stack when stage weights change
 
   return (
     <div
       ref={hostRef}
-      aria-label="Interactive 3D workspace layers stack"
+      aria-label="Interactive 3D stack of the project's production stages"
       className={cn('h-full w-full cursor-grab active:cursor-grabbing select-none', className)}
     />
   )

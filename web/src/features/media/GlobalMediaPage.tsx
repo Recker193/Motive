@@ -59,6 +59,9 @@ export function GlobalMediaPage() {
     return counts
   }, [mediaAssets])
 
+  const hasFilters =
+    search.trim() !== '' || typeFilter !== 'all' || projectFilter !== 'all'
+
   const filteredAssets = useMemo(() => {
     const query = search.trim().toLowerCase()
     return mediaAssets
@@ -144,6 +147,7 @@ export function GlobalMediaPage() {
               aria-hidden="true"
             />
             <Input
+              type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search filenames, tags, categories, or projects..."
@@ -196,12 +200,30 @@ export function GlobalMediaPage() {
       {filteredAssets.length === 0 ? (
         <EmptyState
           icon={<FolderOpen className="size-7" />}
-          title="No media assets match"
-          description="Try clearing your search or open a project workspace to register new assets."
+          title={hasFilters ? 'No media assets match' : 'No media assets yet'}
+          description={
+            hasFilters
+              ? 'Try clearing your search or filters, or open a project workspace to register new assets.'
+              : 'Open a project workspace and add an asset to start the catalogue.'
+          }
           action={
-            <Link to="/app/projects" className={buttonClasses({ variant: 'secondary' })}>
-              Open a project
-            </Link>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {hasFilters && (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSearch('')
+                    setTypeFilter('all')
+                    setProjectFilter('all')
+                  }}
+                >
+                  Clear filters
+                </Button>
+              )}
+              <Link to="/app/projects" className={buttonClasses({ variant: 'primary' })}>
+                Open a project
+              </Link>
+            </div>
           }
         />
       ) : view === 'list' ? (

@@ -59,6 +59,7 @@ export function TimelinePage() {
     () => (clipParamId && data.clips.some((c) => c.id === clipParamId) ? clipParamId : data.clips[0]?.id ?? ''),
   )
   const [assetToAddId, setAssetToAddId] = useState<string>(() => data.assets[0]?.id ?? '')
+  const [draggingClipId, setDraggingClipId] = useState<string | null>(null)
 
   const dragStateRef = useRef<{
     clipId: string
@@ -103,6 +104,7 @@ export function TimelinePage() {
 
     const handlePointerUp = () => {
       dragStateRef.current = null
+      setDraggingClipId(null)
     }
 
     window.addEventListener('pointermove', handlePointerMove)
@@ -231,18 +233,23 @@ export function TimelinePage() {
               return (
                 <div
                   key={track.id}
-                  onClick={() => setSelectedTrackId(track.id)}
                   className={cn(
-                    'h-16 flex items-center justify-between gap-2 px-3 border-b border-line/70 cursor-pointer transition-colors',
+                    'h-16 flex items-center justify-between gap-2 pr-3 border-b border-line/70 transition-colors',
                     isSelected ? 'bg-accent/10' : 'hover:bg-sunken/60',
                   )}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTrackId(track.id)}
+                    aria-pressed={isSelected}
+                    aria-label={`Select ${track.name} track`}
+                    className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-ink/70"
+                  >
                     <Icon className="size-4 shrink-0 text-accent-ink" aria-hidden="true" />
                     <span className="truncate text-xs font-medium text-ink-strong">
                       {track.name}
                     </span>
-                  </div>
+                  </button>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
@@ -292,7 +299,7 @@ export function TimelinePage() {
               <div
                 aria-hidden="true"
                 style={{ left: `${playheadSec * pxPerSecond}px` }}
-                className="pointer-events-none absolute top-8 bottom-0 z-20 w-px bg-accent"
+                className="pointer-events-none absolute top-8 bottom-0 z-20 w-px bg-accent transition-[left] duration-100 ease-linear"
               />
 
               {data.tracks.map((track) => {
@@ -323,15 +330,31 @@ export function TimelinePage() {
                             setSelectedClipId(clip.id)
                             setSelectedTrackId(track.id)
                           }}
+                          onKeyDown={(e) => {
+                            if (track.locked) return
+                            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+                            e.preventDefault()
+                            const step = (e.shiftKey ? 1 : 0.25) * (e.key === 'ArrowLeft' ? -1 : 1)
+                            const nextStart = Math.max(
+                              0,
+                              Math.min(
+                                TOTAL_SECONDS - clip.durationSec,
+                                Number((clip.startSec + step).toFixed(2)),
+                              ),
+                            )
+                            updateClip(clip.id, { startSec: nextStart })
+                          }}
                           onPointerDown={(e) => {
                             if (track.locked) return
                             setSelectedClipId(clip.id)
+                            setDraggingClipId(clip.id)
                             dragStateRef.current = {
                               clipId: clip.id,
                               startX: e.clientX,
                               initialStartSec: clip.startSec,
                             }
                           }}
+                          aria-label={`${clip.title}, starts at ${clip.startSec} seconds, ${clip.durationSec} seconds long${track.locked ? ', track locked' : '. Arrow keys move it'}`}
                           style={{
                             left: `${clip.startSec * pxPerSecond}px`,
                             width: `${Math.max(clip.durationSec * pxPerSecond, 44)}px`,
@@ -341,6 +364,7 @@ export function TimelinePage() {
                             track.locked ? 'cursor-not-allowed' : 'cursor-grab active:cursor-grabbing',
                             CLIP_TONE_CLASS[clip.colorTone],
                             isClipSelected && 'ring-2 ring-accent shadow-soft z-10',
+                            draggingClipId === clip.id && 'z-20 shadow-lift',
                           )}
                         >
                           <span className="block truncate text-xs font-medium">

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { usePageTitle } from '@/lib/usePageTitle'
 import {
   ACCENT_PALETTE,
@@ -14,7 +14,9 @@ import { useToast } from '@/providers/ToastProvider'
 import { useMotionEnabled } from '@/lib/motion'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
-import { Check, RotateCcw, Trash, RefreshCw, User } from 'lucide-react'
+import { Check, RotateCcw, Trash, RefreshCw, User, Crown } from 'lucide-react'
+import { getSubscription, type Subscription } from '@/lib/api'
+import { useNavigate } from 'react-router-dom'
 
 const THEME_OPTIONS = [
   { value: 'light' as const, label: 'Light' },
@@ -42,14 +44,31 @@ export function SettingsPage() {
   const { toast } = useToast()
   const motionEnabled = useMotionEnabled()
   const { t } = useI18n()
+  const navigate = useNavigate()
 
   const [displayNameInput, setDisplayNameInput] = useState(preferences.displayName)
   const [resetDialogOpen, setResetDialogOpen] = useState(false)
+  const [subscription, setSubscription] = useState<Subscription | null>(null)
+
+  useEffect(() => {
+    async function loadSubscription() {
+      try {
+        const sub = await getSubscription()
+        setSubscription(sub)
+      } catch {
+        // Ignore errors if not logged in
+      }
+    }
+    loadSubscription()
+  }, [])
 
   const handleDisplayNameSave = () => {
     setDisplayName(displayNameInput)
     toast('Display name updated', { tone: 'success' })
   }
+
+  const defaultAccentName =
+    ACCENT_PALETTE.find((option) => option.id === DEFAULT_ACCENT)?.name ?? 'default'
 
   const handleResetData = () => {
     [...projects].forEach((p) => deleteProject(p.id))
@@ -93,6 +112,36 @@ export function SettingsPage() {
         </Card>
       </ScrollReveal>
 
+      <ScrollReveal delay={0.02}>
+        <SectionHeading label="Subscription" title="Your plan" />
+        <Card tone="card" className="p-6 mb-8">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              {subscription?.plan.name === 'pro' ? (
+                <Crown className="w-5 h-5 text-yellow-500" />
+              ) : (
+                <User className="w-5 h-5 text-gray-400" />
+              )}
+              <div>
+                <div className="font-semibold">
+                  {subscription?.plan.display_name || t('freePlan')}
+                </div>
+                <div className="text-sm text-gray-600">
+                  {subscription?.status === 'active' ? t('active') : t('freePlan')}
+                </div>
+              </div>
+            </div>
+            <Button
+              variant="ghost"
+              onClick={() => navigate('/app/pricing')}
+              className="text-sm"
+            >
+              {subscription?.plan.name === 'pro' ? t('manage') : t('upgradeToPro')}
+            </Button>
+          </div>
+        </Card>
+      </ScrollReveal>
+
       <ScrollReveal delay={0.04}>
         <SectionHeading
           label="Appearance"
@@ -128,7 +177,7 @@ export function SettingsPage() {
                   size="sm"
                   onClick={() => {
                     resetAccent()
-                    toast('Accent restored to Tangerine', { tone: 'success' })
+                    toast(`Accent restored to ${defaultAccentName}`, { tone: 'success' })
                   }}
                 >
                   <RotateCcw className="size-3.5" aria-hidden="true" />

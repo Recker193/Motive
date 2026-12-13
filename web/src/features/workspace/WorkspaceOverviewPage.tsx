@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { motion } from 'motion/react'
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -19,6 +20,7 @@ import { useProjects } from '@/features/projects/ProjectProvider'
 import type { ProjectStatus } from '@/features/projects/types'
 import { cn } from '@/lib/cn'
 import { formatDate, formatRelativeTime } from '@/lib/format'
+import { createStaggerContainer, createStaggerItem, useMotionEnabled } from '@/lib/motion'
 import { useToast } from '@/providers/ToastProvider'
 import type { WorkspaceActivity } from './types'
 import { useWorkspace } from './WorkspaceProvider'
@@ -42,6 +44,7 @@ export function WorkspaceOverviewPage() {
   const { project, data } = useWorkspace()
   const { updateProject } = useProjects()
   const { toast } = useToast()
+  const motionEnabled = useMotionEnabled()
 
   const todayIso = getTodayIso()
   const totalWorkflow = data.workflowItems.length
@@ -98,25 +101,37 @@ export function WorkspaceOverviewPage() {
     (c) => c.mediaAssetId && data.assets.some((a) => a.id === c.mediaAssetId),
   ).length
 
+  // Each 3D plate shows how much work has reached or passed that stage.
+  const stageWeights = WORKFLOW_STAGES.map((stage, stageIndex) => {
+    const reached = data.workflowItems.filter(
+      (item) =>
+        WORKFLOW_STAGES.findIndex((candidate) => candidate.id === item.stage) >= stageIndex,
+    ).length
+    return {
+      label: stage.shortLabel,
+      weight: totalWorkflow > 0 ? reached / totalWorkflow : 0,
+    }
+  })
+
   const getActivityLink = (act: WorkspaceActivity): string | null => {
     if (!act.entityType) return null
     switch (act.entityType) {
       case 'script':
         return act.entityId
-          ? `/projects/${project.id}/scripts?script=${act.entityId}`
-          : `/projects/${project.id}/scripts`
+          ? `/app/projects/${project.id}/scripts?script=${act.entityId}`
+          : `/app/projects/${project.id}/scripts`
       case 'media':
         return act.entityId
-          ? `/projects/${project.id}/media?asset=${act.entityId}`
-          : `/projects/${project.id}/media`
+          ? `/app/projects/${project.id}/media?asset=${act.entityId}`
+          : `/app/projects/${project.id}/media`
       case 'workflow':
         return act.entityId
-          ? `/projects/${project.id}/workflow?item=${act.entityId}`
-          : `/projects/${project.id}/workflow`
+          ? `/app/projects/${project.id}/workflow?item=${act.entityId}`
+          : `/app/projects/${project.id}/workflow`
       case 'timeline':
         return act.entityId
-          ? `/projects/${project.id}/timeline?clip=${act.entityId}`
-          : `/projects/${project.id}/timeline`
+          ? `/app/projects/${project.id}/timeline?clip=${act.entityId}`
+          : `/app/projects/${project.id}/timeline`
     }
   }
 
@@ -130,28 +145,28 @@ export function WorkspaceOverviewPage() {
       title: 'Media Library',
       description: 'Organize keyframes, footage, stems, and production docs.',
       metric: `${data.assets.length} assets`,
-      to: `/projects/${project.id}/media`,
+      to: `/app/projects/${project.id}/media`,
       icon: FolderOpen,
     },
     {
       title: 'Script Editor',
       description: 'Write, structure, and refine scripts with live word counts.',
       metric: `${data.scripts.length} docs · ${totalScriptWords} words`,
-      to: `/projects/${project.id}/scripts`,
+      to: `/app/projects/${project.id}/scripts`,
       icon: FileText,
     },
     {
       title: 'Production Workflow',
       description: 'Manage tasks, priorities, checklists, deadlines, and stage readiness.',
       metric: `${completedWorkflow}/${totalWorkflow} completed`,
-      to: `/projects/${project.id}/workflow`,
+      to: `/app/projects/${project.id}/workflow`,
       icon: Kanban,
     },
     {
       title: 'Timeline Foundation',
       description: 'Arrange video, audio, overlay, and caption clips on tracks.',
       metric: `${data.tracks.length} tracks · ${data.clips.length} clips (${linkedClipsCount} linked)`,
-      to: `/projects/${project.id}/timeline`,
+      to: `/app/projects/${project.id}/timeline`,
       icon: SlidersHorizontal,
     },
   ]
@@ -194,11 +209,17 @@ export function WorkspaceOverviewPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <motion.div
+          variants={createStaggerContainer(motionEnabled, 0.06, 0.02)}
+          initial="hidden"
+          animate="visible"
+          className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+        >
           {tools.map((tool) => {
             const Icon = tool.icon
             return (
-              <SpatialCard key={tool.title} tone="card" interactive maxTilt={2.8} className="group p-5">
+              <motion.div key={tool.title} variants={createStaggerItem(motionEnabled)}>
+              <SpatialCard tone="card" interactive maxTilt={2.8} className="group h-full p-5">
                 <Link
                   to={tool.to}
                   className="block focus:outline-none after:absolute after:inset-0"
@@ -219,9 +240,10 @@ export function WorkspaceOverviewPage() {
                   <p className="mt-3 font-mono text-xs text-accent-ink">{tool.metric}</p>
                 </Link>
               </SpatialCard>
+              </motion.div>
             )
           })}
-        </div>
+        </motion.div>
       </section>
 
       {/* Production Progress & Attention Required */}
@@ -400,7 +422,7 @@ export function WorkspaceOverviewPage() {
 
         {/* Workspace Stack + Recent Production Activity */}
         <div className="space-y-6">
-          <WorkspaceLayersStage heightClassName="h-44 sm:h-48" />
+          <WorkspaceLayersStage heightClassName="h-44 sm:h-48" stages={stageWeights} />
           <Card className="p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-medium text-ink-strong">Recent Activity</h2>

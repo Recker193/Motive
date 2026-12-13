@@ -34,7 +34,7 @@ export function WorkspaceNav({ projectId }: WorkspaceNavProps) {
   return (
     <nav
       aria-label="Workspace sections"
-      className="flex items-center gap-1 overflow-x-auto pb-1 border-b border-line"
+      className="scrollbar-none flex items-center gap-1 overflow-x-auto pb-1 border-b border-line"
     >
       {WORKSPACE_TABS.map((tab) => {
         const Icon = tab.icon

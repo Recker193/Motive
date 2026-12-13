@@ -4,6 +4,7 @@ import { useThemeKey } from './useThemeKey'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { cn } from '@/lib/cn'
 import { makeBeamTexture, makeGlowTexture } from './glow'
+import { readSpatialQuality } from './quality'
 
 interface StudioPrismCanvasProps {
   motionEnabled: boolean
@@ -70,10 +71,11 @@ export default function StudioPrismCanvas({
     const container = hostRef.current
     if (!container) return
 
+    const quality = readSpatialQuality()
     let renderer: THREE.WebGLRenderer
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: true,
+        antialias: quality.antialias,
         alpha: true,
         powerPreference: 'high-performance',
       })
@@ -84,7 +86,7 @@ export default function StudioPrismCanvas({
 
     const palette = readThemePalette()
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    renderer.setPixelRatio(quality.pixelRatio)
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = palette.isDark ? 1.15 : 1.05

@@ -1,17 +1,20 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowUpRight, FileText, Hash, Kanban, Plus } from 'lucide-react'
-import { Badge, Button, Card, Input } from '@/components/ui'
+import { Badge, Button, Card, Dialog, Input } from '@/components/ui'
 import { cn } from '@/lib/cn'
 import { formatRelativeTime } from '@/lib/format'
 import { useToast } from '@/providers/ToastProvider'
 import { useWorkspace } from '../WorkspaceProvider'
+import type { ScriptDocument } from '../types'
 import { ScriptToolbar, type ScriptFormatAction } from './ScriptToolbar'
 
 interface ScriptSectionHeading {
   label: string
   lineIndex: number
 }
+
+type PendingAction = { kind: 'switch'; doc: ScriptDocument } | { kind: 'create' }
 
 export function ScriptEditorPage() {
   const { project, data, updateScript, createScript } = useWorkspace()
@@ -31,10 +34,12 @@ export function ScriptEditorPage() {
   const [draftContent, setDraftContent] = useState(activeDoc?.content ?? '')
   const [history, setHistory] = useState<string[]>([activeDoc?.content ?? ''])
   const [historyIndex, setHistoryIndex] = useState(0)
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null)
+  const [scriptQuery, setScriptQuery] = useState('')
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
-  const selectDocument = (doc: { id: string; title: string; content: string }) => {
+  const selectDocument = (doc: ScriptDocument) => {
     setActiveId(doc.id)
     setSearchParams({ script: doc.id }, { replace: true })
     setDraftTitle(doc.title)
@@ -48,9 +53,32 @@ export function ScriptEditorPage() {
     return data.workflowItems.filter((item) => item.scriptId === activeDoc.id)
   }, [activeDoc, data.workflowItems])
 
+  const visibleScripts = useMemo(() => {
+    const query = scriptQuery.trim().toLowerCase()
+    if (!query) return data.scripts
+    return data.scripts.filter((doc) => doc.title.toLowerCase().includes(query))
+  }, [data.scripts, scriptQuery])
+
   const isDirty = Boolean(
     activeDoc && (draftTitle !== activeDoc.title || draftContent !== activeDoc.content),
   )
+
+  const requestSelectDocument = (doc: ScriptDocument) => {
+    if (isDirty) {
+      setPendingAction({ kind: 'switch', doc })
+      return
+    }
+    selectDocument(doc)
+  }
+
+  useEffect(() => {
+    if (!isDirty) return
+    const warnOnLeave = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+    }
+    window.addEventListener('beforeunload', warnOnLeave)
+    return () => window.removeEventListener('beforeunload', warnOnLeave)
+  }, [isDirty])
 
   const wordCount = useMemo(() => {
     const trimmed = draftContent.trim()
@@ -145,10 +173,27 @@ export function ScriptEditorPage() {
     })
   }
 
-  const handleCreateScript = () => {
+  const createNewScript = () => {
     const created = createScript(`Script Draft ${data.scripts.length + 1}`)
     selectDocument(created)
     toast('New script created', { description: created.title })
+  }
+
+  const handleCreateScript = () => {
+    if (isDirty) {
+      setPendingAction({ kind: 'create' })
+      return
+    }
+    createNewScript()
+  }
+
+  const confirmPendingAction = () => {
+    if (pendingAction?.kind === 'switch') {
+      selectDocument(pendingAction.doc)
+    } else if (pendingAction?.kind === 'create') {
+      createNewScript()
+    }
+    setPendingAction(null)
   }
 
   const jumpToSection = (lineIndex: number) => {
@@ -172,14 +217,26 @@ export function ScriptEditorPage() {
               New
             </Button>
           </div>
+          {data.scripts.length > 1 && (
+            <Input
+              value={scriptQuery}
+              onChange={(event) => setScriptQuery(event.target.value)}
+              placeholder="Find a script..."
+              aria-label="Search scripts"
+              className="h-9 text-xs"
+            />
+          )}
+          {visibleScripts.length === 0 && (
+            <p className="text-xs text-ink-muted">No script title matches “{scriptQuery}”.</p>
+          )}
           <ul className="space-y-1">
-            {data.scripts.map((doc) => {
+            {visibleScripts.map((doc) => {
               const isActive = doc.id === activeDoc?.id
               return (
                 <li key={doc.id}>
                   <button
                     type="button"
-                    onClick={() => selectDocument(doc)}
+                    onClick={() => requestSelectDocument(doc)}
                     className={cn(
                       'w-full flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-ink/70',
                       isActive
@@ -311,6 +368,24 @@ export function ScriptEditorPage() {
           </div>
         </div>
       </Card>
+
+      <Dialog
+        open={pendingAction !== null}
+        onClose={() => setPendingAction(null)}
+        title="Discard unsaved changes?"
+        description="Your edits to this script are not saved. Save them first if you want to keep them."
+        size="md"
+        footer={
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <Button variant="secondary" onClick={() => setPendingAction(null)}>
+              Keep editing
+            </Button>
+            <Button variant="danger" onClick={confirmPendingAction}>
+              Discard changes
+            </Button>
+          </div>
+        }
+      />
     </div>
   )
 }

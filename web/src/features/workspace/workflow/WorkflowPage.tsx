@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { motion } from 'motion/react'
 import {
   AlertTriangle,
   Calendar,
@@ -17,6 +18,7 @@ import {
   type SegmentedOption,
 } from '@/components/ui'
 import { cn } from '@/lib/cn'
+import { MOTION_SPRING, useMotionEnabled } from '@/lib/motion'
 import { useToast } from '@/providers/ToastProvider'
 import { useWorkspace } from '../WorkspaceProvider'
 import { WORKFLOW_STAGES } from '../workspaceRepository'
@@ -74,6 +76,7 @@ export function WorkflowPage() {
     deleteWorkflowItem,
   } = useWorkspace()
   const { toast } = useToast()
+  const motionEnabled = useMotionEnabled()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const initialView = searchParams.get('view')
@@ -250,15 +253,17 @@ export function WorkflowPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <SegmentedControl
-              label="Workflow view"
-              hideLabel
-              size="sm"
-              value={view}
-              options={VIEW_OPTIONS}
-              onChange={setView}
-            />
+          <div className="flex flex-wrap items-center gap-3 max-w-full">
+            <div className="w-full min-w-0 max-w-full overflow-x-auto scrollbar-none sm:w-auto">
+              <SegmentedControl
+                label="Workflow view"
+                hideLabel
+                size="sm"
+                value={view}
+                options={VIEW_OPTIONS}
+                onChange={setView}
+              />
+            </div>
             <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
               <Plus className="size-4" aria-hidden="true" />
               New task
@@ -424,15 +429,20 @@ export function WorkflowPage() {
                 ) : (
                   <div className="space-y-2.5">
                     {items.map((item: WorkflowItem) => (
-                      <WorkflowTaskCard
+                      <motion.div
                         key={item.id}
-                        item={item}
-                        project={project}
-                        scripts={data.scripts}
-                        assets={data.assets}
-                        onOpen={openItem}
-                        onStageChange={handleStageChange}
-                      />
+                        layout={motionEnabled ? 'position' : false}
+                        transition={MOTION_SPRING}
+                      >
+                        <WorkflowTaskCard
+                          item={item}
+                          project={project}
+                          scripts={data.scripts}
+                          assets={data.assets}
+                          onOpen={openItem}
+                          onStageChange={handleStageChange}
+                        />
+                      </motion.div>
                     ))}
                   </div>
                 )}

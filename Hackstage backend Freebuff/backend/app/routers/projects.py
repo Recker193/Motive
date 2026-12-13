@@ -15,6 +15,7 @@ from app.database import get_db
 from app.models.asset import Asset
 from app.models.project import Project
 from app.models.user import User
+from app.services.subscription import require_pro
 from app.schemas.asset import AssetRead
 from app.schemas.project import ProjectCreate, ProjectList, ProjectRead, ProjectUpdate
 from app.schemas.render import PaletteRead, PaletteRequest, RenderRequest
@@ -59,6 +60,19 @@ def create_project(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    # Free users are limited to 5 projects
+    from app.services.subscription import is_pro_user
+    if not is_pro_user(db, current_user):
+        count = db.scalar(
+            select(func.count()).select_from(Project).where(Project.owner_id == current_user.id)
+        ) or 0
+        if count >= 5:
+            raise AppError(
+                402,
+                "Free users can create up to 5 projects. Upgrade to Pro for unlimited projects.",
+                "project_limit_reached",
+            )
+
     project = Project(
         owner_id=current_user.id,
         title=payload.title,

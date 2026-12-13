@@ -133,6 +133,7 @@ export function ProjectsPage() {
               className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-muted"
             />
             <Input
+              type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search projects..."
@@ -175,7 +176,17 @@ export function ProjectsPage() {
               : 'Create your first project to get started.'
           }
           action={
-            !(searchQuery || statusFilter !== 'all') && (
+            searchQuery || statusFilter !== 'all' ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSearchQuery('')
+                  setStatusFilter('all')
+                }}
+              >
+                Reset search and filters
+              </Button>
+            ) : (
               <Button onClick={() => setCreateDialogOpen(true)}>
                 <Plus className="w-4 h-4" aria-hidden="true" />
                 Create project

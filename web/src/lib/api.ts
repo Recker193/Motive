@@ -409,6 +409,45 @@ export async function fetchAssetObjectUrl(assetId: number): Promise<string> {
   return URL.createObjectURL(await fetchAssetBlob(assetId));
 }
 
+/* ----------------------------------------------------------- subscription */
+
+export interface Plan {
+  id: number;
+  name: string;
+  display_name: string;
+  price_monthly: number;
+  features: string[];
+}
+
+export interface Subscription {
+  id: number;
+  user_id: number;
+  plan_id: number;
+  status: string;
+  started_at: string;
+  cancelled_at: string | null;
+  plan: Plan;
+}
+
+export async function getPlans(): Promise<Plan[]> {
+  return apiJson<Plan[]>("/plans", { method: "GET" });
+}
+
+export async function getSubscription(): Promise<Subscription | null> {
+  return apiJson<Subscription | null>("/subscription", { method: "GET" });
+}
+
+export async function checkoutSubscription(planId: number): Promise<Subscription> {
+  return apiJson<Subscription>("/subscription/checkout", {
+    method: "POST",
+    json: { plan_id: planId },
+  });
+}
+
+export async function cancelSubscription(): Promise<Subscription> {
+  return apiJson<Subscription>("/subscription/cancel", { method: "POST" });
+}
+
 /* --------------------------------------------------------------- engine */
 
 // shortcut: frontend calls engine directly until backend /render exists
