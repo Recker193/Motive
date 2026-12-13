@@ -157,5 +157,6 @@ Allowed as ideas, sketches and research (Fact, Art. 5.2). List what was used; do
 | Project limit gate | Pro gate on project creation: free users limited to 5 projects, pro users unlimited | feat/subscription (this PR) | Devin (SWE-1.6 Slow, AI-assisted) | 2026-12-13 |
 | Subscription web UI | Pricing page, plan indicator in settings, demo checkout flow, i18n strings | feat/subscription (this PR) | Devin (SWE-1.6 Slow, AI-assisted) | 2026-12-13 |
 | Subscription tests | Pytest tests for plans, checkout, cancellation, and project limit gate | feat/subscription (this PR) | Devin (SWE-1.6 Slow, AI-assisted) | 2026-12-13 |
+| Web fixes after demo testing | Public sign-in, pricing page, Kits page colours, video editor preview and titles | fix/demo-check (PR 3) | Claude Code (AI-assisted), for Matei | 2026-12-13 |
 
 Note: No new external dependencies added. Uses existing backend (FastAPI, SQLAlchemy) and frontend (React, Vite) dependencies.

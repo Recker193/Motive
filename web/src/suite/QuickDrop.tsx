@@ -40,11 +40,11 @@ export function QuickDrop() {
   return (
     <>
       {over && (
-        <div className="fixed inset-0 z-40 grid place-items-center bg-black/60 text-2xl text-white" role="status">
+        <div className="fixed inset-0 z-40 grid place-items-center bg-black/60 text-2xl text-ink" role="status">
           {t('dropHint')}
         </div>
       )}
-      {note && <p className="fixed bottom-4 left-4 z-40 bg-black/80 px-3 py-2 text-white" role="status" onClick={() => setNote('')}>{note}</p>}
+      {note && <p className="fixed bottom-4 left-4 z-40 bg-black/80 px-3 py-2 text-ink" role="status" onClick={() => setNote('')}>{note}</p>}
     </>
   )
 }

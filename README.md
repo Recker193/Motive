@@ -2,7 +2,7 @@
 
 **Motive** is a creative suite where an artist and an AI make work together: separate 2D, 3D and video apps (in the spirit of Inkscape, Blender and DaVinci Resolve) in one window, with an AI collaborator inside each app and a shared, traceable shelf between them. It is a prototype created during **HACKSTAGE 2026** (12–13 Dec 2026, Bucharest).
 
-> Status: in active hackathon development. This README describes the intended end-of-hackathon state and the plan to get there.
+> **Status: alpha stage.** Problems found while testing the demo have been fixed, but the project is still early: expect bugs and unfinished parts. This README describes the intended end-of-hackathon state and the plan to get there.
 
 ---
 

@@ -1042,7 +1042,10 @@ export default function VideoStudio({ assets, publish }: AppProps) {
       ...current,
       titles: [...current.titles, title],
     }));
-    setNote("Title added. Edit it below.");
+    // Past the fade-in, so the new title shows in the preview.
+    setPlaying(false);
+    setPlayhead(Math.min(title.start + 0.3, total));
+    setNote("Title added. Edit it in the Titles tab.");
   }
 
   function updateTitle(id: string, patch: Partial<(typeof timeline.titles)[number]>) {
@@ -1085,7 +1088,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
             </select>
           }
         >
-          <div className="mx-auto" style={{ maxWidth: timeline.height > timeline.width ? 300 : 440 }}>
+          <div className="mx-auto" style={{ maxWidth: timeline.height > timeline.width ? "min(300px, 25vh)" : "min(440px, 45vh)" }}>
             <canvas
               ref={canvasRef}
               width={timeline.width}
@@ -2031,8 +2034,8 @@ export default function VideoStudio({ assets, publish }: AppProps) {
         </span>
         <span className="font-mono normal-case">{timeline.width}×{timeline.height} · {timeline.fps} fps · {timeline.clips.length} clips · {formatTime(total)}</span>
       </div>
-      <div className="grid gap-px lg:grid-cols-[260px_minmax(0,1fr)_340px]">
-        <div className="bg-motive-bg p-2 lg:max-h-[600px] lg:overflow-y-auto">
+      <div className="grid gap-px xl:grid-cols-[260px_minmax(0,1fr)_340px]">
+        <div className="bg-motive-bg p-2 xl:max-h-[600px] xl:overflow-y-auto">
           <div className="mb-2 flex items-center justify-between px-1">
             <h2 className="text-[11px] font-semibold uppercase tracking-wider text-motive-muted">Media pool</h2>
             <label className={`cursor-pointer rounded border border-motive-wood px-2 py-0.5 text-[11px] font-semibold text-motive-tangerine hover:bg-motive-card ${CHROME.focus}`}>
@@ -2053,7 +2056,7 @@ export default function VideoStudio({ assets, publish }: AppProps) {
           {poolPane}
         </div>
         <div className="bg-motive-bg p-2">{monitorPane}</div>
-        <div className="bg-motive-bg p-2 lg:max-h-[600px] lg:overflow-y-auto">
+        <div className="bg-motive-bg p-2 xl:max-h-[600px] xl:overflow-y-auto">
           {page === "edit" ? (
             <>
         <div role="tablist" aria-label="Inspector" className="mb-3 flex gap-px rounded-md border border-motive-line bg-motive-line text-[11px] font-semibold uppercase tracking-wider">

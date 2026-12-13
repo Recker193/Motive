@@ -40,7 +40,7 @@ export default function ArchivePage() {
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('archiveSearch')} aria-label={t('archiveSearch')} className="max-w-xs" />
         {['', ...PRICING].map((p) => (
           <button key={p} type="button" onClick={() => setPricing(p)} aria-pressed={pricing === p}
-            className={`rounded-full border px-3 py-1 text-sm ${pricing === p ? 'border-transparent bg-[#FFAD00] text-black' : 'border-black/20'}`}>
+            className={`rounded-full border px-3 py-1 text-sm ${pricing === p ? 'border-transparent bg-accent text-accent-contrast' : 'border-black/20'}`}>
             {p || t('archiveAll')}
           </button>
         ))}

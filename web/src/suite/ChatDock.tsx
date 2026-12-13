@@ -35,9 +35,9 @@ export function ChatDock() {
     }
   }
   return (
-    <div className="fixed right-4 bottom-4 z-50 text-black">
+    <div className="fixed right-4 bottom-4 z-50 text-ink">
       {open && (
-        <div className="mb-2 flex h-96 w-80 flex-col bg-white p-2 shadow-lg" role="dialog" aria-label={t('chat')}>
+        <div className="mb-2 flex h-96 w-80 flex-col bg-card p-2 shadow-lg" role="dialog" aria-label={t('chat')}>
           <div className="grow overflow-y-auto">
             {log.map((m, i) => (
               <p key={i} className={m.role === 'user' ? 'text-right' : ''}>
@@ -54,7 +54,7 @@ export function ChatDock() {
           </form>
         </div>
       )}
-      <button className="bg-[#FFAD00] px-3 py-2" onClick={() => setOpen(!open)} aria-expanded={open}>{t('chat')}</button>
+      <button className="bg-accent text-accent-contrast px-3 py-2" onClick={() => setOpen(!open)} aria-expanded={open}>{t('chat')}</button>
     </div>
   )
 }
