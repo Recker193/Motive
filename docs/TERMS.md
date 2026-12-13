@@ -15,7 +15,7 @@ Motive is a prototype, not a finished product. Features may change, be unavailab
 - You need an account to save projects and publish work. When you sign up you give a name or artist handle, an email address and a password.
 - The app may be used by people aged 16 or over. Below that age you need the consent of a parent or guardian.
 - The details in your account must be accurate, and your password stays yours: do not share it, and do not use someone else's account without their permission.
-- You can ask us to close your account at any time by writing to us (there is no self-service delete button yet). After closure we delete your data within the periods set out in the Privacy Policy.
+- You can delete your account at any time in **Settings → Delete account**. This removes your account, projects, files, tasks and subscription from our server at once and cannot be undone. Export anything you want to keep first.
 
 ## Plans and the tools archive
 
@@ -34,6 +34,7 @@ Projects are private by default. They become public only when you choose to publ
 - The agents in the app (2D editing, building 3D scenes, video editing, the chat assistant) receive your content and instructions only to answer your request or carry out the command you gave.
 - AI output can be wrong: unexpected shapes, unreadable text, cuts that do not match your intent. Check it before you publish it or use it commercially.
 - We do not use your work to train AI models without your explicit consent.
+- Work made with AI is labelled: when you publish an AI-made image through Motive, a disclosure line is added to the post. Do not remove it where the law or the platform requires it, and do not present AI output as a photograph of real events.
 - When a model runs locally, on our servers or on your device, the data does not go to third parties.
 
 ## Publishing to third-party platforms

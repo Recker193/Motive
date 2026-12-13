@@ -312,6 +312,12 @@ export async function login(username: string, password: string): Promise<LoginRe
   return response;
 }
 
+/** Permanently deletes the signed-in account and all its data (password re-checked server-side). */
+export async function deleteAccount(password: string): Promise<void> {
+  await apiJson<void>("/users/me", { method: "DELETE", json: { password } });
+  setAuthToken(null);
+}
+
 /** Validates the stored token; rejects when it is missing, expired or revoked. */
 export async function currentUser(): Promise<{ username?: string }> {
   return apiJson<{ username?: string }>("/auth/me", { method: "GET" });

@@ -34,7 +34,7 @@ Because we store only what the app needs to work (what you asked for by signing 
 
 You can delete everything yourself at any time:
 
-- **In the app:** sign out (removes the login token). Settings has a reset that removes the projects kept in this browser.
+- **In the app:** sign out (removes the login token). Settings has a reset that removes the projects kept in this browser, and **Delete account** removes your server data and clears all of the above.
 - **In your browser:** delete site data for this site.
   - **Chrome:** Settings → Privacy and security → Cookies and other site data
   - **Firefox:** Settings → Privacy & Security → Cookies and Site Data

@@ -53,7 +53,7 @@ Plugin webhooks, kit writes and previews are local-only: a hosted engine serves 
 
 | Feature | Routes | Notes |
 |---|---|---|
-| Accounts, projects, assets | `/auth/*`, `/projects`, `/projects/{id}/assets` | JWT login, SQLite |
+| Accounts, projects, assets | `/auth/*`, `/projects`, `/projects/{id}/assets`, `DELETE /users/me` | JWT login, SQLite; Settings > Delete account removes everything of the user |
 | File organiser | `/projects/{id}/folders`, `/projects/{id}/files`, `/assets/{id}/organise`, `/projects/{id}/organise` | Tags, folders, search, auto-organise |
 | Tasks and reminders | `/projects/{id}/tasks`, `/tasks/reminders`, `/tasks/{id}/dismiss` | Reminders are polled by the UI |
 | Quick chat and assignment maker | `POST /chat`, `POST /projects/{id}/assignments` | Needs `ANTHROPIC_API_KEY`; without it they answer 503 `chat_not_configured` |
